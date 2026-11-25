@@ -28,9 +28,11 @@ export function newRun(meta = {}) {
     usage: { prompt: 0, cached: 0, out: 0, think: 0 }, usageRequests: new Map(), usageTotals: usageTotals(new Map()),
     seenEvents: new Set(), ttfts: [], rateRounds: new Map(), genMs: 0, genTok: 0, genEstimated: false, peak: 0, win: [], spark: [],
     ctx: { sys: 0, tools: 0, chat: 0, res: 0, msgs: 0 }, roundOut: 0, limits: null, dur: 0, next: 0, clock: { t: 0, at: 0 },
-    aborting: false, ended: false, ver: 0, seg: null, round: null,
+    aborting: false, stopPending: false, ended: false, ver: 0, seg: null, round: null,
   };
 }
+
+export const isStopping = run => !!(run?.stopPending || run?.aborting);
 
 const think = run => run.round?.think;
 function closeThink(run, t) {

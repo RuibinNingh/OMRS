@@ -294,13 +294,16 @@ class Run:
         self.status, self.done, self.t0, self.client = "running", False, time.monotonic(), None
         self.closing = False
 
-    def emit(self, type_, data):
+    def emit(self, type_, data, *, finish=False):
         manager = lease(self.store.vault, self.generation) if self.store else contextlib.nullcontext()
         with manager, self.cond:
             event = {"i": self.event_count, "t": int((time.monotonic() - self.t0) * 1000),
                      "type": type_, "data": data}
             if self.store:
-                self.store.append_event(self.id, event)
+                if finish:
+                    self.store.finish_run(self.id, event)
+                else:
+                    self.store.append_event(self.id, event)
             self.event_count += 1
             size = len(json.dumps(event, ensure_ascii=False, default=str).encode())
             if size <= 1024 * 1024:
@@ -341,6 +344,8 @@ class Hooks:
         if tool.level in ('read', 'prepare'):
             return None
         with lease(self.rt.vault), write_lock():
+            if self.run.abort.is_set():
+                return {"status": "aborted", "error": "运行已中止，没有执行"}
             row = ai_review.create(self.rt.vault, 'agent', tool.name, _review_identity(self.run.id, call['id']),
                 call['args'], actor={'conversation_id': self.run.conv_id, 'run_id': self.run.id,
                                       'tool_call_id': call['id']})
@@ -426,6 +431,8 @@ class Hooks:
         ctx = {**self.ctx, "tool_call_id": call["id"], "emit_usage": lambda data: self.run.emit("usage.aux", data)}
         if tool.level == "prepare":
             with lease(self.rt.vault):
+                if self.run.abort.is_set():
+                    raise ValueError("运行已中止，没有执行")
                 out = tool.run(ctx, call["args"])
                 return {**out, "commits": []}
         if tool.level == "read":
@@ -433,6 +440,8 @@ class Hooks:
             with lease(self.rt.vault), label_read_lock():
                 from ..label_plan_journal import assert_readable
                 assert_readable(self.rt.vault)
+                if self.run.abort.is_set():
+                    raise ValueError("运行已中止，没有执行")
                 out = tool.run(ctx, call["args"])
                 return {**out, "commits": []}
         with lease(self.rt.vault), write_lock():
@@ -543,7 +552,7 @@ class AgentRuntime:
     # ── 状态与对话 ──
     def active_runs(self):
         with self.lock:
-            return [r for r in self.runs.values() if not r.done and not r.closing]
+            return [r for r in self.runs.values() if not r.done]
 
     def status(self):
         return _status(self.vault, self.active_runs())
@@ -639,16 +648,19 @@ class AgentRuntime:
         if not conv:
             raise AgentError(404, "对话不存在")
         with self.lock:
-            here = next((r for r in self.active_runs() if r.conv_id == conv_id), None)
+            active = self.active_runs()
+            here = next((r for r in active if r.conv_id == conv_id), None)
             if here:
-                if images:
-                    raise AgentError(409, "运行中不能插入图片，等这次回答结束再发")
-                sid = "st_" + secrets.token_hex(3)
                 with here.cond:
+                    if here.abort.is_set() or here.closing:
+                        raise AgentError(409, "本轮正在结束，请稍后发送")
+                    if images:
+                        raise AgentError(409, "运行中不能插入图片，等这次回答结束再发")
+                    sid = "st_" + secrets.token_hex(3)
                     here.steer.append({"id": sid, "text": text})
-                here.emit("steer.queued", {"id": sid, "text": text, "at": now_iso()})
+                    here.emit("steer.queued", {"id": sid, "text": text, "at": now_iso()})
                 return {"run_id": here.id, "steered": True, "steer_id": sid}
-            if len(self.active_runs()) >= s["limits"]["concurrent"]:
+            if len(active) >= s["limits"]["concurrent"]:
                 raise AgentError(409, "另一个对话正在运行，等它结束再发")
             if self.store.message_count(conv_id) >= MSG_CAP:
                 raise AgentError(409, f"这个对话已有 {MSG_CAP} 条消息，到上限了，请新开对话")
@@ -698,6 +710,8 @@ class AgentRuntime:
 
             def take_steering(n):
                 with run.cond:
+                    if run.abort.is_set():
+                        return []
                     items, run.steer = run.steer, []
                 for item in items:
                     run.emit("steer.delivered", {"id": item["id"], "round": n})
@@ -709,22 +723,20 @@ class AgentRuntime:
                            on_message=lambda m: self.store.add_message(run.conv_id, run.id, m))
         except Exception as exc:  # noqa: BLE001
             out = {"reason": "error", "error": f"运行出错：{exc}"}
-        with self.lock:  # 与 post_message 互斥：此后到达的消息开新运行，不会落进已结束的运行
+        with self.lock, run.cond:
+            # 从这里起不再接受停止或插话，收尾完成后才释放并发名额。
             run.closing = True
-            with run.cond:
-                late, run.steer = run.steer, []
+            late, run.steer = run.steer, []
+            if run.abort.is_set():
+                out = {"reason": "aborted", "error": ""}
         for item in late:  # 运行收尾时才到的插话：留在对话里，作为下一次运行的上下文
             self.store.add_message(run.conv_id, run.id, {"role": "user", "content": item["text"]})
             run.emit("steer.late", {"id": item["id"]})
-        with run.cond:
+        with lease(self.vault, run.generation), self.lock, run.cond:
             stats = run_stats(run.statistics)
-            run.emit("run.end", {"reason": out["reason"], "error": out.get("error", ""), "stats": stats})
-            self.store.save_run(run.id, status="done", reason=out["reason"], error=out.get("error", ""), stats=stats,
-                                ended=True)
-            self.store.touch(run.conv_id)
+            run.emit("run.end", {"reason": out["reason"], "error": out.get("error", ""), "stats": stats}, finish=True)
             run.done, run.status = True, "done"
             run.cond.notify_all()
-        with self.lock:
             self.runs.pop(run.id, None)
         run.events.clear()
         run.tail_bytes = 0
@@ -769,12 +781,17 @@ class AgentRuntime:
 
     def abort(self, run_id):
         run = self.runs.get(run_id)
-        if run is None or run.done:
+        if run is None:
             raise AgentError(409, "运行已经结束")
-        run.abort.set()
+        with lease(self.vault, run.generation), run.cond:
+            if run.done or (run.closing and not run.abort.is_set()):
+                raise AgentError(409, "运行已经结束")
+            if run.abort.is_set():
+                return {"aborting": True}
+            run.abort.set()
+            run.emit("run.aborting", {})
         if run.client is not None:
             run.client.cancel()
-        run.emit("run.aborting", {})
         return {"aborting": True}
 
     def test_connection(self):

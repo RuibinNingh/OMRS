@@ -121,6 +121,8 @@ zuoyebang 用途单独支持 PNG/JPEG/WebP，完成时验证完整解码、8MiB�
 
 助手每对话权限通过 GET/POST `/api/agent/permission-mode` 查询与设置，手动移交通道为 POST `/api/agent/review/defer`；输入、响应及三模式执行规则见 `AI/agent.md` §3、§7，中心独立审批见 `AI/ai-review.md`。
 
+助手停止由 POST `/api/agent/abort` 接收，`aborting:true` 表示中止请求已收到。通过 GET `/api/agent/events` 的 `run.end` 确定实际终态，停止或收尾期间 POST `/api/agent/message` 返回 409。字段与重复请求规则见 `AI/agent.md` §7。
+
 ## 反馈与移动一致性
 
 正式Session反馈的事务回执、重复请求及历史修正边界见AI/api/mutations.md；移动复用分类校验和统一UID预留。请求拒绝不创建目标目录，不改变原题身份。

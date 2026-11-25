@@ -39,7 +39,9 @@
 
 兼容差异写成数据（`omrs/llm/compat.py`）：Chat Completions 的思考增量字段、带工具调用的 assistant 是否回传思考、工具结果是否带 `name`、输出上限字段名、是否发 `stream_options.include_usage`；Responses 的 `responses_reasoning_summary` 控制是否主动请求推理摘要。两种协议共用 system / developer 角色、工具 schema 的 `strict` 与上下文窗口估算。覆写兼容参数不会切换协议。
 
-Chat Completions流必须收到已知finish_reason或显式[DONE]才视为结束；提前EOF、非法JSON和未知结束原因返回error，原AgentLoop不执行该轮工具，length仍按截断处理。两种客户端中止时对已建立响应的底层socket执行shutdown，唤醒阻塞读取，响应由请求线程最终关闭；停止接口不争用BufferedReader读取锁。`tests/test_llm_chat.py`使用本机慢SSE服务验证两协议在服务继续等待时即可中止，无外部模型调用。
+Chat Completions 流必须收到已知 finish_reason 或显式 [DONE] 才视为结束。提前 EOF、非法 JSON 和未知结束原因返回 error，AgentLoop 不执行该轮工具，length 仍按截断处理。
+
+主模型的两种协议共用 `omrs/llm/transport.py`。建连完成后、发送请求和读取响应头之前登记 socket，中止时唤醒阻塞读写。socket 保留到响应或错误体读完，由请求线程关闭。DNS、建连、TLS 握手和独立图片转述各走原有等待路径。代理、证书校验和无中止时的网络超时沿用 urllib 原规则。`tests/test_llm_chat.py` 用本机服务覆盖不返回响应头、无首帧、首帧后停住和等待错误响应体。
 
 ### Responses 协议
 
@@ -119,11 +121,11 @@ SSE 按 Responses 事件解析文字、拒答、推理摘要与工具参数增�
 
 照 Pi `packages/agent` 的 runLoop：① 内层处理工具调用与插话，插话在下一次模型请求前注入；模型给出最终回答后若还有排队的插话，作为追问继续；② `finish_reason=length` 时这一轮的全部工具调用判失败、不执行；③ 工具出错、工具不存在、参数不是 JSON 或不合 schema（`validate_args` 支持的小子集）都作为工具结果交还模型；④ 中止在工具之间生效，未执行的调用补「已中止」结果；⑤ 工具串行，前后各有钩子；⑥ 结束原因：`completed` / `aborted` / `error` / `budget` / `max_rounds`（服务重启另记 `interrupted`）。
 
-运行收尾时先在运行时锁内把运行标为 `closing`：此后到达的消息开新运行，不会落进已结束的运行；收尾前才到的插话存为用户消息，发 `steer.late`。
+收到中止请求后关闭插话入口，后续模型轮次及工具停止启动，已开始提交的业务写入按原流程收尾。已排队但未送达的插话存为用户消息并发 `steer.late`。运行在收尾期间仍占并发名额，`run.end` 与运行回执在同一事务持久化，随后可开新运行。自然结束已开始收尾时，迟到的停止请求返回 409。
 
 ## 6. 事件
 
-每条事件 `{i, t, type, data}`，`t` 是距运行开始的毫秒数。类型：`run.start`（模型、预算、上下文窗口、`vision`）、`image.transcribe`（`ref`、`sha`）/ `image.transcribed`（`ref`、`ok`、`ms`、`error`）、`round.start`（轮次、上下文构成估算 sys/tools/chat/res）、`delta`（`kind` 为 think / text / args；args 带 `index`、`name`）、`round.end`（结束原因、稳定 `request_id`、用量、首 token 与生成耗时）、`usage.aux`（图片转述或看图工具的独立请求、`request_id` 与用量）、`tool.call`、`tool.running`、`tool.waiting`、`tool.decision`、`tool.end`、`tool.reviewed`、`steer.queued` / `steer.delivered` / `steer.late`、`run.aborting`、`run.end`。持久化时连续的同类 `delta` 合并为一条，前端归约结果相同。
+每条事件 `{i, t, type, data}`，`t` 是距运行开始的毫秒数。类型：`run.start`（模型、预算、上下文窗口、`vision`）、`image.transcribe`（`ref`、`sha`）/ `image.transcribed`（`ref`、`ok`、`ms`、`error`）、`round.start`（轮次、上下文构成估算 sys/tools/chat/res）、`delta`（`kind` 为 think / text / args；args 带 `index`、`name`）、`round.end`（结束原因、稳定 `request_id`、用量、首 token 与生成耗时）、`usage.aux`（图片转述或看图工具的独立请求、`request_id` 与用量）、`tool.call`、`tool.running`、`tool.waiting`、`tool.decision`、`tool.end`、`tool.reviewed`、`steer.queued` / `steer.delivered` / `steer.late`、`run.aborting`、`run.end`。运行事件按序号逐条持久化。
 
 `omrs/llm/usage.py` 将供应商用量归一成 `input_total`、`output_total`、`cache_read`、`reasoning_output`、`known`、`source`、`scope` 和可选请求标识；旧 `prompt/completion/cached/reasoning` 仍随事件发送。供应商未返回字段为 `null`，明确零保留为零；缓存属于输入、思考属于输出，不重复加到总量。兼容 Chat Completions 的 `prompt_tokens_details.cached_tokens`、Responses 的 `input_tokens` / `output_tokens` 及各自 details，以及 DeepSeek `prompt_cache_hit_tokens`，后者只有 hit/miss 时可推得输入。无最终用量时输出为估算，输入未知；负值、非整数、缓存超过输入等异常被标记，不当作有效缓存比例。独立草稿后台作业不属于对话运行统计。
 
@@ -136,6 +138,8 @@ GET：`/api/agent/status`（开关、是否配置好与缺什么、是否假模�
 POST：`/api/agent/conversation/create`、`/api/agent/conversation/delete`（软删除，运行中 409）、`/api/agent/message`（`{conversation_id, text, images?}` → `{run_id, steered}`；未启用 403、未配置或图片不合格 400、并发、消息上限或运行中带图插话 409）、`/api/agent/confirm`（`{run_id, call_id, token, decision}`；码不符 400、没有等待中的调用 409）、`/api/agent/abort`、`/api/agent/test`（用已保存配置发一次带 `ping` 工具的非流式请求，返回耗时与是否调用了工具；`agent_vision` 开时再发一张 8×8 白图，多返回 `vision_ok` 与 `vision_error`）、`/api/agent/run/revert`（`{run_id, dry_run}`，见 §9）。confirm 内部取得短租约、写锁、确认对象锁与审核 SQLite 事务，持久决定成功才发唤醒事件；run/revert 自取写锁应用撤销。网络和确认等待不持外层长锁，豁免理由见 `omrs/locking.py`。
 
 权限 GET `/api/agent/permission-mode?id=<conversation_id>` 返回 conversation 的 id/permission_mode；POST 同路径接受 `{conversation_id,mode}`，mode 为 manual/hold/danger，返回 conversation 与处理的待审数量 handled。POST `/api/agent/review/defer` 接受 `{operation_id,expected_revision}`，返回公共 item；重复移交不产生新提案。以上写接口沿用 Web 身份和同源校验，模式设置来源及自动决定身份由服务器推导。
+
+POST `/api/agent/abort` 接受 `{run_id}` 并返回 `{aborting:true}` 表示已收到停止请求。运行结束前重复停止同一已中止运行只记录一次 `run.aborting`。终态仍由事件接口返回。停止或收尾期间向该对话发送消息返回 409，终态持久化后再发送会创建新运行。
 
 练习卡 GET `/api/agent/practice?card=<card_id>&attempt=<可选 attempt_id>` 返回原卡片、当前有效题序、不可用题及原因、已从 Ledger 查到的提交身份和界面进度；题目移动后返回当前 UID。POST `/api/agent/practice/start` 接受 `{card_id,restart?,request_id?}` 并返回同一详情；默认续最新 attempt，`restart:true` 必须提供稳定 `request_id`，重试同一请求不会多签发。POST `/api/agent/practice/progress` 接受 `{attempt_id,progress}`，只保存更大的 `progress.seq`，不决定真实反馈是否成功。对话删除后不能签发新 attempt；已签发的仍可读取和提交。
 
