@@ -255,6 +255,8 @@ note 管理 `# 备注` 下的 `## 补充备注`，保留旧裸文本、未知子
 
 `patch.diagrams` 可追加或替换题目／答案章节的静态 SVG，替换限该章节恰好出现一次的已有 Obsidian SVG 引用；预览不写附件，批准后才发布图并提交正文。参数、安全检查与审批快照见 `AI/question-svg.md`。
 
+`patch.image_edits` 接受 1–3 项。每项传 `section`（题目或答案）、原 PNG/JPEG/GIF 文件名 `target` 与 `action`。同节存在同名引用时传从 1 起算的 `occurrence`。替换 `replace` 传裸 `data_base64`，单次新图解码后总计最多 8 MiB。裁剪 `crop` 传按图片正向显示归一化的 `box: {x,y,w,h}`，限静态图。移除 `remove` 去掉该处引用。提交后通过 `confirmation_url` 打开审核页面，通过 `get_mcp_operation` 查询结果。
+
 ## 标记整理审批
 
 标记整理的领域提案由网页审核中心确认，来源密钥贯穿准备、提交与执行。正式提案保存完整归类方案，模型没有批准入口；已提交原生回执优先于随后权限变化。

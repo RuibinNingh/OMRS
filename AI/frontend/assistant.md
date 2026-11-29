@@ -4,7 +4,7 @@
 > - 职责：`#/assistant` 页面——对话列表、附图消息、运行轨迹、草稿卡片、确认与撤销、检查器、上下文用量
 > - 入口：`assets/app/features/assistant/index.js`（页面契约与控制器）、`attachments.js`（图片校验与缩放）、`interactions.js`（输入和拖放）、`mobile-layout.js`（可见视口）、`state.js`（事件归约）、`view.js` / `insp-view.js` / `tools-view.js`（视图）
 > - 不变量：模板不写 `style=`，条形、瀑布、火花线、用量环一律 SVG 属性；已结束的运行带 `data-hash` 整棵跳过 morph；人工批准绑定已展示版本；危险自动批准由服务器决定并显示真实来源
-> - 必跑测试：`tests/app/assistant-permissions.test.mjs`、`tests/e2e/assistant_permissions.py`、`tests/app/assistant.test.mjs`、`tests/app/assistant-history.test.mjs`、`tests/e2e/audit_identity.py`、`tests/e2e/assistant.py`、`tests/e2e/assistant_responses.py`、`tests/e2e/assistant_p3.py`、`tests/e2e/assistant_race.py`、`tests/e2e/assistant_review.py`
+> - 必跑测试：`tests/app/assistant-permissions.test.mjs`、`tests/e2e/assistant_permissions.py`、`tests/app/assistant.test.mjs`、`tests/app/assistant-history.test.mjs`、`tests/e2e/audit_identity.py`、`tests/e2e/assistant.py`、`tests/e2e/assistant_responses.py`、`tests/e2e/assistant_p3.py`、`tests/e2e/assistant_race.py`、`tests/e2e/assistant_review.py`、`tests/e2e/assistant_usage.py`
 > - 相关：`AI/agent.md`（接口、事件、权限）、`AI/frontend/settings.md`（AI 助手分区）、`AI/frontend/design-system.md`
 
 ## 结构
@@ -77,7 +77,7 @@ OpenAI（Responses）的文字、拒答和工具增量由服务端归一成同�
 
 `review-cards.js` 用 waiting 事件或结果中的 operation_id 定位公共操作，叠加服务端状态与提案版本，不改写历史事件。聚焦、加载对话与事件、中心变更通知触发刷新；活动审批每 2.5 秒轮询，隐藏或卸载停止。`reviewVer` 使已结束运行的 data-hash 失效，避免返回聊天后看到旧批准按钮。旧无操作编号的确认轨迹只读，入口跳审核中心，失效 token 不再由前端批准。
 
-正式复习计划和标记修改也进入人工审核；自动草稿、草稿修订与聊天练习卡留下业务写记录。按运行撤销继续使用原 Ledger 契约，审批记录与原执行回执分别保存。完整入库草稿预览、有限正式题目修订与共同决定行为见 `AI/frontend/ai-review.md`。
+正式复习计划和标记修改也进入人工审核；自动草稿、草稿修订与聊天练习卡留下业务写记录。按运行撤销继续使用原 Ledger 契约，审批记录与原执行回执分别保存。正式位图提案在聊天卡片或原位抽屉显示新旧缩略图，可以在聊天上传替换图。完整入库草稿预览、有限正式题目修订与共同决定行为见 `AI/frontend/ai-review.md`。
 
 ## 整批标记归类
 
