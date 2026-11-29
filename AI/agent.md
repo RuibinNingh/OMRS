@@ -99,13 +99,13 @@ SSE 按 Responses 事件解析文字、拒答、推理摘要与工具参数增�
 
 写入：`create_review_session`、`create_practice_card`、`set_question_labels`（只能用已有标记，单次 ≤50 题，每题一条 `question.metadata_update`）、`update_question_section`（替换或追加；替换时原有图片嵌入保留）、`set_knowledge_points`、`move_question`、`suspend_question`、`resume_question`、`record_feedback`（带 `session_id` 时题目必须在该 Session 的待反馈列表里）。
 
-`update_question_section` 仅更新 SVG 配图时使用 `mode=append`、空 `content` 与非空 `diagrams`；工具参数校验允许该组合，领域校验仍拒绝其它空正文请求。此时有效补丁只有配图，确认详情展示新旧图，不生成未变正文的重复差异；执行结果的 `before/after` 仍为对应分节文字，含最终图片引用。
+`update_question_section` 只改图时使用 `mode=append`、空 `content` 与非空 `diagrams` 或 `image_edits`。确认详情展示新旧图，不生成未变正文的重复差异。位图操作的实际写入结果载于 `fields.image_edits`，其余分节回执沿用原契约。
 
 `get_overview` 指定科目时，题数、停用、逾期、今日到期、顽固、击杀、未练、平均熟练度、薄弱分类、顽固题明细与摘要均使用相同科目范围。未知科目返回零计数与空明细；空科目保持全局。全体平均以未停用题为分母，使用原始熟练度最后舍入；薄弱分类仍只平均已练题。
 
 `create_practice_card` 接受标题与 1–50 个已入库题目的 UID，服务端核对题目未删除、未停用并去重，再把稳定 `question_id`、当时 UID 和来源按题序存成 `schema_version:1` 卡片。卡片归属由运行上下文给出，模型不能指定对话、运行或调用 ID。建卡只写 `agent.db`，计入助手写入预算，不创建正式 Session、不改变练习次数；真实反馈由即时练习页提交。卡片详情、签发 attempt 和进度接口见 `AI/api.md`。
 
-草稿（`omrs/agent/tools/drafts.py`，存储见 `AI/drafts.md`）：`describe_image`（read，`{image:"IMG-n", question}`，用 `ai_model_extract` 针对一张图回答，≤2000 字）、`list_drafts`（read，默认本对话未入库未丢弃的）、`get_draft`（read，返回 revision、稳定 block_id、图片 IMG-n 引用及框状态，不把 SHA 暴露给模型）、`create_draft`（rev，按块写题目 / 答案）、`update_draft`（rev，`draft_id`、`expected_revision`、字段补丁及按 `block_id` 的文字/说明补丁）。`update_draft` 不入库，写入预算按实际修改计；人工编辑保护目标只给建议。AI 的非空错因必须附用户原话 `cause_statement` 并经服务端核对。工具上下文带 `tool_call_id`；AI 没有丢弃工具。
+草稿（`omrs/agent/tools/drafts.py`，存储见 `AI/drafts.md`）：`describe_image`（read，`{image:"IMG-n", question}`，用 `ai_model_extract` 针对一张图回答，≤2000 字；正式题图改传 uid 和 image_index，不传 image）、`list_drafts`（read，默认本对话未入库未丢弃的）、`get_draft`（read，返回 revision、稳定 block_id、图片 IMG-n 引用及框状态，不把 SHA 暴露给模型）、`create_draft`（rev，按块写题目 / 答案）、`update_draft`（rev，`draft_id`、`expected_revision`、字段补丁及按 `block_id` 的文字/说明补丁）。`update_draft` 不入库，写入预算按实际修改计；人工编辑保护目标只给建议。AI 的非空错因必须附用户原话 `cause_statement` 并经服务端核对。工具上下文带 `tool_call_id`；AI 没有丢弃工具。
 
 `create_category`（confirm）只在独立创建永久分类时使用；确认后由 `omrs/taxonomy.py` 建分类目录、锚点与科目索引，零题分类进入统一词表。重复创建不覆写锚点；若补上缺失索引仍算实际写入。无题目 Ledger commit，不能按运行自动撤销。
 
@@ -151,7 +151,7 @@ POST：`/api/agent/conversation/create`、`/api/agent/conversation/delete`（软
 
 ## 草稿确认入库
 
-`draft_mode` 是通用配置，agent settings 投影给注册表；silent 只注册建草稿，confirm 另注册 commit_draft。参数为 draft_id/revision，预览和执行各自读取当前配置、草稿状态与对话归属，旧版本或其他对话的草稿不能提交。入库复用 drafts.commit_draft，runtime 的 agent_actor 记录来源和本次写入；人工在草稿区通过的题目来源 api，不在运行撤销列表内。create_draft 完整保存工具 images 的来源顺序，get_draft 给出 revision，AI 仍没有改 / 丢弃草稿工具。
+`draft_mode` 是通用配置，agent settings 投影给注册表；silent 和 confirm 都注册创建、查询及修订草稿工具，confirm 另注册 commit_draft。入库参数为 draft_id/revision，预览和执行各自读取当前配置、草稿状态与对话归属，旧版本或其他对话的草稿不能提交。入库复用 drafts.commit_draft，runtime 的 agent_actor 记录来源和本次写入；人工在草稿区通过的题目来源 api，不在运行撤销列表内。create_draft 完整保存工具 images 的来源顺序，get_draft 给出 revision，update_draft 按版本修订，AI 没有丢弃草稿工具。
 
 确认入库后的训练登记摘要向模型只返回对话内图片引用或汇总信息；原图 SHA、后台存储路径与内部登记异常细节不进入工具结果。人工审核界面仍可读取完整详情和具体错误供处理。
 
@@ -194,6 +194,8 @@ MCP导出复用现有只读图片列表和受限原图读取，内置助手不�
 ## 正式题目配图
 
 `update_question_section` 可随文字修改提交 `diagrams`，新增或替换题目／答案节的静态SVG；只配图时用mode=append、content为空以保留原文字。工具描述与schema明确完整源码、分节、原SVG文件名和双栏要求。配图沿用复杂改题详情审核、持久许可与正式正文回执，不提供绕过审批的写文件工具；原图保留，按运行撤销恢复旧正文引用。生成和审核边界见 `AI/question-svg.md`。独立识别器发送SVG data URL前派生PNG；助手聊天上传原图契约保持位图。
+
+正式题目位图使用 `image_edits`，从 `get_question` 找目标文件名，必要时用 `describe_image` 观察正式题图并估计裁剪框。替换图引用当前对话的 `IMG-n`，送审时校验实际图片并保存有效提案；裁剪和移除用原章图片引用，旧附件用于撤销和正文恢复。助手按对话权限模式执行，MCP 始终在网页人工审核。
 
 ## 问题与错因工具
 

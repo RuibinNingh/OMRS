@@ -9,13 +9,15 @@
 
 数据复盘的 `progress.js` 从同一分析响应派生状态、累计成绩与分页列表；明细筛选通过页面动作更新，题目弹窗使用独立 `data-progress` 上下文，保留完整匹配结果的上下题。`tests/app/data-progress.test.mjs` 与 `tests/e2e/data.py` 覆盖停用排除、降级成绩保留、复燃优先、筛选分页、真实详情及失败后旧数据保留。
 
-复习调度的两处导出由 `features/schedule/export-dialog.js` 拥有模态草稿和示意，`export-options.js` 管理归一化及成功后的本地记忆，`exporter-ctl.js` 冻结稳定引用并调 `domain/exporting.js` 下载。页面重绘不重建模态；导出失败在模态内重试。`tests/app/export-options.test.mjs` 验证参数与存储故障，`tests/e2e/schedule_export.py` 使用临时 Vault 验证两入口、刷新、取消、重试、离线 A4/PDF、屏幕版以及浅深主题 320/390/1440px 布局；`OMRS_EXPORT_SHOTS` 指定截图和导出证据目录。
+复习调度两处导出共用 `features/schedule/export-dialog.js` 管理模态草稿与示意，`export-options.js` 负责归一化与成功后的记忆，`exporter-ctl.js` 冻结稳定引用，经 `domain/exporting.js` 下载。重绘保留模态，失败原位重试。`tests/app/export-options.test.mjs` 验证参数与存储故障；`tests/e2e/schedule_export.py` 用临时 Vault 覆盖两入口、刷新、取消、重试、离线 A4/PDF、屏幕版、320/390/1440px浅深布局，以及历史左旧右新、单条／16条、跨年、无障碍顺序与原数组保护。`OMRS_EXPORT_SHOTS` 指定证据目录。
 
 展示板空状态由当前有效打印范围派生，常驻 iframe 留在原舞台，提示为固定同级节点。详情控制器合并同内容的在途同步并校验回调归属，空内容会取消预览及定时任务。`tests/e2e/board.py` 调用同目录 `board_empty.py`，实际验证空板加题／清空、停用／缺失、菜单／快捷键、慢请求取消和真实失败；`OMRS_BOARD_EMPTY_SHOTS` 指定四档状态截图目录。
 
 即时练习故障回归由 `tests/app/instant-submission.test.mjs` 与 `tests/e2e/instant.py`覆盖：安全随机轮次身份、同轮重试与新轮分离、持久回执回填原判定和分数，以及推荐全部标记匹配先于截断。浏览器通过真实接口创建合成题目，并在服务器处理反馈后丢弃响应，不用单纯模拟请求失败代替已提交故障。
 
 跨页复核文案集中在 `assets/app/domain/question/review-cycle.js`：题库、题目详情和复习调度共用档位、间隔、实际日期与累计成绩。`domain/items.js` 将缺可靠日期的复燃题视为今日待复核，其余无效日期保持未知。`tests/e2e/review_policy.py` 使用临时Vault与真实反馈接口覆盖一次击杀→到期推荐→升档→提前练习→降级→重新击杀及设置重算。
+
+录入日期筛选由 `domain/entry-date.js` 供题库与调度共用，验收见 [题库](library.md)。
 
 `domain/rich-markdown.js`为备注、问题说明和错因历史提供安全排版，题面与答案沿用基础规则；`domain/problem-markdown.js`映射PA附件。`domain/question/index.js`统一导出错因控制器，由反馈页与弹窗管理宿主、页签ID及草稿守卫，契约和测试见`AI/frontend/qview.md`。
 
@@ -41,7 +43,7 @@ assets/app/
 ├── ui/                无业务组件
 ├── styles/            tokens、index（@layer 总入口）、base、ui、shell、gallery
 ├── domain/            跨页业务模块：data、sessions、drafts、taxonomy、history、items、exporting、scan、question/、labels/、board/
-└── features/          主外壳页面：dashboard/、data/、schedule/、board/、questions/、instant/、feedback/、history/、catalog/、reports/、settings/、create/、assistant/；独立页面：annotate/、trainpanel/
+└── features/          主外壳页面：dashboard/、data/、schedule/、board/、questions/、instant/、feedback/、history/、catalog/、reports/、settings/、create/、assistant/、ai-review/、problems/、zuoyebang/；独立页面：annotate/、trainpanel/
 ```
 
 依赖方向由 `tests/check_ui.py` 的 R7 强制：`core` 只依赖 `core`；`ui` 依赖 `ui`、`core`；`domain` 依赖 `domain`、`ui`、`core`；`features/<页>` 只依赖本页、`domain`、`ui`、`core`，页面之间禁止互相 import，跨页联动走 bus。根目录的 `main.js`、`shell.js` 是装配层，不受 R7 限制，也不放业务逻辑。
@@ -171,13 +173,13 @@ WebGL场景、公式atlas、原参考图与压缩静态图放在 `assets/vendor/
 
 ## 9. 独立训练面板
 
-独立训练面板 `/train` 由 `features/trainpanel/store.js` 持有实验快照、选择状态与指标；按块 morph 保留实时测试原图和滚动。纯模型与增量读取测试见 `tests/app/trainpanel.test.mjs`；`tests/e2e/trainpanel.py` 用假实验目录审计四档状态，`tests/e2e/boxdetect.py` 使用外部真实模型和临时 Vault 复核收件箱及面板。
+独立训练面板 `/train` 由 `features/trainpanel/store.js` 持有实验快照、选择状态与指标；按块 morph 更新实验视图并保留未变更的 DOM。纯模型与增量读取测试见 `tests/app/trainpanel.test.mjs`；`tests/e2e/trainpanel.py` 用假实验目录审计四档状态，`tests/e2e/boxdetect.py` 使用外部真实模型和临时 Vault 复核收件箱及面板。
 
 训练评测的audits.js独立持有筛选、分页、选中案例与复核表单；列表轮询不重绘详情。异步详情和历史都校验请求序号；卸载后拒绝更新。Node验证提交绑定案例/revision，trainpanel E2E验证真实HTTP保存与刷新历史，不调用外部模型。
 
-训练服务控制由 `features/trainpanel/control.js` 独立持有请求身份、服务 revision、选择模型与轮询状态；模型选择不改变实验 store 或在线服务。完成操作后通知父入口刷新 health 顶栏。`tests/app/traincontrol.test.mjs` 验证请求绑定与评测分母文案，`tests/e2e/traincontrol.py` 验证真实 HTTP 异步操作与刷新持久性。
+`features/trainpanel/control.js` 和 `try.js` 保留兼容实现，但当前训练页入口不挂载服务控制或实时测试；服务连接和已登记本机进程控制在设置页，模型管理和整图测试在 `/boxdetect/`。`tests/app/traincontrol.test.mjs` 验证兼容模块的请求绑定与评测分母文案，`tests/e2e/traincontrol.py` 验证设置中的固定进程控制。
 
-助手页面的 Node 与浏览器回归位于 `tests/app/assistant.test.mjs`、`tests/e2e/assistant.py`、`tests/e2e/assistant_p3.py` 与 `tests/e2e/assistant_usage.py`；这些测试覆盖运行过程折叠、移动输入和用量显示。
+正式题图审核由 `domain/ai-review.js` 跨页共用，助手前端回归见 `AI/frontend/assistant.md`。
 
 路由单测的窗口替身按 URL 解析历史地址并保留 pathname/search/hash，覆盖锁屏入口查询串与当前页恢复；MCP 草稿/设置浏览器验收使用实际页面导航。
 
