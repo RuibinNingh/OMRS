@@ -116,6 +116,12 @@ def shoot(side, port, args, out, frozen_ms):
                             page.goto(f"http://127.0.0.1:{port}/?unlocked=1", wait_until="networkidle")
                         page.evaluate("n => window.__omrs.router.go(n)", name)
                     page.wait_for_load_state("networkidle")
+                    if name == 'instant' and args.instant_stage:
+                        page.locator('.inst-bar [data-action="instant.load"]').click()
+                        page.locator('[data-qv-host] .qv').wait_for()
+                        if args.instant_stage == 'answer':
+                            page.get_by_role('button', name='显示答案', exact=True).click()
+                            page.locator('.q-answer-md').wait_for()
                     if args.filters_open and name == "questions":
                         page.locator(".qlb-filter-btn").click()
                         if vp == "desktop":
@@ -297,6 +303,7 @@ def main(argv=None):
     ap.add_argument("--pages", default=",".join(PAGES))
     ap.add_argument("--themes", default="light,dark")
     ap.add_argument("--viewports", default="desktop,mobile")
+    ap.add_argument("--instant-stage", choices=["ready", "answer"], help="即时练习取题后截图，可展开答案")
     ap.add_argument("--filters-open", action="store_true", help="题库和复习调度截图时展开筛选")
     ap.add_argument("--create-stage", choices=["upload", "process", "create", "train", "quick", "drafts", "zuoyebang"], help="录入页截图时切到指定工作区")
     ap.add_argument("--settings-section", choices=["appearance", "access", "ai", "assistant", "data", "service"], help="设置页截图时切到指定分区")

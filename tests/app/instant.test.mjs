@@ -106,3 +106,46 @@ test('domain/items：facets 去空去重、按中文排序；practiceFilters 固
   assert.equal(p.knowledgeTag, 'k');
   assert.deepEqual([p.difficultyMin, p.difficultyMax, p.masteryMin], [0, 10, null]);
 });
+
+test('队列筛选保留完整队列序号，判错包含已提交项', () => {
+  const s = S.createState();
+  S.startRound(s, ['a', 'b', 'c', 'd'].map(uid => item(uid)));
+  S.setVerdict(s, 'b', false); S.setVerdict(s, 'c', false); S.setVerdict(s, 'd', true);
+  S.markSubmitted(s, [{ uid: 'c' }]);
+  const indices = filter => S.queueEntries(s, filter).map(e => e.index);
+  assert.deepEqual(indices('open'), [0]);
+  assert.deepEqual(indices('pending'), [1, 3]);
+  assert.deepEqual(indices('wrong'), [1, 2]);
+  assert.deepEqual(indices('submitted'), [2]);
+  assert.deepEqual(indices('all'), [0, 1, 2, 3]);
+  assert.equal(S.currentItem(s).uid, 'a');
+  s.queueFilter = 'wrong'; S.startRound(s, [item('x')]);
+  assert.equal(s.queueFilter, 'all'); assert.equal(s.settingsOpen, false);
+});
+
+test('答案收起、重新展开不改变反馈；重置仅影响未提交本题', () => {
+  const s = S.createState(); S.startRound(s, [item('a'), item('b')]);
+  S.setVerdict(s, 'a', false); S.setScore(s, 'a', 3);
+  const rows = S.submitRows(s);
+  S.toggleAnswer(s, 'a');
+  assert.equal(s.results.a.revealed, false);
+  assert.deepEqual(S.submitRows(s), rows);
+  S.toggleAnswer(s, 'a'); S.setVerdict(s, 'b', true);
+  assert.equal(S.resetVerdict(s, 'a'), true);
+  assert.deepEqual(s.results.a, { revealed: true, correct: null, score: null, submitted: false });
+  assert.equal(s.results.b.correct, true);
+  s.submitting = true; assert.equal(S.resetVerdict(s, 'b'), false);
+  s.submitting = false; S.markSubmitted(s, [{ uid: 'b' }]);
+  assert.equal(S.resetVerdict(s, 'b'), false);
+});
+
+test('阅读偏好仅接受两种布局，存储不可用时回退上下阅读', () => {
+  const values = new Map();
+  const storage = { getItem: k => values.get(k), setItem: (k, v) => values.set(k, v) };
+  assert.equal(S.readLayout(storage), 'stack');
+  S.saveLayout(storage, 'split'); assert.equal(S.readLayout(storage), 'split');
+  S.saveLayout(storage, '非法值'); assert.equal(S.readLayout(storage), 'stack');
+  const blocked = { getItem() { throw Error('禁用'); }, setItem() { throw Error('禁用'); } };
+  assert.equal(S.readLayout(blocked), 'stack');
+  assert.doesNotThrow(() => S.saveLayout(blocked, 'split'));
+});

@@ -31,6 +31,7 @@ export function createState() {
     lastSubmit: [], // /api/feedback 的 results
     cardId: '', attemptId: '', cardTitle: '', unavailable: [], chatDeleted: false, progressSeq: 0,
     roundVersion: 0,
+    settingsOpen: true, focused: false, layout: 'stack', queueFilter: 'all', menu: '',
   };
 }
 
@@ -115,6 +116,42 @@ export function nextOpenIndex(queue, results, index) {
 
 export function reveal(s, uid) { resultOf(s, uid).revealed = true; }
 
+/** 收起答案只改阅读状态，不清除已作答的分数。 */
+export function toggleAnswer(s, uid) {
+  const row = resultOf(s, uid);
+  row.revealed = !row.revealed;
+}
+
+export function resetVerdict(s, uid) {
+  const row = s.results[uid];
+  if (!row || row.submitted || s.submitting) return false;
+  row.correct = null;
+  row.score = null;
+  return true;
+}
+
+export const QUEUE_FILTERS = { all: '全部', open: '未判定', pending: '待提交', wrong: '判错', submitted: '已提交' };
+export function queueEntries(s, filter = s.queueFilter) {
+  return s.queue.map((item, index) => ({ item, index })).filter(({ item }) => {
+    const row = s.results[item.uid];
+    if (filter === 'open') return !isJudged(row) && !row?.submitted;
+    if (filter === 'pending') return isJudged(row) && !row.submitted;
+    if (filter === 'wrong') return row?.correct === false;
+    if (filter === 'submitted') return !!row?.submitted;
+    return true;
+  });
+}
+
+const PREFS_KEY = 'omrs-instant-reading';
+export function readLayout(storage) {
+  try { return storage?.getItem(PREFS_KEY) === 'split' ? 'split' : 'stack'; }
+  catch { return 'stack'; }
+}
+export function saveLayout(storage, layout) {
+  try { storage?.setItem(PREFS_KEY, layout === 'split' ? 'split' : 'stack'); }
+  catch { /* 禁用本地存储不影响当前阅读。 */ }
+}
+
 /** 判对错：顺带翻开答案；用户还没打过分时，对给 8 分、错给 4 分。已提交的题不改，返回 false。 */
 export function setVerdict(s, uid, correct) {
   if (s.submitting) return false;
@@ -180,6 +217,8 @@ export function startRound(s, queue, now = new Date()) {
   s.lastSubmit = [];
   s.error = '';
   s.phase = queue.length ? 'ready' : 'empty';
+  s.queueFilter = 'all';
+  s.settingsOpen = !queue.length;
 }
 
 export function startPractice(s, data) {

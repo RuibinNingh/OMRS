@@ -112,7 +112,7 @@ python3 tests/fixtures/make_vault.py --out /tmp/fx/empty --profile empty
 
 CPU节流结果需要空白页对照：当前Linux Chromium在4倍CDP节流下，空白页也产生约77%的单核CPU计量，而不节流约0.8%；节流档CPU不能直接当页面自身开销。节流不等同低端GPU，正式CPU对比优先使用未节流的重复样本，并同时保留渲染器名称和单次原始数据。
 
-**前后截图对比。** `tests/visual/run.py` 用 `git worktree` 检出基线，与当前工作区各起一个实例、各喂同一份 fixture 副本，按 12 页 × 浅/深 × 桌面 1440 / 手机 390 截图并做像素差分。产物是 `report.html`、`audit.json`（每页字号种数、最小字号、小于 28px 的可点目标、行内样式数、横向溢出），仓库里不存金标图。审计只计非空 `style` 属性，字号和行内样式均排除 KaTeX 内部。页面内冻结 `Date`、注入样式关闭动效；`--pages ai-review --review-kind draft` 对比草稿，追加`--draft-sources none`对比无原图双栏，默认类型仍为operation；服务端实时内容在脚本的 `MASKS` 里登记后截图时遮住。约 1–2 分钟，放后台轮询：
+**前后截图对比。** `tests/visual/run.py` 用Git worktree检出基线，两树各起隔离实例、使用同一fixture副本；默认12页×浅深×1440／390px。产出report.html、audit.json和截图／差分，不保存仓库金标图。审计字号、最小字号、小于28px目标、非空行内样式和横向溢出，排除KaTeX内部。截图冻结Date并关闭动效，实时内容按MASKS遮住。`--pages ai-review --review-kind draft`比较草稿，`--draft-sources none`移除原图；默认operation。约1–2分钟，后台运行并轮询：
 
 ```bash
 (timeout 600 python3 -u tests/visual/run.py --ref <基线提交> --out /tmp/vis > /tmp/vis.log 2>&1 &); sleep 100; cat /tmp/vis.log
@@ -315,3 +315,7 @@ tests/run_gates.py显式包含services组（两服务单测和网关浏览器）
 `python3 tests/e2e/problems_workspace.py --out /tmp/omrs-problem-workspace`用137个合成问题验证排序、分页、跨页勾选、批量状态、删除恢复、失败草稿、CAS与浅深主题320至1440px布局。`python3 tests/visual/run.py --ref HEAD --pages problems --out /tmp/omrs-problem-visual`为基线和当前树共用同一份大量问题夹具，主列表前后截图之外的详情与回收站操作由工作台E2E覆盖。
 
 `tests/e2e/schedule_reminders.py`使用临时Vault、随机端口和合成模型HTTP服务，验证真实生成、素材管理、快照及离线导出；移除生产控制变量，`OMRS_REMINDER_SHOTS`指定截图与checks.json。
+
+## 即时练习验收
+
+工作台浏览器见`tests/e2e/instant_workspace.py`，`OMRS_INSTANT_SHOTS`保存证据；视觉`--instant-stage ready|answer`比较取题／答案状态。

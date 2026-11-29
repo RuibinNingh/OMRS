@@ -101,7 +101,13 @@ export async function viewQ(uid, context, options = {}) {
   else nav = { list: [key], index: 0 };
   if (!current) open(options.returnFocus);
   else if (typeof options.returnFocus === 'function') current.returnFocus = options.returnFocus;
-  return show(key);
+  const self = current;
+  const pending = show(key);
+  const version = self.showVersion;
+  const detail = await pending;
+  // 只打开本次请求的错因区，迟到的详情不能影响后来打开的题目。
+  if (options.openReflection && current === self && self.showVersion === version && nav.list[nav.index] === key && self.reflections) self.reflections.toggle();
+  return detail;
 }
 
 export async function closeModal() { const self = current; if (self && (!self.reflections || await self.reflections.canLeave()) && current === self) self.entry.close(false); }

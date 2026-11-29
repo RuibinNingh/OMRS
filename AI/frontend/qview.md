@@ -80,6 +80,8 @@
 
 `<dialog id="modal">` 由 `ui/overlay` 的 `openModal` 打开：进浏览器顶层、背景 inert（焦点陷阱）、Esc 与点遮罩关闭、背景滚动锁定。结构是 `.ui-dialog--xl` 面板、头部（`.qv-nav` 翻页条、「＋错因」、关闭按钮）与 `.qv-dialog__body` 正文；正文包含 `#modal-stage` 挂载点（`tabindex=-1`，打开时拿初始焦点）和错因区。面板限制在视口内，正文占据头部以下剩余高度；滚动布局见「快捷错因与草稿」。题面内部公式和表格仍在各自块内横滚。只有一题时翻页条隐藏；手机上翻页按钮只留图标（`aria-label` 仍是「上一题 / 下一题」），可点区域40×40。
 
+`viewQ(uid, context, options)` 可用 `openReflection:true` 在当前详情加载并挂载错因区后直接打开录入框；迟到请求不操作新题。`mountQuestion()` 可选 `layout`、`actions` 和 `showAnswer`，未传时保留双栏与原工具集合。
+
 关闭后焦点先交给 `returnFocus(当前题)` 返回的元素（题库页把游标移到最后看的那题并交出它的行），没有或已脱离文档时还给打开前的焦点。关闭时立刻去掉 `id`，退场动画期间再打开也不会出现两个 `#modal`。
 
 快捷键：`←/→` 翻页登记在 `core/keys.js` 的 `global` 作用域（`inDialog:true`）；弹窗不在最上层（编辑器、确认框叠在上面）或有客人浮层时让位，输入框里不触发。`Esc` 由 `ui/overlay` 在捕获阶段处理，页面与全局的 Esc 处理函数都收不到。
@@ -96,7 +98,7 @@
 |---|---|
 | 题目弹窗 `viewQ`（modal.js） | `{layout:'split', actions:['edit','board','labels','suspend','delete']}` |
 | 反馈录入（`features/feedback`） | `mountQuestionStage` = `{layout:'split', actions:['edit','board','labels','suspend','open']}` |
-| 即时练习（`features/instant`） | `mountQuestion` = `{layout:'split', reveal, showMeta:false, showHistory:false, actions:['edit','board','labels'], onReveal}`：练习中不显示记录，免得未答先看见历史分数 |
+| 即时练习（`features/instant`） | `mountQuestion` = `{layout, reveal, showAnswer:reveal, showMeta:false, showHistory:false, actions:[]}`，工具及翻答案由页面提供：练习中不显示记录，免得未答先看见历史分数 |
 | 题库画廊（`features/questions`） | 挂载点 + `qvRender(el, uid, galleryCardOpts(prefs))`（`bare`、`clamp` 随密度 / 元数据 3–8 行）；卡片外壳由页面自己画，见 `AI/frontend/library.md` |
 | 展示板滑入详情（`features/board/index.js`） | `qvRender(el, uid, {layout:'stack', showMeta:false, actions:[]})` |
 | 复习调度「安排复习」画廊（`features/schedule/arrange-ctl.js`） | `qvRender(节点, uid, {...QV_CARD_OPTS, clamp:8})` |

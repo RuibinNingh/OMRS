@@ -126,7 +126,7 @@ def run_desktop(page, base, results):
         page.keyboard.press("Control+Enter")
     wait(page, "() => document.querySelectorAll('.inst-res__row').length === 2")
     state = ev("""[document.querySelectorAll('.inst-res__row.is-ok').length, document.querySelectorAll('.inst-q.is-submitted').length,
-      document.querySelector('.inst-sum [data-action=\"instant.submit\"]').disabled]""")
+      document.querySelector('.inst-actions [data-action=\"instant.submit\"]').disabled]""")
     check("⌘/Ctrl+Enter 提交：写入 2 条、结果列表出现、已提交的题锁定", fb.value.status == 200 and state == [2, 2, True], state)
     page.click(f'.inst-q[data-arg="{before}"]')
     locked = ev("[document.querySelector('.inst-verdict__btn--ok').disabled, !!document.querySelector('.inst-grade__note')]")
@@ -158,6 +158,7 @@ def run_legacy_entries(page, base, results):
     subject = (btn.text_content() or "").replace("专练", "").strip()
     btn.click()
     wait(page, CARD)
+    page.locator('[data-action="instant.settings"]').click()
     got = ev("[location.hash, document.getElementById('instant-subject').value, INSTANT_QUEUE.every(i => i.subject === document.getElementById('instant-subject').value)]")
     check("仪表盘「专练 某科目」：切到 #/instant、带预设取题、队列全是该科目", got == ["#/instant", subject, True], got)
     ev("(window.__omrs.router.go('instant'), instLoadPractice({'inst-subject': '不存在的科目'}))")
@@ -165,11 +166,13 @@ def run_legacy_entries(page, base, results):
     with page.expect_response(lambda response: '/api/recommend?' in response.url):
         page.click('#panel-instant [data-action="instant.clear"]')
     check("筛选无结果显示空状态，「清空筛选并重新取题」可恢复", empty and wait(page, CARD))
+    page.locator('[data-action="instant.settings"]').click()
     name = ev("document.querySelector('.inst-lblf')?.dataset.arg")
     page.click(f'.inst-lblf[data-arg="{name}"]')
     with page.expect_response(lambda response: '/api/recommend?' in response.url) as rec_resp:
         page.click('#panel-instant .inst-bar [data-action="instant.load"]')
     wait(page, CARD)
+    page.locator('[data-action="instant.settings"]').click()
     check("标记筛选：按钮按下、取到的题都带该标记",
           ev(f"document.querySelector('.inst-lblf[data-arg=\"{name}\"]').getAttribute('aria-pressed')") == "true"
           and (lambda got: len(got) > 0 and all(name in (it.get("labels") or []) for it in got))((rec_resp.value.json().get("due") or []) + (rec_resp.value.json().get("proficiency") or [])), name)
@@ -199,11 +202,11 @@ def run_mobile(browser, base, results):
     page.keyboard.press("Space")
     wait(page, "() => document.querySelector('.inst-grade')")
     m = page.evaluate("""() => { const q = document.querySelector('.inst-queue__list'), card = document.querySelector('.inst-card');
-      return { row: getComputedStyle(q).flexDirection, strip: q.getBoundingClientRect().bottom <= card.getBoundingClientRect().top,
+      return { hidden: !q.offsetParent, toggle: !!document.querySelector('[data-action="instant.queue"]').offsetParent,
                verdict: [...document.querySelectorAll('.inst-verdict__btn')].map(b => Math.round(b.getBoundingClientRect().height)),
                overflow: document.documentElement.scrollWidth > innerWidth + 1 }; }""")
-    results.append(("手机：单栏，队列是题卡上方的横条，判定按钮 40px，无横向溢出",
-                     m["row"] == "row" and m["strip"] and m["verdict"] == [40, 40] and not m["overflow"], str(m)))
+    results.append(("手机：队列收进抽屉，判定按钮 40px，无横向溢出",
+                     m["hidden"] and m["toggle"] and m["verdict"] == [40, 40] and not m["overflow"], str(m)))
     results.append(("手机：页面脚本错误为 0", not errors, "; ".join(errors[:3])))
     ctx.close()
 
@@ -234,6 +237,7 @@ def run_retry_and_label_match(browser, base, vault, results):
         page.locator('[data-qv-host] [data-qv-uid]').wait_for()
         actual = page.locator('[data-qv-host]').get_attribute("data-uid")
         results.append(("全部标记在题数截断前匹配：取到排序靠后的A+B题", actual == questions[1]["uid"], actual))
+        page.locator('[data-action="instant.settings"]').click()
         for name in ("回归A", "回归B"):
             page.locator(f'[data-action="instant.label"][data-arg="{name}"]').click()
         page.locator('.inst-bar [data-action="instant.load"]').click()

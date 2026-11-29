@@ -89,7 +89,7 @@ def main():
 
             page.route("**/api/feedback", lose_response)
             page.click('[data-action="instant.submit"]')
-            page.wait_for_function("() => document.querySelector('.inst-sum .inst-state') || document.querySelector('.inst-sum').textContent.includes('提交失败')", timeout=12000)
+            page.wait_for_function("() => document.querySelector('.inst-actions').textContent.includes('提交失败')", timeout=12000)
             check("响应丢失后 Ledger 已真实落账", attempts(vault, "三角函数1") == before["三角函数1"] + 1)
             page.click('[data-action="instant.submit"]')
             page.wait_for_function("() => document.querySelector('.inst-sum').textContent.includes('已提交 1')", timeout=12000)
@@ -100,7 +100,8 @@ def main():
             check("刷新从 Ledger 恢复已提交进度", page.locator(".inst-sum__meta").inner_text().find("已提交 1") >= 0)
 
             for index in (1, 2):
-                page.click(f'.inst-q[data-arg="{index}"]')
+                page.click('[data-action="instant.queue"]')
+                page.click(f'.inst-queue-drawer .inst-q[data-arg="{index}"]')
                 page.click('.inst-card__title')
                 page.keyboard.press("Space")
                 page.click(".inst-verdict__btn--ok")
@@ -153,7 +154,8 @@ def main():
             check("旧 attempt URL 下重练响应丢失，刷新恢复新 attempt", recovered != first_restart
                   and AgentStore(vault).default_practice_attempt(card_id)["attempt_id"] == recovered)
             check("页面脚本错误为零", not errors)
-            browser.close()
+            if not os.environ.get("OMRS_TEST_CDP_URL"):
+                browser.close()
     finally:
         proc.terminate()
         proc.wait(timeout=10)

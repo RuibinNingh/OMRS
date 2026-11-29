@@ -1,7 +1,7 @@
 /**
  * 即时练习：视图模板（只产出 html``，由 index.js 用 morph 差量写入 #panel-instant）。
  * 约定：会出现 / 消失的块都带 data-key，morph 按 key 对齐，不会因为某块缺席而把后面的节点整排重建；
- * 题面挂载点带 data-morph="skip" 与「uid + 是否翻开」的 key——只有换题、翻答案时才换新挂载点，判定、打分、切队列都不碰题面。
+ * 题面挂载点带 data-morph="skip" 与「uid + 是否翻开 + 排版」的 key——只有换题、翻答案或切换排版时才换新挂载点，判定、打分、切队列都不碰题面。
  */
 import { html, each, cls } from '../../core/html.js';
 import { button } from '../../ui/button.js';
@@ -14,7 +14,7 @@ import { progress } from '../../ui/progress.js';
 import { status } from '../../ui/status.js';
 import { kbd } from '../../ui/kbd.js';
 import { labelChip, labelChips } from '../../domain/labels/index.js';
-import { counts, currentItem, isJudged, nextOpenIndex } from './state.js';
+import { counts, currentItem, isJudged, nextOpenIndex, queueEntries, QUEUE_FILTERS } from './state.js';
 import { formatPercent } from '../../core/format.js';
 
 const pct = value => formatPercent(Number(value) || 0);
@@ -33,31 +33,65 @@ function options(values, placeholder, value) {
 }
 
 function filterBar(s, env) {
-  if (s.cardId) return html`<section class="inst-bar" data-key="bar" aria-label="临时练习卡">
-    <h2>${s.cardTitle}</h2><p class="inst-bar__note">临时练习 · ${s.queue.length} 题。只有提交判定才记练习记录，不创建正式 Session。</p>
-    ${s.chatDeleted ? status({ tone: 'warning', text: '关联对话已删除；当前练习仍可继续提交，不能再从聊天重新开始。', block: true }) : ''}
-    ${s.unavailable.length ? status({ tone: 'warning', text: `${s.unavailable.length} 道题已删除或停用，按原题序跳过：${s.unavailable.map(i => i.uid_at_creation).join('、')}`, block: true }) : ''}
-    ${s.chatDeleted ? '' : button({ label: '重新练一轮', action: 'instant.restartPractice' })}${button({ label: '加载推荐', action: 'instant.load' })}
-  </section>`;
-  const f = s.filters;
+  const f = s.filters, c = counts(s);
   const { subjects, categories, ktags } = env.facets;
   const loading = s.loading || s.phase === 'loading';
   const labels = env.labels;
+  const range = s.cardId ? s.cardTitle : [f.subject, f.category, f.ktag, ...f.labels].filter(Boolean).join(' · ') || '全部题目';
   return html`<section class="inst-bar" data-key="bar" aria-label="练习设置">
-  <p class="inst-bar__note" data-key="note">按推荐算法取题；判定只写练习记录，不建调度 Session。</p>
-  <div class="inst-bar__filters" data-key="filters" data-change="instant.filter">
-    ${select({ id: 'instant-subject', label: '科目', options: options(subjects, '全部科目', f.subject), value: f.subject })}
-    ${select({ id: 'instant-category', label: '分类', options: options(categories, '全部分类', f.category), value: f.category })}
-    ${select({ id: 'instant-ktag', label: '知识点', options: options(ktags, '全部知识点', f.ktag), value: f.ktag })}
-    <label class="inst-count"><span class="inst-count__label">题数</span><input class="inst-count__input" type="number" id="instant-count" inputmode="numeric" min="1" max="50" value="${f.count}"></label>
-    ${button({ label: loading ? '正在取题' : '加载推荐', variant: 'primary', icon: 'play', action: 'instant.load', loading })}
-  </div>
-  ${labels.length ? html`<div class="inst-bar__labels" data-key="labels" role="group" aria-label="标记筛选">
-    <span class="inst-bar__cap">标记</span>
-    ${each(labels, l => l.name, l => html`<button type="button" class="${cls('ui-btn', 'ui-btn--sm', 'ui-btn--ghost', 'inst-lblf')}" data-key="${l.name}" data-action="instant.label" data-arg="${l.name}" aria-pressed="${f.labels.includes(l.name) ? 'true' : 'false'}" title="${l.name}${l.count != null ? ` · ${l.count} 题` : ''}">${labelChip(l.name)}</button>`)}
-    ${f.labels.length > 1 ? html`<span class="inst-bar__mode" data-key="mode" data-change="instant.labelMode">${select({ id: 'instant-label-mode', label: '标记匹配方式', size: 'sm', value: f.labelMode, options: [{ value: 'any', label: '任一命中' }, { value: 'all', label: '全部命中' }] })}</span>` : ''}
-  </div>` : ''}
-</section>`;
+    <div class="inst-bar__line" data-key="line">
+      <div class="inst-bar__summary"><span class="inst-bar__range" title="${range}">${range}</span>
+        <span class="inst-bar__progress">${c.total ? `已判定 ${c.judged} / ${c.total} · 待提交 ${c.pending}` : '按推荐算法取题'}</span></div>
+      <div class="inst-bar__actions">
+        ${s.cardId ? '' : html`<button class="ui-btn" data-action="instant.settings" aria-expanded="${s.settingsOpen && !s.focused ? 'true' : 'false'}" aria-controls="instant-settings">${icon('sliders')}<span>设置</span></button>`}
+        <button class="ui-btn" data-action="instant.layoutMenu" aria-haspopup="menu" aria-expanded="${s.menu === 'layout' ? 'true' : 'false'}">${icon('table')}<span>排版</span></button>
+        ${button({ label: s.focused ? '退出专注' : '专注模式', icon: 'target', iconOnly: true, pressed: s.focused, action: 'instant.focus', disabled: !c.total, title: s.focused ? '退出专注模式' : '专注模式' })}
+        ${c.total ? html`<button class="ui-btn inst-queue-toggle" data-action="instant.queue" aria-label="练习队列" aria-haspopup="dialog">${icon('list')}<span>队列</span></button>` : ''}
+        <button class="${cls('ui-btn', !c.total && 'ui-btn--primary', loading && 'is-loading')}" data-action="instant.load" aria-label="${loading ? '正在取题' : c.total ? '换一组' : '加载推荐'}" aria-busy="${loading ? 'true' : 'false'}" title="${c.total ? '按当前筛选重新取一组题' : '加载推荐题目'}"${loading || s.submitting ? html` disabled` : ''}>${icon(c.total ? 'refresh' : 'play')}<span class="ui-btn__label">${loading ? '正在取题' : c.total ? '换一组' : '加载推荐'}</span></button>
+      </div>
+    </div>
+    ${s.cardId ? html`<div class="inst-bar__card" data-key="practice"><span>临时练习 · 固定题序</span>${s.chatDeleted ? '' : button({ label: '重新练一轮', size: 'sm', action: 'instant.restartPractice', disabled: s.submitting })}</div>` : ''}
+    ${s.chatDeleted ? status({ tone: 'warning', text: '关联对话已删除，当前练习仍可继续提交。', block: true }) : ''}
+    ${s.unavailable.length ? status({ tone: 'warning', text: `${s.unavailable.length} 道题已删除或停用，按原题序跳过：${s.unavailable.map(i => i.uid_at_creation).join('、')}`, block: true }) : ''}
+    ${!s.cardId && s.settingsOpen && !s.focused ? html`<div class="inst-settings" id="instant-settings" data-key="settings">
+      <div class="inst-bar__filters" data-change="instant.filter">
+        ${select({ id: 'instant-subject', label: '科目', options: options(subjects, '全部科目', f.subject), value: f.subject })}
+        ${select({ id: 'instant-category', label: '分类', options: options(categories, '全部分类', f.category), value: f.category })}
+        ${select({ id: 'instant-ktag', label: '知识点', options: options(ktags, '全部知识点', f.ktag), value: f.ktag })}
+        <label class="inst-count"><span class="inst-count__label">题数</span><input class="inst-count__input" type="number" id="instant-count" inputmode="numeric" min="1" max="50" value="${f.count}"></label>
+        ${button({ label: '清空筛选', variant: 'ghost', action: 'instant.clearFilters' })}
+      </div>
+      ${labels.length ? html`<div class="inst-bar__labels" role="group" aria-label="标记筛选">
+        <span class="inst-bar__cap">标记</span>
+        ${each(labels, l => l.name, l => html`<button type="button" class="ui-btn ui-btn--sm ui-btn--ghost inst-lblf" data-key="${l.name}" data-action="instant.label" data-arg="${l.name}" aria-pressed="${f.labels.includes(l.name) ? 'true' : 'false'}" title="${l.name}">${labelChip(l.name)}</button>`)}
+        ${f.labels.length > 1 ? html`<span class="inst-bar__mode" data-change="instant.labelMode">${select({ id: 'instant-label-mode', label: '标记匹配方式', size: 'sm', value: f.labelMode, options: [{ value: 'any', label: '任一命中' }, { value: 'all', label: '全部命中' }] })}</span>` : ''}
+      </div>` : ''}
+      <p class="inst-bar__note">修改筛选后点击「加载推荐」应用；提交判定才记录练习，不创建复习调度。</p>
+    </div>` : ''}
+  </section>`;
+}
+
+function tools(s, row) {
+  return html`<div class="inst-tools" data-key="tools" role="group" aria-label="题目工具">
+    ${button({ label: '记错因', icon: 'edit', action: 'instant.reflection' })}
+    <span class="inst-tools__desktop">${button({ label: '编辑', action: 'instant.edit' })}${button({ label: '标记', icon: 'tag', action: 'instant.labels' })}${button({ label: '加入展示板', icon: 'plus', action: 'instant.board' })}</span>
+    <button class="ui-btn" data-action="instant.tools" aria-label="更多题目操作" aria-haspopup="menu" aria-expanded="${s.menu === 'tools' ? 'true' : 'false'}">${icon('more-h')}<span>更多</span></button>
+    ${row.submitted ? tag({ label: '已提交', tone: 'success' }) : isJudged(row) ? tag({ label: '待提交', tone: 'warning' }) : ''}
+  </div>`;
+}
+
+function navigation(s, row) {
+  const c = counts(s);
+  return html`<footer class="inst-actions" data-key="actions">
+    <nav class="inst-card__nav" aria-label="切题">
+      ${button({ label: '上一题', icon: 'arrow-left', iconOnly: true, title: '上一题（K）', action: 'instant.prev', disabled: s.index <= 0 })}
+      ${button({ label: row.revealed ? '收起答案' : '显示答案', icon: row.revealed ? 'eye-off' : 'eye', action: 'instant.toggleAnswer', variant: row.revealed ? 'default' : 'primary' })}
+      ${button({ label: '下一题', icon: 'arrow-right', iconOnly: true, title: '下一题（J）', action: 'instant.next', disabled: s.index >= s.queue.length - 1 })}
+    </nav>
+    <div class="inst-actions__end">${button({ label: '下一道未判定', action: 'instant.nextOpen', disabled: nextOpenIndex(s.queue, s.results, s.index) < 0 })}
+    ${button({ label: s.submitting ? '正在提交' : c.pending ? `提交 ${c.pending} 道` : '提交已判定', variant: 'primary', icon: 'send', action: 'instant.submit', loading: s.submitting, disabled: !c.pending })}</div>
+    ${s.submitError ? status({ tone: 'danger', text: `提交失败：${s.submitError}`, block: true }) : ''}
+  </footer>`;
 }
 
 function cardHead(s, item, env) {
@@ -88,23 +122,22 @@ function grading(row, submitting) {
 }
 
 function card(s, env) {
-  const item = currentItem(s);
+  const original = currentItem(s);
+  const item = env.item ? env.item(original) : original;
   const row = s.results[item.uid] || { revealed: false, correct: null, score: null, submitted: false };
   const labels = item.labels || [];
   const ktags = item.knowledge_tags || [];
   const reveal = row.revealed ? '1' : '0';
-  const last = s.queue.length - 1;
+  const layout = row.revealed ? s.layout : 'stack';
   return html`<article class="inst-card" data-key="card" aria-labelledby="inst-card-title">
     ${cardHead(s, item, env)}
+    ${tools(s, row)}
     ${labels.length || ktags.length ? html`<div class="inst-card__tags" data-key="tags">${labelChips(labels)}${ktags.map(t => tag({ label: t, tone: 'accent' }))}</div>` : ''}
-    <div class="inst-card__qv" data-key="qv:${item.uid}:${reveal}" data-morph="skip" data-qv-host data-uid="${item.uid}" data-reveal="${reveal}"></div>
-    ${row.revealed ? grading(row, s.submitting) : ''}
-    <nav class="inst-card__nav" data-key="nav" aria-label="切题">
-      ${button({ label: '上一题', icon: 'arrow-left', action: 'instant.prev', disabled: s.index <= 0 })}
-      ${button({ label: '下一道未判定', action: 'instant.nextOpen', disabled: nextOpenIndex(s.queue, s.results, s.index) < 0 })}
-      ${button({ label: '下一题', iconRight: 'arrow-right', action: 'instant.next', disabled: s.index >= last })}
-    </nav>
-    <p class="inst-card__keys" data-key="keys">${kbd('J')}${kbd('K')} 切题 · ${kbd('空格')} 显示答案 · ${kbd('1')}${kbd('2')} 判对错 · ${kbd('0–9')} 打分 · ${kbd('Enter')} 下一道未判定 · ${kbd('E')} 编辑 · ${kbd('Ctrl', 'Enter')} 提交</p>
+    <div class="inst-card__qv" data-key="qv:${item.uid}:${reveal}:${layout}" data-morph="skip" data-qv-host data-uid="${item.uid}" data-reveal="${reveal}" data-layout="${layout}"></div>
+    ${row.revealed || isJudged(row) ? grading(row, s.submitting) : ''}
+    ${results(s)}
+    <p class="inst-card__keys" data-key="keys">${kbd('J')}${kbd('K')} 切题 · ${kbd('空格')} 显示／收起答案 · ${kbd('1')}${kbd('2')} 判对错 · ${kbd('0–9')} 打分 · ${kbd('Enter')} 下一道未判定 · ${kbd('E')} 编辑 · ${kbd('Ctrl', 'Enter')} 提交</p>
+    ${navigation(s, row)}
   </article>`;
 }
 
@@ -139,16 +172,11 @@ function queueItem(s, item, i, env) {
 
 function summary(s) {
   const c = counts(s);
-  const open = nextOpenIndex(s.queue, s.results, s.index);
   return html`<section class="inst-sum" data-key="sum" aria-label="进度与提交">
     <div class="inst-sum__row"><span class="inst-sum__cap">已判定</span><strong class="inst-sum__num">${c.judged}<span> / ${c.total}</span></strong></div>
     ${progress({ value: c.judged, max: Math.max(1, c.total), label: '判定进度', size: 'sm' })}
     <p class="inst-sum__meta">已提交 ${c.submitted} · 待提交 ${c.pending}</p>
-    <div class="inst-sum__acts">
-      ${button({ label: s.submitting ? '正在提交' : (c.pending ? `提交 ${c.pending} 道` : '提交已判定'), variant: 'primary', icon: 'send', action: 'instant.submit', loading: s.submitting, disabled: !c.pending })}
-      ${button({ label: '下一道未判定', action: 'instant.nextOpen', disabled: open < 0 })}
-    </div>
-    ${s.submitError ? status({ tone: 'danger', text: `提交失败：${s.submitError}`, block: true }) : ''}
+
   </section>`;
 }
 
@@ -165,25 +193,33 @@ function results(s) {
   </section>`;
 }
 
+export function queueView(s, env, context = 'rail') {
+  const entries = queueEntries(s);
+  return html`<section class="inst-queue" data-key="queue" aria-label="队列">
+    <div class="inst-queue__head"><h3 class="inst-rail__cap">练习队列</h3>
+      <span data-change="instant.queueFilter">${select({ id: `instant-queue-${context}`, label: '队列状态', value: s.queueFilter, options: Object.entries(QUEUE_FILTERS).map(([value, label]) => ({ value, label })) })}</span>
+    </div>
+    <ol class="inst-queue__list">${each(entries, e => e.item.uid, e => queueItem(s, e.item, e.index, env))}</ol>
+    ${entries.length ? '' : html`<p class="inst-bar__note">此状态下没有题目，切换筛选可查看其它题目。</p>`}
+  </section>`;
+}
+
 function rail(s, env) {
   return html`<aside class="inst-rail" data-key="rail" aria-label="练习队列">
     ${summary(s)}
-    <section class="inst-queue" data-key="queue" aria-label="队列">
-      <h3 class="inst-rail__cap">队列</h3>
-      <ol class="inst-queue__list">${each(s.queue, item => item.uid, (item, i) => queueItem(s, item, i, env))}</ol>
-    </section>
+    ${queueView(s, env)}
   </aside>`;
 }
 
-/** DOM 顺序：进度与队列 → 题卡 → 提交结果（窄屏自然竖排）；>1160 由 CSS 摆成「题卡 | 右栏」两列。 */
+/** 桌面右栏与窄屏抽屉共用队列模板；题目与底部操作在同一阅读区域。 */
 export function view(s, env) {
   const withRail = s.queue.length > 0 && (s.phase === 'ready' || s.phase === 'loading');
-  return html`<div class="${cls('inst', withRail && 'inst--rail')}" data-key="inst">
+  return html`<div class="${cls('inst', withRail && 'inst--rail', s.focused && 'inst--focus')}" data-key="inst">
   ${filterBar(s, env)}
   <div class="inst-work" data-key="work">
     ${withRail ? rail(s, env) : ''}
     <div class="inst-main" data-key="main">${mainArea(s, env)}</div>
-    ${withRail ? results(s) : ''}
+
   </div>
 </div>`;
 }

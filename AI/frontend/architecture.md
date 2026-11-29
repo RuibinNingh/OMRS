@@ -13,7 +13,7 @@
 
 展示板空状态由当前有效打印范围派生，常驻 iframe 留在原舞台，提示为固定同级节点。详情控制器合并同内容的在途同步并校验回调归属，空内容会取消预览及定时任务。`tests/e2e/board.py` 调用同目录 `board_empty.py`，实际验证空板加题／清空、停用／缺失、菜单／快捷键、慢请求取消和真实失败；`OMRS_BOARD_EMPTY_SHOTS` 指定四档状态截图目录。
 
-即时练习故障回归由 `tests/app/instant-submission.test.mjs` 与 `tests/e2e/instant.py`覆盖：安全随机轮次身份、同轮重试与新轮分离、持久回执回填原判定和分数，以及推荐全部标记匹配先于截断。浏览器通过真实接口创建合成题目，并在服务器处理反馈后丢弃响应，不用单纯模拟请求失败代替已提交故障。
+即时练习由 `features/instant/tools.js` 管理阅读菜单和队列抽屉，菜单独占快捷键、离页清理浮层；本机保存排版偏好，队列筛选保留原序号。反馈回执、迟到响应、推荐标记截断及真实浏览器验证见 `AI/frontend/instant.md`。
 
 跨页复核文案集中在 `assets/app/domain/question/review-cycle.js`：题库、题目详情和复习调度共用档位、间隔、实际日期与累计成绩。`domain/items.js` 将缺可靠日期的复燃题视为今日待复核，其余无效日期保持未知。`tests/e2e/review_policy.py` 使用临时Vault与真实反馈接口覆盖一次击杀→到期推荐→升档→提前练习→降级→重新击杀及设置重算。
 

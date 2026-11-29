@@ -17,6 +17,7 @@ import { ensureDetail, mountQuestion, invalidateQuestions, editQuestion } from '
 import { reloadData } from '../../domain/data.js';
 import * as S from './state.js';
 import { view } from './view.js';
+import { createPracticeTools, restoreReading } from './tools.js';
 
 const s = S.state;
 let ctl = null;
@@ -30,6 +31,7 @@ export function createInstantController(root, ctx, services = {}) {
   const s = services.state || S.state;
   const io = { get, post, confirm, toast, ensureDetail, invalidateQuestions, reloadData, ...services };
   let alive = true;
+  let tools;
   let loadToken = 0;
   let slow = null;
   let readScope = null;
@@ -41,13 +43,18 @@ export function createInstantController(root, ctx, services = {}) {
     const progress = { seq: ++s.progressSeq, index: s.index, results };
     void io.post('/api/agent/practice/progress', { attempt_id: s.attemptId, progress });
   };
-  const env = () => ({ facets: facets(itemsOf(ctx.store.get().data)), labels: listLabels(), dueDays });
+  const env = () => {
+    const items = itemsOf(ctx.store.get().data);
+    return { facets: facets(items), labels: listLabels(), dueDays,
+      item: original => ({ ...original, ...items.find(item => original.question_id ? item.question_id === original.question_id : item.uid === original.uid), uid: original.uid }),
+    };
+  };
 
   function hydrate() {
     root.querySelectorAll('[data-qv-host]').forEach(el => {
       if (el.dataset.qvFor === el.dataset.key) return;
       el.dataset.qvFor = el.dataset.key;
-      mountQuestion(el, el.dataset.uid, { question_id: current()?.question_id, reveal: el.dataset.reveal === '1', onReveal: () => api.reveal() });
+      mountQuestion(el, el.dataset.uid, { question_id: current()?.question_id, reveal: el.dataset.reveal === '1', showAnswer: el.dataset.reveal === '1', layout: el.dataset.layout, actions: [], onReveal: () => api.reveal() });
     });
   }
 
@@ -56,6 +63,7 @@ export function createInstantController(root, ctx, services = {}) {
     if (services.paint) { services.paint(s); return; }
     morph(root, view(s, env()));
     hydrate();
+    tools?.refresh();
   }
 
   function preload() {
@@ -145,7 +153,9 @@ export function createInstantController(root, ctx, services = {}) {
     },
     go(index) {
       const i = Number(index);
-      if (!Number.isInteger(i) || i < 0 || i >= s.queue.length || i === s.index) return;
+      if (!Number.isInteger(i) || i < 0 || i >= s.queue.length) return;
+      tools?.closeQueue();
+      if (i === s.index) return;
       s.index = i;
       persist();
       paint();
@@ -164,6 +174,11 @@ export function createInstantController(root, ctx, services = {}) {
       persist();
       paint();
     },
+    toggleAnswer() {
+      const item = current();
+      if (!item) return;
+      S.toggleAnswer(s, item.uid); persist(); paint();
+    },
     verdict(correct) {
       const item = current();
       if (!item) return;
@@ -173,7 +188,7 @@ export function createInstantController(root, ctx, services = {}) {
     },
     score(value) {
       const item = current();
-      if (!item || !s.results[item.uid]?.revealed) return;
+      if (!item || (!s.results[item.uid]?.revealed && !S.isJudged(s.results[item.uid]))) return;
       if (S.setScore(s, item.uid, value)) { persist(); paint(); }
     },
     /** 数字键打分：与反馈工作台一致，要先判了对错才生效（1、2 留给判定）。 */
@@ -232,17 +247,19 @@ export function createInstantController(root, ctx, services = {}) {
       s.filters = { ...s.filters, labelMode: value === 'all' ? 'all' : 'any' };
       paint();
     },
-    clear() {
+    clearFilters() {
       s.filters = { ...s.filters, subject: '', category: '', ktag: '', labels: [], labelMode: 'any' };
-      api.load();
+      paint();
     },
+    clear() { api.clearFilters(); return api.load(); },
     edit() {
       const item = current();
       if (item) editQuestion(item);
     },
-    dispose() { readScope?.abort(); alive = false; loadToken += 1; clearTimeout(slow); },
+    dispose() { tools?.dispose(); readScope?.abort(); alive = false; loadToken += 1; clearTimeout(slow); },
   };
-  return api;
+  tools = createPracticeTools(root, s, ctx, { paint, env, persist });
+  return Object.assign(api, Object.fromEntries(['settings', 'focus', 'layoutMenu', 'queue', 'queueFilter', 'reflection', 'details', 'labels', 'board', 'tools'].map(name => [name, tools[name]])));
 }
 
 const onButton = event => !!event.target?.closest?.('button, a[href], [role="button"], summary');
@@ -253,6 +270,7 @@ export const page = {
   title: '即时练习',
   workbench: true,
   mount(root, ctx) {
+    restoreReading(s);
     ctl = createInstantController(root, ctx);
     const offs = [
       ctx.store.subscribe(() => ctl?.paint(), st => st.data),
@@ -270,6 +288,18 @@ export const page = {
   actions: {
     load: () => ctl?.load(),
     clear: () => ctl?.clear(),
+    clearFilters: () => ctl?.clearFilters(),
+    settings: () => ctl?.settings(),
+    focus: () => ctl?.focus(),
+    layoutMenu: ({ el }) => ctl?.layoutMenu(el),
+    queue: () => ctl?.queue(),
+    queueFilter: ({ event }) => ctl?.queueFilter(event.target.value),
+    reflection: () => ctl?.reflection(),
+    edit: () => ctl?.edit(),
+    labels: ({ el }) => ctl?.labels(el),
+    board: ({ el, event }) => ctl?.board(el, event.shiftKey),
+    tools: ({ el }) => ctl?.tools(el),
+    toggleAnswer: () => ctl?.toggleAnswer(),
     go: ({ arg }) => ctl?.go(arg),
     prev: () => ctl?.prev(),
     next: () => ctl?.next(),
@@ -287,12 +317,13 @@ export const page = {
     arrowdown: whenReady(() => ctl.next()),
     k: whenReady(() => ctl.prev()),
     arrowup: whenReady(() => ctl.prev()),
-    space: whenReady(event => (onButton(event) ? false : ctl.reveal())),
+    space: whenReady(event => (onButton(event) ? false : ctl.toggleAnswer())),
     1: whenReady(() => ctl.verdict(true)),
     2: whenReady(() => ctl.verdict(false)),
     ...Object.fromEntries([0, 3, 4, 5, 6, 7, 8, 9].map(n => [String(n), whenReady(() => ctl.scoreKey(n))])),
     enter: whenReady(event => (onButton(event) ? false : ctl.nextOpen())),
     e: whenReady(() => ctl.edit()),
+    escape: () => s.focused ? ctl?.focus() : false,
     'mod+enter': whenReady(() => ctl.submit()),
   },
 };

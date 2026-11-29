@@ -19,10 +19,11 @@ export { openEditor, closeEditor, editorOpen } from './editor.js';
 export { mountReflections } from './reflections.js';
 
 
-/** 即时练习的题面：题面 | 答案双栏；reveal=false 时只给「显示答案」按钮，点它回调 onReveal。题头由页面自己显示。 */
-export function mountQuestion(el, uid, { reveal = false, onReveal, question_id } = {}) {
+/** 即时练习题面：可选上下／双栏、工具与答案显示；默认保留双栏工具和翻答案回调，题头由页面提供。 */
+export function mountQuestion(el, uid, { reveal = false, onReveal, question_id, layout = 'split',
+  actions = ['edit', 'board', 'labels'], showAnswer = true } = {}) {
   if (!el) return Promise.resolve(null);
-  return qvRender(el, uid, { layout: 'split', reveal, showMeta: false, showHistory: false, actions: ['edit', 'board', 'labels'], onReveal, question_id });
+  return qvRender(el, uid, { layout, reveal, showAnswer, showMeta: false, showHistory: false, actions, onReveal, question_id });
 }
 
 /** 反馈录入的题面：完整题头，工具按钮多给「停用」「打开」。 */
