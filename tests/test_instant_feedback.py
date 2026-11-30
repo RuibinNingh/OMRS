@@ -8,6 +8,7 @@ from omrs.creation import create_question
 from omrs.data_repository import history_rows
 from omrs.feedback import process_feedback
 from omrs.ledger import connect
+from omrs.memory_model import recall
 from omrs.question_ops import suspend_question
 
 
@@ -35,12 +36,12 @@ class InstantFeedbackTests(unittest.TestCase):
         first = self.submit()[0]
         second = self.submit([self.payload(sub_score=0, is_correct=False)])[0]
         self.assertEqual(second, {**first, "reused": True})
-        self.assertEqual((second["is_correct"], second["sub_score"], second["new_mastery"]), (True, 8, 1))
-        self.assertEqual((second["revive_stage"], second["new_interval"]), (1, 7))
+        self.assertEqual((second["is_correct"], second["sub_score"], second["new_mastery"]), (True, 8, recall(1, 20.561)))
+        self.assertEqual((second["revive_stage"], second["new_interval"]), (2, 21))
         with connect(self.vault) as db:
             row = db.execute("SELECT kill_count,revive_stage FROM mastery_projection WHERE question_id=?",
                              (self.question["question_id"],)).fetchone()
-            self.assertEqual(tuple(row), (1, 1))
+            self.assertEqual(tuple(row), (1, 2))
         self.assertEqual(self.attempts(), 1)
         self.assertEqual(len(history_rows(self.vault)), 1)
 

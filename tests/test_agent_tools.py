@@ -18,6 +18,7 @@ from omrs.creation import create_question  # noqa: E402
 from omrs.common import HISTORY_HEADERS, MASTERY_HEADERS, history_path, load_csv, mastery_path, save_csv  # noqa: E402
 from omrs.labels import save_label  # noqa: E402
 from omrs.ledger import connect, read_commits, verify_ledger  # noqa: E402
+from omrs.memory_model import FACTOR
 from omrs.locking import write_lock  # noqa: E402
 from omrs.question_ops import get_question_raw, save_question_markdown  # noqa: E402
 from omrs.stats import get_stats  # noqa: E402
@@ -38,30 +39,28 @@ class OverviewScopeTests(unittest.TestCase):
         self.ids = {}
 
     def fixture(self, specs):
-        for name, subject, mastery, attempts, due, suspended, wrong in specs:
+        for name, subject, recall, attempts, elapsed, suspended, wrong in specs:
             question = create_question(self.vault, subject, "概况" + subject, 5, question_text=name)
             self.ids[name] = question
-        from omrs.data_repository import mastery_rows
-        rows = mastery_rows(self.vault)
-        by_uid = {self.ids[spec[0]]["uid"]: spec for spec in specs}
-        history = []
         with connect(self.vault) as db:
-            for row in rows:
-                name, subject, mastery, attempts, due, suspended, wrong = by_uid[row["UID"]]
-                row.update(Mastery=str(mastery), Attempts=str(attempts), Due_Date=due,
-                           Current_Tag="", Last_Review="2026-09-19", Suspended="1" if suspended == "csv" else "0")
-                if suspended:
-                    db.execute("UPDATE question_projection SET suspended=1 WHERE uid=?", (row["UID"],))
+            for name, subject, recall, attempts, elapsed, suspended, wrong in specs:
+                qid = self.ids[name]["question_id"]
+                tag = "#状态/已击杀" if name == "m-killed" else "#状态/待攻克"
+                db.execute("UPDATE question_projection SET suspended=?,current_tag=? WHERE question_id=?",
+                           (int(bool(suspended)), tag, qid))
+                stability = last_review = None
+                if attempts:
+                    if elapsed is None:
+                        stability = 1
+                    else:
+                        last_review = (OverviewDate.today() - datetime.timedelta(days=elapsed)).isoformat()
+                        stability = FACTOR * elapsed / (recall ** -2 - 1)
+                db.execute("UPDATE mastery_projection SET stability=?,difficulty=5,attempts=?,last_review_at=?,wrong_streak=? WHERE question_id=?",
+                           (stability, attempts, last_review, wrong, qid))
                 for n in range(wrong):
-                    # 稳定身份优先：历史 UID 可与当前名称不同。
-                    history.append({"UID": "旧名称", "Question_ID": self.ids[name]["question_id"],
-                                    "Date": "2026-09-19", "Is_Correct": "0", "Log_ID": f"{name}-{n}"})
-        with connect(self.vault) as db:
-            for row in rows:
-                db.execute("UPDATE mastery_projection SET mastery=?,attempts=?,due_date=?,last_review_at=? WHERE question_id=?", (float(row["Mastery"]), int(row["Attempts"]), row["Due_Date"], row["Last_Review"], row["question_id"]))
-                db.execute("UPDATE question_projection SET current_tag=? WHERE question_id=?", (row["Current_Tag"], row["question_id"]))
-            for row in history:
-                db.execute("INSERT INTO history_projection(log_id,question_id,uid,date,review_date,is_correct,sub_score) VALUES(?,?,?,?,?,?,0)", (row["Log_ID"], row["Question_ID"], row["UID"], row["Date"], row["Date"], int(row["Is_Correct"])))
+                    # 稳定身份优先，历史 UID 可与当前名称不同。
+                    db.execute("INSERT INTO history_projection(log_id,question_id,uid,date,review_date,is_correct,sub_score) VALUES(?,?,?,?,?,0,0)",
+                               (f"{name}-{n}", qid, "旧名称", "2026-09-19", "2026-09-19"))
         clock = patch("omrs.stats.business_today", OverviewDate.today)
         clock.start()
         self.addCleanup(clock.stop)
@@ -74,27 +73,27 @@ class OverviewScopeTests(unittest.TestCase):
 
     def test_all_overview_fields_follow_subject_and_global_counts(self):
         self.fixture([
-            ("m-fresh", "数学", 0, 0, "2026-09-20", False, 0),
-            ("m-leech", "数学", .4, 3, "2026-09-19", False, 3),
-            ("m-killed", "数学", 1, 4, "2026-09-19", False, 0),
-            ("m-stop", "数学", .1, 5, "2026-09-19", "csv", 3),
-            ("p-leech", "物理", .2, 4, "2026-09-20", False, 4),
-            ("p-other", "物理", .8, 1, "无效日期", False, 0),
-            ("p-stop", "物理", .7, 1, "", "csv", 0),
-            ("b-stop", "生物", .25, 1, "2026-09-19", "projection", 4),
+            ("m-fresh", "数学", 0, 0, None, False, 0),
+            ("m-leech", "数学", .4, 3, 10, False, 3),
+            ("m-killed", "数学", .8999, 4, 1, False, 0),
+            ("m-stop", "数学", .1, 5, None, "csv", 3),
+            ("p-leech", "物理", .2, 4, 11, False, 4),
+            ("p-other", "物理", 0, 1, None, False, 0),
+            ("p-stop", "物理", 0, 1, None, "csv", 0),
+            ("b-stop", "生物", .25, 1, 10, "projection", 4),
         ])
         math = {"total": 3, "suspended": 1, "overdue": 1, "due_today": 1, "leech": 1,
-                "killed": 1, "fresh": 1, "avg_mastery": .467}
-        physics = {"total": 2, "suspended": 1, "overdue": 0, "due_today": 1, "leech": 1,
-                   "killed": 0, "fresh": 0, "avg_mastery": .5}
-        math_weakest = {"path": "数学 / 概况数学", "n": 3, "avg": .7, "due": 2}
-        physics_weakest = {"path": "物理 / 概况物理", "n": 2, "avg": .5, "due": 1}
+                "killed": 1, "fresh": 1, "avg_mastery": .433}
+        physics = {"total": 2, "suspended": 1, "overdue": 1, "due_today": 0, "leech": 1,
+                   "killed": 0, "fresh": 0, "avg_mastery": .1}
+        math_weakest = {"path": "数学 / 概况数学", "n": 3, "avg": .65, "due": 1}
+        physics_weakest = {"path": "物理 / 概况物理", "n": 2, "avg": .1, "due": 1}
         math_leech = {"uid": self.ids["m-leech"]["uid"], "wrong_streak": 3}
         physics_leech = {"uid": self.ids["p-leech"]["uid"], "wrong_streak": 4}
         self.assert_overview("数学", math, "待复习 2，顽固 1", [math_weakest], [math_leech])
         self.assert_overview("物理", physics, "待复习 1，顽固 1", [physics_weakest], [physics_leech])
-        global_counts = {"total": 5, "suspended": 3, "overdue": 1, "due_today": 2, "leech": 2,
-                         "killed": 1, "fresh": 1, "avg_mastery": .48}
+        global_counts = {"total": 5, "suspended": 3, "overdue": 2, "due_today": 1, "leech": 2,
+                         "killed": 1, "fresh": 1, "avg_mastery": .3}
         for scope in (None, ""):
             self.assert_overview(scope, global_counts, "待复习 3，顽固 2",
                                  [physics_weakest, math_weakest], [physics_leech, math_leech])
@@ -113,20 +112,20 @@ class OverviewScopeTests(unittest.TestCase):
         for subject in (None, "", "未知科目"):
             self.assert_overview(subject, zero, "待复习 0，顽固 0", [], [])
 
-    def test_mastery_is_aggregated_before_rounding_and_kill_detection(self):
+    def test_recall_is_aggregated_before_rounding_and_kill_detection(self):
         self.fixture([
-            ("raw-a", "数学", .00049, 1, "", False, 0),
-            ("raw-b", "数学", .00049, 1, "", False, 0),
-            ("raw-c", "数学", .00149, 1, "", False, 0),
-            ("near-kill", "物理", .9996, 1, "2026-09-19", False, 0),
+            ("raw-a", "数学", .10049, 1, 100, False, 0),
+            ("raw-b", "数学", .10049, 1, 100, False, 0),
+            ("raw-c", "数学", .10149, 1, 100, False, 0),
+            ("near-kill", "物理", .9996, 1, 1, False, 0),
         ])
         math = read.get_overview(self.ctx, {"subject": "数学"})["result"]
-        self.assertEqual(math["avg_mastery"], .001)
+        self.assertEqual(math["avg_mastery"], .101)
         self.assertEqual(math["killed"], 0)
         physics = read.get_overview(self.ctx, {"subject": "物理"})["result"]
         self.assertEqual(physics["avg_mastery"], 1)
         self.assertEqual(physics["killed"], 0)
-        self.assertEqual(physics["overdue"], 1)
+        self.assertEqual(physics["overdue"], 0)
 
 
 class ToolsTest(unittest.TestCase):

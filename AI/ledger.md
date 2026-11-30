@@ -4,10 +4,10 @@
 > - 职责：不可变提交链、投影缓存、历史修正与迁移边界
 > - 入口：`omrs/ledger.py`、`omrs/projection_runtime.py`、`omrs/projections.py`、`omrs/data_repository.py`；本机补回为 `omrs/content_recovery.py`
 > - 不变量：提交只追加不改写，修正以新的 commit 表达；追加在 `BEGIN IMMEDIATE` 事务里；已入账的题目 Markdown 版本存进 blobs，commit 只引用哈希
-> - 必跑测试：`tests/test_history_projection.py`、`tests/test_sessions_feedback.py`、`tests/test_ledger_concurrency.py`、`tests/test_content_integrity.py`、`tests/test_agent_tools.py`、`tests/test_data_runtime.py`
+> - 必跑测试：`tests/test_adaptive_replay.py`、`tests/test_history_projection.py`、`tests/test_sessions_feedback.py`、`tests/test_ledger_concurrency.py`、`tests/test_content_integrity.py`、`tests/test_agent_tools.py`、`tests/test_data_runtime.py`
 > - 相关：`AI/data.md`、`AI/frontend/records.md`、`AI/agent.md`
 
-> 题目结构化元数据、反馈、熟练度与 Session 以 `错题/.omrs/ledger.db` 为事实源；运行时读 SQL；兼容 CSV 仅按需导出或备份时生成，启动与扫描不生成，也可作首次迁移输入。展示板、助手对话、草稿、收件箱和标注集使用独立存储，不由 Ledger 重放，见 `AI/data.md`。
+> 题目结构化元数据、反馈、记忆状态与 Session 以 `错题/.omrs/ledger.db` 为事实源；运行时读 SQL；兼容 CSV 仅按需导出或备份时生成，启动与扫描不生成，也可作首次迁移输入。展示板、助手对话、草稿、收件箱和标注集使用独立存储，不由 Ledger 重放，见 `AI/data.md`。
 
 `omrs/feedback.py` 在反馈事务提交后追加`FEEDBACK`诊断，包含稳定题目身份与commit_id；无效条目、幂等复用及回滚不追加成功诊断。日志写入或清理失败不回滚已提交反馈，也不改变接口成功结果；日志不能替代Ledger回执，崩溃后不靠日志重放反馈。容量与故障提示见 `AI/data.md`「日志文件」，回归用 `tests/test_logging.py`。
 
@@ -69,7 +69,7 @@ tags:
 - `workspace_fingerprint`
 - `snapshots`
 
-`projection_runtime.project()` 校验世代、已发布 seq/head hash、policy hash 与 projector version（`ledger-v5`）。普通追加仅更新受影响的题目、熟练度、Session 和新增历史行；不全链重放或全表删除。跨请求保留最多 2 个 Vault 的当前状态缓存，不保留历史反馈载荷。`snapshots` 保存当前状态及策略/链头校验值，保留最近 2 个；修正索引和反馈明细留 SQL，不重复装入快照。缺失、不匹配或世代变化时流式重建。监听前配置初始化也会检查投影版本和policy hash，即使配置未变仍须完成升级重放；活动配置、投影与检查点在同一事务发布，失败全部回滚。
+`projection_runtime.project()` 校验世代、已发布 seq/head hash、policy hash 与 projector version（`ledger-v6`）。普通追加仅更新受影响的题目、记忆状态、Session 和新增历史行；不全链重放或全表删除。跨请求保留最多 2 个 Vault 的当前状态缓存，不保留历史反馈载荷。`snapshots` 保存当前状态及策略/链头校验值，保留最近 2 个；修正索引和反馈明细留 SQL，不重复装入快照。缺失、不匹配或世代变化时流式重建。监听前配置初始化也会检查投影版本和policy hash，即使配置未变仍须完成升级重放；活动配置、投影与检查点在同一事务发布，失败全部回滚。
 
 题目、熟练度或 Session 投影的删除会在同一事务内废止 `projection_meta`。完整重建在最后重新发布检查点；旧代码全量重写 SQL 后，即使链头未变化，再次启动当前代码也必须重建，不能将旧缓存与当前快照混用。此机制只保护再次升级的派生缓存，不赋予旧代码当前身份与配置契约。
 
@@ -112,7 +112,7 @@ SQL 读模型还包含 `history_projection`、`projection_meta`、`active_config
 
 题目库的单题删除先核对文件 `_omrs_id` 与投影身份，把当前正文存入 `blobs`，并逐字确认能按哈希取回；不满足时拒绝删除。通过后暂存 Markdown 并追加 `question.archive`，提交失败则恢复文件。投影将该题标记为 archived 并从活动题库/兼容 CSV 排除，既有提交与反馈仍可审计；已入账正文可按 `question_id` 列出并按哈希取回。`/api/question/content/restore` 只接受活动题目的 UID，不直接重建已归档题目。附件图片保留，以免删除其他题共用的文件。
 
-题目停用不删除 Markdown，只追加 `question.suspend`；恢复只追加 `question.resume`。两类 commit 都携带 `question_id`、当时 UID、文件路径和可选 `reason`，投影列 `suspended` 与兼容 CSV 列 `Suspended` 据此派生。停用题保留在题库管理列表和历史链中，但从调度、统计、分析、反馈和复习导出中排除；恢复后沿用原有 Mastery/SM-2 状态。
+题目停用不删除 Markdown，只追加 `question.suspend`；恢复只追加 `question.resume`。两类 commit 都携带 `question_id`、当时 UID、文件路径和可选 `reason`，投影列 `suspended` 与兼容 CSV 列 `Suspended` 据此派生。停用题保留在题库管理列表和历史链中，但从调度、统计、分析、反馈和复习导出中排除；恢复后沿用原有稳定度、难度和练习历史。
 
 展示板 `错题/.omrs/boards.json` 同样不进入 Ledger。它只是可重排的呈现层引用
 集合，保存 `question_id` / `uid`、打印设置和纸面记录；备份整个 `错题/`
@@ -133,7 +133,7 @@ SQL 读模型还包含 `history_projection`、`projection_meta`、`active_config
 
 ### 修正投影如何重放
 
-修正 commit 只追加事实，不写逆向熟练度补丁。完整重放先在 `projection_review_corrections` / `projection_session_corrections` 中建立最终有效修正索引，再逐提交应用；反馈明细直接落 SQL。被撤销反馈或 Session 的反馈跳过；恢复采用原记录；替换把 replacement 合并到原记录。算法状态、状态标签、累计击杀次数、复核档位、周期起始日、实际排期和正式历史一起重算，修正数量增长不会扩张 Python 全量集合或载荷字典。
+修正 commit 只追加事实，不写逆向熟练度补丁。完整重放先在 `projection_review_corrections` / `projection_session_corrections` 中建立最终有效修正索引，再逐提交应用；反馈明细直接落 SQL。被撤销反馈或 Session 的反馈跳过；恢复采用原记录；替换把 replacement 合并到原记录。每题记忆状态、状态标签、累计击杀次数、复核档位、最近一次击杀确认日、历史练前回忆一起重算，修正数量增长不会扩张 Python 全量集合或载荷字典。
 
 `kill_count` 只在首次／重新击杀或到期高分复核通过时累加，提前练习不增加，降级不重置。`mastery_projection.revive_stage`（0或1–5）与 `revive_anchor_at` 独立保存周期，`due_date` 是实际排期；提前练习只更新最后练习日。旧表自动补列；只有旧快照的击杀题从第1档迁移，缺可靠日期时待复核并立即入队。元数据变更按前后 Markdown 元数据差量判断：未改的状态字段不会覆盖反馈产生的投影状态。
 

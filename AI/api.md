@@ -25,6 +25,8 @@
 
 内置助手与MCP正式改题工具接受受限的 `image_edits`，替换、裁剪或移除已有 PNG/JPEG/GIF 附件；它们复用统一审核和题目写入回执，不新增 HTTP 路由。工具参数与权限分别见 `AI/agent.md`、`AI/mcp.md`，审核与存储见 `AI/ai-review.md`、`AI/data.md`。
 
+练习详情读接口按最近练习日与稳定度计算 `recall` 与 `next_review_date`，并保留人工难度 `difficulty`。反馈响应中的 `pre_recall` 在题目首练时为空。
+
 ## 1. 接口分册
 
 | 范围 | 文档 |

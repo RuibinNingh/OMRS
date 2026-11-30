@@ -161,9 +161,10 @@ class SessionQueryTests(unittest.TestCase):
         self.bootstrap(3)
         today = datetime.date.today()
         with connect(self.vault) as db:
-            db.execute("UPDATE mastery_projection SET due_date=? WHERE question_id='Q1'", (today.isoformat(),))
-            db.execute("UPDATE mastery_projection SET due_date=? WHERE question_id IN ('Q2','Q3')",
-                       ((today + datetime.timedelta(days=30)).isoformat(),))
+            db.execute("UPDATE mastery_projection SET attempts=1,stability=1,difficulty=5,last_review_at=? WHERE question_id='Q1'",
+                       ((today - datetime.timedelta(days=3)).isoformat(),))
+            db.execute("UPDATE mastery_projection SET attempts=1,stability=30,difficulty=5,last_review_at=? WHERE question_id IN ('Q2','Q3')",
+                       (today.isoformat(),))
         before = len(read_commits(self.vault))
         result = get_recommendations(self.ctx, {"count": 2})["result"]
         self.assertEqual((len(result["due"]), len(result["proficiency"]), len(result["selection"])), (1, 1, 2))

@@ -526,7 +526,7 @@ class _Resolver:
                     "uid": uid,
                     "subject": row.get("Subject", ""),
                     "category": row.get("Category", ""),
-                    "difficulty": row.get("Difficulty", 5),
+                    "difficulty": row.get("Metadata_Difficulty", row.get("Difficulty", 5)),
                     "suspended": str(row.get("Suspended", "")).lower() in {"1", "true", "yes"},
                     "file_path": row.get("File_Path", ""),
                 }
@@ -590,7 +590,7 @@ class _Resolver:
             "suspended": bool(record.get("suspended")) or str(row.get("Suspended", "")).lower() in {"1", "true", "yes"},
             "subject": record.get("subject") or row.get("Subject", ""),
             "category": record.get("category") or row.get("Category", ""),
-            "difficulty": record.get("difficulty", row.get("Difficulty", "")),
+            "difficulty": record.get("difficulty", row.get("Metadata_Difficulty", row.get("Difficulty", ""))),
             "mastery": mastery,
             "due_date": row.get("Due_Date", ""),
             "labels": labels,

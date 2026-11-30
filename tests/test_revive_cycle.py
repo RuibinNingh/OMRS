@@ -1,4 +1,4 @@
-"""一次击杀、独立复核周期、历史重放与旧快照迁移。"""
+"""一次击杀、稳定度档位、历史重放与旧快照迁移。"""
 import datetime
 import json
 from pathlib import Path
@@ -15,7 +15,7 @@ from omrs.feedback import process_feedback
 from omrs.ledger import append_commit, connect, read_commits, verify_ledger
 from omrs.projection_runtime import invalidate
 from omrs.projections import rebuild_projection, DEFAULT_MASTERY
-from omrs.scheduling import generate_recommendations, is_revive_eligible, revive_dormant_days, transition_review
+from omrs.scheduling import generate_recommendations, is_killed_state, is_revive_eligible, transition_review
 from omrs.stats import get_stats
 from omrs.analytics import get_analytics
 
@@ -34,64 +34,72 @@ class ReviewPolicyTests(unittest.TestCase):
     def test_one_high_correct_kills_but_threshold_and_correctness_are_both_required(self):
         self.review(score=6)
         self.assertEqual(self.m["revive_stage"], 0)
-        self.assertLess(self.m["mastery"], 1)
+        self.assertFalse(is_killed_state(self.m["mastery"], self.q["current_tag"]))
         self.review(score=7, correct=False)
         self.assertEqual(self.m["revive_stage"], 0)
         display = self.review(score=7)
-        self.assertEqual((display["label"], display["new_due_date"]), ("已击杀", "2026-11-09"))
+        self.assertEqual((display["label"], display["new_due_date"]), ("已击杀", "2026-11-06"))
         self.assertEqual((self.m["revive_stage"], self.m["kill_count"]), (1, 1))
 
     def test_ordinary_low_scores_cannot_bypass_kill(self):
         for _ in range(30):
             self.review(score=6)
-        self.assertEqual(self.m["mastery"], .95)
+        self.assertEqual(self.m["mastery"], 1.0)
+        self.assertFalse(is_killed_state(self.m["mastery"], self.q["current_tag"]))
         self.assertEqual(self.m["kill_count"], 0)
 
-    def test_due_successes_advance_one_stage_and_repeat_the_maximum(self):
-        day = "2026-11-02"
-        for count, (stage, interval) in enumerate(zip([1, 2, 3, 4, 5, 5], [7, 21, 60, 120, 180, 180]), 1):
+    def test_due_successes_count_confirmations_and_derive_stage_from_stability(self):
+        for count, (day, stage, due_date) in enumerate([
+            ("2026-11-02", 2, "2026-11-23"),
+            ("2026-11-30", 4, "2027-04-07"),
+        ], 1):
             self.review(day)
-            expected = (datetime.date.fromisoformat(day) + datetime.timedelta(days=interval)).isoformat()
-            self.assertEqual((self.m["revive_stage"], self.m["interval_days"], self.m["due_date"], self.m["kill_count"]),
-                             (stage, interval, expected, count))
+            self.assertEqual((self.m["revive_stage"], self.m["due_date"], self.m["kill_count"]),
+                             (stage, due_date, count))
             self.assertEqual(self.m["revive_anchor_at"], day)
-            day = expected
 
-    def test_same_day_and_early_high_scores_preserve_anchor_due_stage_and_count(self):
+    def test_same_day_and_early_high_scores_move_due_without_counting_confirmation(self):
         self.review()
-        expected = {key: self.m[key] for key in ("revive_stage", "revive_anchor_at", "due_date", "interval_days", "kill_count")}
+        previous = self.m["stability"]
         for day in ["2026-11-02", "2026-11-02", "2026-11-08"]:
             self.review(day)
-            self.assertEqual({key: self.m[key] for key in expected}, expected)
+            self.assertGreater(self.m["stability"], previous)
+            self.assertEqual((self.m["revive_anchor_at"], self.m["kill_count"]), ("2026-11-02", 1))
             self.assertEqual(self.m["last_review_at"], day)
-        self.review("2026-11-09")
-        self.assertEqual(self.m["revive_stage"], 2)
+            previous = self.m["stability"]
+        self.assertGreater(self.m["due_date"], "2026-11-23")
 
-    def test_long_overdue_success_advances_only_one_stage_from_actual_review_day(self):
+    def test_long_overdue_success_can_advance_multiple_stability_stages(self):
         self.review()
         self.review("2030-01-01")
-        self.assertEqual((self.m["revive_stage"], self.m["due_date"]), (2, "2030-01-22"))
+        self.assertEqual((self.m["revive_stage"], self.m["due_date"], self.m["kill_count"]),
+                         (5, "2032-05-17", 2))
 
-    def test_uncertain_correct_demotes_and_new_kill_restarts_first_stage(self):
-        self.review(); self.review("2026-11-09")
+    def test_uncertain_correct_demotes_and_new_kill_uses_current_stability(self):
+        self.review()
+        self.review("2026-11-09")
         display = self.review("2026-11-10", score=6)
         self.assertEqual((display["label"], self.m["revive_stage"], self.m["due_date"], self.m["repetition"]),
-                         ("磨合中", 0, "2026-11-13", 0))
+                         ("磨合中", 0, "2027-01-01", 3))
         self.assertEqual(self.q["current_tag"], "#状态/待攻克")
         self.assertEqual(self.m["revive_anchor_at"], "")
-        self.assertLess(self.m["mastery"], 1)
         self.review("2026-11-11")
-        self.assertEqual((self.m["revive_stage"], self.m["due_date"], self.m["kill_count"]), (1, "2026-11-18", 3))
+        self.assertEqual((self.m["revive_stage"], self.m["due_date"], self.m["kill_count"]),
+                         (3, "2027-01-05", 2))
 
     def test_wrong_answers_demote_once_and_preserve_cumulative_count(self):
-        for score in (2, 9):
+        for score, label in ((2, "真不会"), (9, "粗心/陷阱")):
             with self.subTest(score=score):
-                self.setUp(); self.review()
-                self.review("2026-11-03", score=score, correct=False)
-                self.assertEqual((self.m["mastery"], self.m["due_date"], self.m["revive_stage"], self.m["kill_count"]),
-                                 (.3, "2026-11-04", 0, 1))
+                self.setUp()
+                self.review()
+                display = self.review("2026-11-03", score=score, correct=False)
+                self.assertEqual((display["label"], self.m["due_date"], self.m["revive_stage"], self.m["kill_count"]),
+                                 (label, "2026-11-10", 0, 1))
+                self.assertAlmostEqual(self.m["stability"], 6.2454, places=4)
+                self.assertEqual((self.m["lapses"], self.m["wrong_streak"], self.m["last_wrong_at"]),
+                                 (1, 1, "2026-11-03"))
                 self.review("2026-11-04")
-                self.assertEqual((self.m["revive_stage"], self.m["interval_days"]), (1, 7))
+                self.assertEqual((self.m["revive_stage"], self.m["interval_days"]), (1, 10))
 
     def test_date_limit_does_not_overflow_or_count_same_day_as_new_confirmation(self):
         self.review("9999-12-30")
@@ -104,14 +112,13 @@ class ReviewPolicyTests(unittest.TestCase):
         self.review("9999-12-31", score=2, correct=False)
         self.assertEqual(self.m["due_date"], "9999-12-31")
 
-    def test_custom_intervals_and_unknown_legacy_dates(self):
-        self.tuning["revive_intervals_days"] = [3, 10, 30, 60, 120]
+    def test_custom_stage_thresholds_and_unknown_legacy_dates(self):
+        self.tuning["kill_stage_thresholds_days"] = [3, 10, 30, 60]
         self.review()
-        self.assertEqual(self.m["due_date"], "2026-11-05")
-        self.assertEqual([revive_dormant_days(n) for n in range(1, 6)], [7, 21, 60, 120, 180])
-        self.assertTrue(is_revive_eligible(1, "#状态/已击杀", ""))
-        self.assertTrue(is_revive_eligible(1, "#状态/已击杀", "无日期"))
-        self.assertFalse(is_revive_eligible(.4, "#状态/待攻克", "2000-01-01"))
+        self.assertEqual((self.m["revive_stage"], self.m["due_date"]), (3, "2026-11-23"))
+        self.assertTrue(is_revive_eligible(0, "#状态/已击杀", ""))
+        self.assertTrue(is_revive_eligible(0, "#状态/已击杀", "无日期"))
+        self.assertFalse(is_revive_eligible(1, "#状态/待攻克", "2000-01-01"))
 
 
 class ReviveCycleTests(unittest.TestCase):
@@ -130,22 +137,22 @@ class ReviveCycleTests(unittest.TestCase):
     def row(self):
         return mastery_rows(self.vault)[0]
 
-    def test_actual_due_date_controls_recommendations_despite_later_early_practice(self):
+    def test_early_practice_recalculates_due_date_for_recommendations(self):
         self.feed("2026-11-02"); self.feed("2026-11-08")
-        for day, count in [("2026-11-08", 0), ("2026-11-09", 1)]:
+        for day, count in [("2026-11-23", 0), ("2026-12-25", 1)]:
             with patch("omrs.scheduling.business_today", return_value=datetime.date.fromisoformat(day)):
                 rec = generate_recommendations(self.vault, 50, 50)
             self.assertEqual(len(rec["due"]), count)
             self.assertEqual(rec["proficiency"], [])
             if count:
-                self.assertEqual((rec["due"][0]["revive_stage"], rec["due"][0]["next_revive_date"]), (1, "2026-11-09"))
+                self.assertEqual((rec["due"][0]["revive_stage"], rec["due"][0]["next_revive_date"]), (3, "2026-12-25"))
 
     def test_feedback_response_incremental_restart_and_full_replay_agree(self):
         self.feed("2026-11-02"); self.feed("2026-11-08")
         result = self.feed("2026-11-09")
         expected = self.row()
         prefix = read_commits(self.vault)
-        self.assertEqual((result["revive_stage"], result["new_due_date"]), (2, "2026-11-30"))
+        self.assertEqual((result["revive_stage"], result["new_due_date"]), (3, "2026-12-30"))
         invalidate(self.vault)
         rebuild_projection(self.vault)
         self.assertEqual(self.row(), expected)
@@ -161,11 +168,13 @@ class ReviveCycleTests(unittest.TestCase):
         self.feed("2026-11-30")
         prefix = read_commits(self.vault)
         payload = {"target_commit_id": target, "target_review_index": 0}
-        for kind, stage in [("review.retract", 2), ("review.restore", 3), ("review.replace", 1)]:
+        for kind, expected in [("review.retract", (4, "2027-04-07")),
+                               ("review.restore", (4, "2027-04-09")),
+                               ("review.replace", (4, "2027-03-09"))]:
             data = {**payload, **({"replacement": {"sub_score": 6}} if kind == "review.replace" else {})}
             append_commit(self.vault, "test", kind, "复核历史修正", data)
             rebuild_projection(self.vault)
-            self.assertEqual(int(self.row()["Revive_Stage"]), stage)
+            self.assertEqual((int(self.row()["Revive_Stage"]), self.row()["Due_Date"]), expected)
             rebuilt = self.row()
             rebuild_projection(self.vault, force=True)
             self.assertEqual(self.row(), rebuilt)
@@ -173,7 +182,7 @@ class ReviveCycleTests(unittest.TestCase):
 
     def test_forecasts_include_sleeping_cycles_and_due_alerts_include_revived_cycles(self):
         self.feed("2026-11-02")
-        for day, expected in [("2026-11-02", (0, 0, 1)), ("2026-11-09", (0, 1, 0)), ("2026-11-10", (1, 0, 0))]:
+        for day, expected in [("2026-11-16", (0, 0, 1)), ("2026-11-23", (0, 1, 0)), ("2026-11-24", (1, 0, 0))]:
             date = datetime.date.fromisoformat(day)
             with patch("omrs.stats.business_today", return_value=date), patch("omrs.analytics.business_today", return_value=date):
                 stats, analytics = get_stats(self.vault), get_analytics(self.vault)
@@ -181,12 +190,16 @@ class ReviveCycleTests(unittest.TestCase):
             for alerts in [stats["review_alert"], analytics["review_alert"]]:
                 self.assertEqual((alerts["overdue"], alerts["due_today"], alerts["due_next_7_days"]), expected)
 
-    def test_tuning_replay_moves_anchor_based_due_without_postponing_to_early_practice(self):
+    def test_memory_weight_replay_changes_due_and_keeps_kill_anchor(self):
         initialize(self.vault)
         self.feed("2026-11-02"); self.feed("2026-11-05")
         prefix = read_commits(self.vault)
-        save_config(self.vault, {"tuning": {"revive_intervals_days": [10, 30, 60, 120, 180]}})
-        self.assertEqual((self.row()["Revive_Anchor"], self.row()["Due_Date"]), ("2026-11-02", "2026-11-12"))
+        before_due = self.row()["Due_Date"]
+        weights = [*DEFAULT_TUNING["memory_weights"]]
+        weights[2] = 50
+        save_config(self.vault, {"tuning": {"memory_weights": weights}})
+        self.assertEqual(self.row()["Revive_Anchor"], "2026-11-02")
+        self.assertGreater(self.row()["Due_Date"], before_due)
         self.assertEqual(read_commits(self.vault)[:len(prefix)], prefix)
 
     def test_old_projection_columns_are_added_and_old_checkpoints_rebuilt(self):
@@ -200,7 +213,7 @@ class ReviveCycleTests(unittest.TestCase):
         # 模拟新进程首次打开旧结构。
         with patch("omrs.ledger._INITIALIZED", set()):
             initialize(self.vault)
-        self.assertEqual((self.row()["Revive_Stage"], self.row()["Due_Date"]), ("1", "2026-11-09"))
+        self.assertEqual((self.row()["Revive_Stage"], self.row()["Due_Date"]), ("2", "2026-11-23"))
         self.assertEqual(read_commits(self.vault)[:len(prefix)], prefix)
 
     def test_failed_policy_upgrade_keeps_previous_config_and_projection(self):
@@ -249,13 +262,13 @@ class ReviewCompatibilityTests(unittest.TestCase):
                 rebuild_projection(vault)
                 row = mastery_rows(vault)[0]
                 self.assertEqual((row["Revive_Stage"], row["Kill_Count"]), ("1", "99"))
-                self.assertEqual(row["Due_Date"], "2026-10-08" if last == "2026-10-01" else "")
+                self.assertEqual(row["Due_Date"], "2026-10-02" if last == "2026-10-01" else "")
                 rec = generate_recommendations(vault, 50, 50)
                 self.assertEqual(len(rec["due"]), 1)
                 if not row["Due_Date"]:
                     with patch("omrs.feedback.business_today", return_value=datetime.date(2026, 11, 2)):
                         result = process_feedback(vault, [{"question_id": "Q1", "sub_score": 9, "is_correct": True}])[0]
-                    self.assertEqual((result["revive_stage"], result["new_due_date"]), (1, "2026-11-09"))
+                    self.assertEqual((result["revive_stage"], result["new_due_date"]), (2, "2026-11-23"))
                 self.assertEqual(read_commits(vault)[:len(prefix)], prefix)
 
     def test_legacy_parameters_are_ignored_and_removed_on_save(self):
@@ -263,19 +276,19 @@ class ReviewCompatibilityTests(unittest.TestCase):
             path = Path(config_path(vault))
             path.write_text(json.dumps({"tuning": {"kill_streak": 99, "revive_decay_threshold": .01, "revive_tier_multiplier": 100}}))
             initialize(vault)
-            self.assertEqual(normalized_tuning(load_config(vault))["revive_intervals_days"], [7, 21, 60, 120, 180])
+            self.assertNotIn("revive_intervals_days", normalized_tuning(load_config(vault)))
             self.assertEqual(load_config(vault)["tuning"], {})
             result = save_config(vault, {"tuning": {"kill_streak": 3, "revive_intervals_days": [3, 10, 30, 60, 120]}})
             self.assertNotIn("kill_streak", result["tuning_effective"])
             self.assertNotIn("kill_streak", json.loads(path.read_text())["tuning"])
 
-    def test_intervals_reject_invalid_shapes_types_and_order_without_changing_active_state(self):
+    def test_stage_thresholds_reject_invalid_shapes_types_and_order_without_changing_active_state(self):
         with tempfile.TemporaryDirectory() as vault:
             initialize(vault)
             before = load_config(vault)
-            for value in [[], [1, 2, 3, 4], [1, 2, 3, 4, 4], [0, 2, 3, 4, 5], [True, 2, 3, 4, 5], [1.0, 2, 3, 4, 5], "7,21,60,120,180"]:
+            for value in [[], [1, 2, 3], [1, 2, 3, 3], [0, 2, 3, 4], [True, 2, 3, 4], [1.0, 2, 3, 4], "14,45,90,150"]:
                 with self.subTest(value=value), self.assertRaises(ValueError):
-                    save_config(vault, {"tuning": {"revive_intervals_days": value}})
+                    save_config(vault, {"tuning": {"kill_stage_thresholds_days": value}})
                 self.assertEqual(load_config(vault), before)
 
 

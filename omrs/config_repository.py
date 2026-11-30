@@ -10,7 +10,16 @@ from .ledger import connect, canonical_json, append_commit_in_db
 from .locking import write_lock
 from .vault_lifecycle import lease, fsync_dir, atomic_json
 
-DEPRECATED_TUNING = {"kill_streak", "revive_decay_threshold", "revive_tier_multiplier"}
+from .common import LEGACY_TUNING
+
+DEPRECATED_TUNING = LEGACY_TUNING.keys() | {"kill_streak", "revive_decay_threshold", "revive_tier_multiplier"}
+
+_INTEGER_RANGES = {
+    "high_score_threshold": (1, 10), "easy_score_threshold": (2, 11),
+    "weekday_capacity": (0, 100), "weekend_capacity_default": (0, 100),
+    "capacity_window_days": (14, 84), "new_backlog_clear_days": (7, 180), "fresh_days": (1, 30),
+    "calibration_window": (30, 1000),
+}
 
 
 class ConfigMirrorConflict(RuntimeError):
@@ -45,35 +54,54 @@ def normalized_tuning(config):
             continue
         if key not in merged:
             raise ValueError(f"未知算法参数：{key}")
-        if key == "revive_intervals_days":
-            if (not isinstance(value, list) or len(value) != 5
+        if key == "memory_weights":
+            if not isinstance(value, list) or len(value) != 19:
+                raise ValueError("记忆参数必须含 19 个数字")
+            for index, weight in enumerate(value):
+                if not _finite(weight) or (not 0 <= weight <= 1 if index == 7 else weight <= 0):
+                    raise ValueError(f"记忆参数 w{index} 超出范围")
+            value = value[:]
+        elif key == "kill_stage_thresholds_days":
+            if (not isinstance(value, list) or len(value) != 4
                     or any(type(day) is not int or day <= 0 for day in value)
                     or any(a >= b for a, b in zip(value, value[1:]))):
-                raise ValueError("复核间隔必须是五个严格递增的正整数")
-            merged[key] = value[:]
-            continue
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError("复核档位阈值必须是四个严格递增的正整数")
+            value = value[:]
+        elif not _finite(value):
             raise ValueError(f"算法参数 {key} 必须是有限数字")
         merged[key] = value
-    integers = {"high_score_threshold", "ef_cold_attempts", "leech_fail_threshold"}
-    for key in integers:
-        if type(merged[key]) is not int:
-            raise ValueError(f"算法参数 {key} 必须是整数")
-    for key in ("decay_mastery_factor", "decay_base", "priority_days_divisor", "leech_fail_threshold"):
-        if merged[key] <= 0:
-            raise ValueError(f"算法参数 {key} 必须大于零")
-    if not 0 <= merged["high_score_threshold"] <= 10 or merged["ef_cold_attempts"] < 0:
-        raise ValueError("分数阈值或冷启动次数超出范围")
-    for key in ("proficiency_factor",):
-        if not 0 < merged[key] <= 1:
-            raise ValueError(f"算法参数 {key} 必须在 (0,1] 范围")
-    if not 0 <= merged["kill_demote_factor"] <= 1:
-        raise ValueError("降级系数超出范围")
-    for key in merged.keys() - {"revive_intervals_days"}:
-        if merged[key] < 0:
-            raise ValueError(f"算法参数 {key} 不能为负")
+    for key, (minimum, maximum) in _INTEGER_RANGES.items():
+        value = merged[key]
+        if type(value) is not int or not minimum <= value <= maximum:
+            raise ValueError(f"算法参数 {key} 必须是 {minimum}–{maximum} 的整数")
+    if type(merged["leech_fail_threshold"]) is not int or merged["leech_fail_threshold"] <= 0:
+        raise ValueError("连续答错阈值必须是正整数")
+    if merged["label_bonus_cap"] < 0:
+        raise ValueError("标记加成上限不能为负")
+    if merged["high_score_threshold"] >= merged["easy_score_threshold"]:
+        raise ValueError("高分阈值必须小于很熟阈值")
+    if not 0.5 <= merged["target_recall_min"] < merged["target_recall_max"] <= 0.97:
+        raise ValueError("目标回忆率范围无效")
+    if not 0 <= merged["new_share_min"] <= merged["new_share_max"] <= 1:
+        raise ValueError("新题占比范围无效")
+    if not 0.1 <= merged["kappa_min"] < 1 < merged["kappa_max"] <= 5:
+        raise ValueError("校准系数范围无效")
+    if not 0 < merged["subject_decay"] <= 1:
+        raise ValueError("科目权重衰减必须大于零且不超过 1")
+    for key in ("relearn_cap", "leech_value_factor"):
+        if not 0 <= merged[key] <= 1:
+            raise ValueError(f"算法参数 {key} 必须在 [0,1] 范围")
     return merged
 
+
+
+def _finite(value):
+    if type(value) not in (int, float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 def validate(config):
     try:
@@ -187,7 +215,7 @@ def _public_state(vault, include_config=False):
         summary = json.loads(saved[0]) if saved else {"status": "not_recorded"}
         status = {"revision": active["revision"] if active else 0,
                 "mirror_pending": bool(active["mirror_pending"]) if active else False,
-                "tuning_effective": effective, "policy_hash": policy_hash(effective),
+                "tuning_effective": {**LEGACY_TUNING, **effective}, "policy_hash": policy_hash(effective),
                 "recalculation": summary}
         if not include_config:
             return status

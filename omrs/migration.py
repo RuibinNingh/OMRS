@@ -1,3 +1,4 @@
+import csv
 import datetime
 import json
 import os
@@ -28,6 +29,19 @@ from .workspace_sync import content_hash, metadata_hash, scan_question_files, up
 KNOWN_TEMPLATE_KEYS = ("_omrs_id", "科目", "分类", "难度", "页码", "相关知识点", "标记", "tags")
 
 
+
+def _read_legacy_mastery(vault):
+    """只导入旧列，重名的难度列沿用排在首位的题目人工难度。"""
+    path = mastery_path(vault)
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8-sig", newline="") as file:
+        reader = csv.reader(file)
+        headers = next(reader, [])
+        columns = {key: headers.index(key) for key in MASTERY_HEADERS if key in headers}
+        return [{key: row[index] for key, index in columns.items() if index < len(row)}
+                for row in reader if row]
+
 def ensure_ledger_bootstrap(vault: str):
     if has_commits(vault):
         return {"status": "exists"}
@@ -35,7 +49,8 @@ def ensure_ledger_bootstrap(vault: str):
     backup_dir = backup_legacy_data(vault)
     questions = []
     changed_paths = []
-    existing_mastery = {row.get("UID"): row for row in load_csv(mastery_path(vault), MASTERY_HEADERS)}
+    old_mastery = _read_legacy_mastery(vault)
+    existing_mastery = {row.get("UID"): row for row in old_mastery}
     for item in scan_question_files(vault):
         content = item["content"]
         meta = parse_yaml_frontmatter(content)
@@ -70,7 +85,7 @@ def ensure_ledger_bootstrap(vault: str):
         questions.append(q)
 
     mastery_rows = []
-    for row in load_csv(mastery_path(vault), MASTERY_HEADERS):
+    for row in old_mastery:
         row = dict(row)
         qid = next((q["question_id"] for q in questions if q["uid"] == row.get("UID")), "")
         row["question_id"] = qid

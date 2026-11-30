@@ -7,6 +7,8 @@
 > - 必跑测试：`tests/test_history_projection.py`、`tests/app/history.test.mjs`、`tests/app/runtime-history.test.mjs`、`tests/e2e/history.py`、`tests/test_runtime_records.py`、`tests/e2e/runtime_history.py`、`tests/test_report_export.py`、`tests/app/reports.test.mjs`、`tests/e2e/reports.py`、`tests/app/analytics.test.mjs`、`tests/e2e/data.py`
 > - 相关：`AI/frontend.md`（索引）
 
+复盘的题目熟练度兼容列使用由稳定度算出的当前回忆估计。人工难度仍来自题目元数据。
+
 ## 历史记录页
 
 调度的 `session.pause`／`session.resume` 归入 Session 类型，标题显示「暂停复习调度／恢复复习调度」，保留关联计划编号。这两类事实只改变计划状态，不属于反馈撤销或学习修正。

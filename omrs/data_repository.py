@@ -58,14 +58,18 @@ def iter_mastery_rows(db, include_archived=False, question_ids=None):
     for row in db.execute("SELECT question_id,label FROM question_labels" + identity_filter, identity_args):
         labels.setdefault(row["question_id"], []).append(row["label"])
     rows = db.execute("""SELECT q.*,m.mastery,m.ef,m.attempts,m.high_correct_streak,
-        m.repetition,m.interval_days,m.due_date,m.last_review_at,m.kill_count,m.revive_stage,m.revive_anchor_at
+        m.repetition,m.interval_days,m.due_date,m.last_review_at,m.kill_count,m.revive_stage,m.revive_anchor_at,
+        m.stability,m.difficulty AS memory_difficulty,m.lapses,m.wrong_streak,m.last_wrong_at
         FROM question_projection q LEFT JOIN mastery_projection m USING(question_id)
         WHERE (? OR q.archived=0)""" + (" AND q.question_id IN (" + ",".join("?" for _ in question_ids) + ")" if question_ids is not None else "") + " ORDER BY q.subject,q.category,q.uid", (int(include_archived), *identity_args))
     for row in rows:
         metadata = json.loads(row["metadata_json"] or "{}")
         yield {
             "question_id": row["question_id"], "UID": row["uid"], "File_Path": row["file_path"],
-            "Subject": row["subject"], "Category": row["category"], "Difficulty": str(row["difficulty"] or 5),
+            "Subject": row["subject"], "Category": row["category"],
+            "Metadata_Difficulty": str(row["difficulty"] or 5), "Difficulty": row["memory_difficulty"],
+            "Stability": row["stability"], "Lapses": str(row["lapses"] or 0),
+            "Wrong_Streak": str(row["wrong_streak"] or 0), "Last_Wrong": row["last_wrong_at"] or "",
             "Mastery": str(row["mastery"] or 0), "EF": str(row["ef"] if row["ef"] is not None else 2.5),
             "Attempts": str(row["attempts"] or 0), "High_Correct_Streak": str(row["high_correct_streak"] or 0),
             "Repetition": str(row["repetition"] or 0), "Interval": str(row["interval_days"] or 0),
@@ -91,7 +95,8 @@ def _history_item(row):
     return {"Log_ID": row["log_id"], "Question_ID": row["question_id"] or "", "UID": row["uid"] or "",
             "Date": row["date"] or "", "Action": "Feedback", "Sub_Score": str(row["sub_score"]),
             "Is_Correct": str(row["is_correct"]), "Session_ID": row["session_id"] or "", "Note": row["note"] or "",
-            "recorded_at": row["recorded_at"] or "", "review_date": row["review_date"] or ""}
+            "recorded_at": row["recorded_at"] or "", "review_date": row["review_date"] or "",
+            "Pre_Recall": row["pre_recall"]}
 
 
 def iter_history_rows(db):

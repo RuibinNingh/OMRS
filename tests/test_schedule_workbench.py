@@ -76,19 +76,19 @@ class ScheduleWorkbenchTests(unittest.TestCase):
                 self.assertEqual(len(read_commits(self.vault)), before)
                 self.assertEqual(list_sessions(self.vault), [])
 
-    def test_source_drives_interval_and_partial_progress(self):
+    def test_source_is_recorded_and_partial_progress_preserved(self):
         first, second = [q["uid"] for q in self.questions]
         session = create_session_from_selection(self.vault, [
             {"uid": first, "source": "proficiency"}, {"uid": second, "source": "due"}])
-        # At the first correct repetition the normal interval is 6, early review is round(6*.7)=4.
+        # 低分答对首练稳定度为 4.2619 天，两种来源都在第 5 天复习。
         result = process_feedback(self.vault, [{"uid": first, "sub_score": 5, "is_correct": True}], session["session_id"])
-        self.assertEqual(result[0]["new_interval"], 4)
+        self.assertEqual(result[0]["new_interval"], 5)
         self.assertEqual(result[0]["source"], "proficiency")
         progress = list_sessions(self.vault)[0]
         self.assertEqual(progress["feedback_count"], 1)
         self.assertEqual(progress["pending_uids"], [second])
         result = process_feedback(self.vault, [{"uid": second, "sub_score": 5, "is_correct": True}], session["session_id"])
-        self.assertEqual(result[0]["new_interval"], 6)
+        self.assertEqual(result[0]["new_interval"], 5)
         self.assertEqual(list_sessions(self.vault)[0]["status"], "completed")
 
     def test_persist_flag_requires_boolean(self):

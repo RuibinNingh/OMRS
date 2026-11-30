@@ -10,7 +10,7 @@ from .vault_lifecycle import lease, generation, open_sqlite
 
 
 SCHEMA_VERSION = 2
-PROJECTOR_VERSION = "ledger-v5"
+PROJECTOR_VERSION = "ledger-v6"
 
 
 def ledger_path(vault: str) -> str:
@@ -114,6 +114,11 @@ def init_db(db):
             kill_count            INTEGER NOT NULL DEFAULT 0,
             revive_stage          INTEGER NOT NULL DEFAULT 0,
             revive_anchor_at      TEXT NOT NULL DEFAULT '',
+            stability             REAL,
+            difficulty            REAL,
+            lapses                INTEGER NOT NULL DEFAULT 0,
+            wrong_streak          INTEGER NOT NULL DEFAULT 0,
+            last_wrong_at         TEXT NOT NULL DEFAULT '',
             updated_seq           INTEGER NOT NULL
         );
 
@@ -141,7 +146,7 @@ def init_db(db):
             log_id TEXT PRIMARY KEY, question_id TEXT, uid TEXT, date TEXT,
             recorded_at TEXT, review_date TEXT, sub_score INTEGER,
             is_correct INTEGER, session_id TEXT, note TEXT,
-            commit_id TEXT, review_index INTEGER, legacy INTEGER NOT NULL DEFAULT 0
+            commit_id TEXT, review_index INTEGER, legacy INTEGER NOT NULL DEFAULT 0, pre_recall REAL
         );
         CREATE INDEX IF NOT EXISTS history_question ON history_projection(question_id);
         CREATE INDEX IF NOT EXISTS history_session ON history_projection(session_id, question_id);
@@ -249,9 +254,15 @@ def init_db(db):
             "ALTER TABLE mastery_projection ADD COLUMN kill_count INTEGER NOT NULL DEFAULT 0"
         )
     for name, declaration in (("revive_stage", "INTEGER NOT NULL DEFAULT 0"),
-                              ("revive_anchor_at", "TEXT NOT NULL DEFAULT ''")):
+                              ("revive_anchor_at", "TEXT NOT NULL DEFAULT ''"),
+                              ("stability", "REAL"), ("difficulty", "REAL"),
+                              ("lapses", "INTEGER NOT NULL DEFAULT 0"), ("wrong_streak", "INTEGER NOT NULL DEFAULT 0"),
+                              ("last_wrong_at", "TEXT NOT NULL DEFAULT ''")):
         if name not in mastery_columns:
             db.execute(f"ALTER TABLE mastery_projection ADD COLUMN {name} {declaration}")
+    history_columns = {row["name"] for row in db.execute("PRAGMA table_info(history_projection)")}
+    if "pre_recall" not in history_columns:
+        db.execute("ALTER TABLE history_projection ADD COLUMN pre_recall REAL")
     db.execute(
         "INSERT OR IGNORE INTO workspace_scan_status "
         "(id, change_count, conflict_count, conflicts_json) VALUES (1, 0, 0, '[]')"

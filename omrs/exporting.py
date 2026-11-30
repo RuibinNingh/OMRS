@@ -218,7 +218,7 @@ def _load_export_questions(vault, uids=None, session_id="", question_refs=None):
                 "question_id": row.get("question_id", ""),
                 "subject": row.get("Subject", ""),
                 "category": row.get("Category", ""),
-                "difficulty": row.get("Difficulty", "?"),
+                "difficulty": row.get("Metadata_Difficulty", row.get("Difficulty", "?")),
                 "tags": _format_export_tags(row),
                 "labels": [
                     label.strip()

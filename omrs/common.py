@@ -5,6 +5,8 @@ import os
 import re
 import shutil
 
+from .memory_model import DEFAULT_WEIGHTS, STAGE_THRESHOLDS
+
 
 QUESTIONS_DIR = "错题"
 OMRS_DIR = ".omrs"
@@ -368,7 +370,7 @@ def _rotate_backups(filepath, keep=BACKUP_KEEP):
         pass
 
 
-def save_csv(filepath, headers, rows, backup=False):
+def save_csv(filepath, headers, rows, backup=False, *, field_keys=None):
     """原子写：先写临时文件并 fsync，再 os.replace 覆盖，避免写到一半损坏。
 
     backup=True 时，在覆盖前对现有文件做滚动备份（保留最近 BACKUP_KEEP 份）。
@@ -377,9 +379,14 @@ def save_csv(filepath, headers, rows, backup=False):
         _rotate_backups(filepath)
     tmp = f"{filepath}.tmp"
     with open(tmp, "w", encoding="utf-8-sig", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=headers)
-        writer.writeheader()
-        writer.writerows(rows)
+        if field_keys is None:
+            writer = csv.DictWriter(file, fieldnames=headers)
+            writer.writeheader()
+            writer.writerows(rows)
+        else:
+            writer = csv.writer(file)
+            writer.writerow(headers)
+            writer.writerows([row.get(key, "") for key in field_keys] for row in rows)
         file.flush()
         os.fsync(file.fileno())
     os.replace(tmp, filepath)
@@ -396,38 +403,51 @@ SM2_EF_MAX = 3.0
 SM2_PROFICIENCY_CORRECT_FACTOR = 0.7
 
 
-# ── 可调参数（algorithm tuning）──
-# 全部可在 错题/.omrs/config.json 的 "tuning" 键下覆盖；缺省时用以下默认值，
-# 缺省使用当前算法；旧参数由配置仓库兼容读取并在保存时清理。
-DEFAULT_TUNING = {
-    # 时间衰减：decayed = mastery × e^(-days / (mastery×decay_mastery_factor + decay_base))
+# 阶段 1 的旧推荐列表和设置页仍使用这些兼容默认值。
+LEGACY_TUNING = {
     "decay_mastery_factor": 30,
     "decay_base": 5,
-    # 熟练度状态机
-    "high_score_threshold": 7,   # 主观分 ≥ 此值视为「高分/自信」
-    "revive_intervals_days": [7, 21, 60, 120, 180],  # 到期高分复核后升一档
-    # EF 更新
-    "ef_cold_attempts": 3,       # 复习次数（含本次）< 此值时冻结 EF（冷启动）
-    "ef_up": 0.15,               # 高分答对 EF 增量
-    "ef_down": 0.2,              # 答错 EF 减量
-    # 调度优先级：priority = (1-decayed)×(eff_diff/10) + (days/days_divisor)×days_weight
+    "revive_intervals_days": [7, 21, 60, 120, 180],
+    "ef_cold_attempts": 3,
+    "ef_up": 0.15,
+    "ef_down": 0.2,
     "priority_days_divisor": 60,
     "priority_days_weight": 0.3,
-    "attack_bonus": 0.5,             # 待攻克且低熟练度的额外加成
+    "attack_bonus": 0.5,
     "attack_mastery_threshold": 0.3,
-    # SM-2 折中
     "proficiency_factor": SM2_PROFICIENCY_CORRECT_FACTOR,
-    # Leech（顽固题）检测
-    "leech_fail_threshold": 3,   # 最近连续答错次数 ≥ 此值标记为 leech
-    "leech_priority_bonus": 0.4,  # leech 在熟练度列表的优先级加成
-    "label_bonus_cap": 1.0,       # 用户标记 priority_bonus 的总上限
-    # 已击杀题到期复核；累计击杀次数不参与排期
-    "revive_priority_bonus": 0.3,    # 复燃题在熟练度列表的优先级加成
-    "kill_demote_factor": 0.3,       # 复燃后答错时的熟练度降级系数
+    "leech_priority_bonus": 0.4,
+    "revive_priority_bonus": 0.3,
+    "kill_demote_factor": 0.3,
 }
 
+DEFAULT_TUNING = {
+    "memory_weights": list(DEFAULT_WEIGHTS),
+    "high_score_threshold": 7,
+    "easy_score_threshold": 10,
+    "weekday_capacity": 10,
+    "weekend_capacity_default": 25,
+    "capacity_window_days": 28,
+    "target_recall_min": 0.75,
+    "target_recall_max": 0.92,
+    "new_share_min": 0.25,
+    "new_share_max": 0.60,
+    "new_backlog_clear_days": 28,
+    "fresh_days": 7,
+    "relearn_cap": 0.3,
+    "subject_decay": 0.85,
+    "leech_fail_threshold": 3,
+    "leech_value_factor": 0.5,
+    "label_bonus_cap": 1.0,
+    "calibration_window": 150,
+    "kappa_min": 0.4,
+    "kappa_max": 2.5,
+    "kill_stage_thresholds_days": list(STAGE_THRESHOLDS),
+}
+
+
 def load_tuning(vault: str) -> dict:
-    """活动配置是唯一运行时事实，调参后所有重放使用新参数。"""
+    """从活动配置读取完整算法参数。"""
     from .config_repository import normalized_tuning
     return normalized_tuning(load_config(vault))
 

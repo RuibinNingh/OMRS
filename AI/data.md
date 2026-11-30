@@ -9,7 +9,7 @@
 
 > 对应源文件：`omrs/common.py`、`omrs/indexing.py`
 
-> 题目结构化元数据、反馈、熟练度与 Session 的可信来源是 `错题/.omrs/ledger.db`；运行时通过 `data_repository` 查询 SQL，CSV 只在显式导出或备份时流式写出，启动、扫描和普通反馈不生成。无 Ledger 提交的迁移输入可读取旧 CSV；正式运行不依赖镜像。Markdown 是题目正文的工作文件，已入账版本保存在 Ledger 的 `blobs` 表。展示板、助手对话、草稿、收件箱和标注集使用各自的文件或数据库，不由 Ledger 重放；存储路径见 `AI/data/storage.md`，Ledger 边界见 `AI/ledger.md`。
+> 题目结构化元数据、反馈、记忆状态与 Session 的可信来源是 `错题/.omrs/ledger.db`；运行时通过 `data_repository` 查询 SQL，CSV 只在显式导出或备份时流式写出，启动、扫描和普通反馈不生成。无 Ledger 提交的迁移输入可读取旧 CSV；正式运行不依赖镜像。Markdown 是题目正文的工作文件，已入账版本保存在 Ledger 的 `blobs` 表。展示板、助手对话、草稿、收件箱和标注集使用各自的文件或数据库，不由 Ledger 重放；存储路径见 `AI/data/storage.md`，Ledger 边界见 `AI/ledger.md`。
 
 Vault根的`.omrs-maintenance/`保存生命周期锁、世代、恢复预检与journal，独立于可交换的`错题/`；Git与`错题/`一起忽略该维护目录，防止把暂存的个人数据或恢复材料纳入源码提交。备份与恢复边界见`AI/backup.md`。
 
@@ -46,18 +46,18 @@ MCP新题的SVG原字节与SHA-256保存在drafts.db的独立配图块，source_
 | `File_Path` | string | 相对于 vault 根目录的路径 |
 | `Subject` | string | 科目（如 数学、化学） |
 | `Category` | string | 分类（如 三角函数） |
-| `Difficulty` | int(1–10) | 难度，重建索引时从 Markdown 同步 |
-| `Mastery` | float(0–1) | 当前熟练度 |
-| `EF` | float(1.3–3.0) | 易错因子（SM-2 变体） |
+| `Difficulty` | int(1–10) | 题目的人工难度，重建索引时从 Markdown 同步 |
+| `Mastery` | float(0–1) | 兼容列，最近一条反馈的练前回忆，缺失为 0 |
+| `EF` | float | 兼容列，固定为 2.5 |
 | `Attempts` | int | 累计练习次数 |
 | `High_Correct_Streak` | int | 连续高分答对次数，仅供调试，不决定击杀 |
 | `Last_Review` | date | 最后复习日期（ISO 格式 YYYY-MM-DD） |
-| `Interval` | int | 实际排期间隔（天数）；普通题用SM-2，击杀题用复核档位 |
-| `Due_Date` | date | 实际下次复习日；击杀题提前练习不推迟该日，无可靠日期的旧击杀题为空并待复核 |
-| `Repetition` | int | SM-2 连续答对次数（n），答错重置为 0 |
-| `Kill_Count` | int | 累计成绩；首次／重新击杀、到期高分通过时加1，提前练习不增加，降级不清零，不参与排期（algorithm.md §11） |
+| `Interval` | int | 90% 回忆间隔四舍五入的天数 |
+| `Due_Date` | date | 按最近练习日期和 90% 回忆间隔派生的兼容日期。缺少可靠日期时为空 |
+| `Repetition` | int | 末尾连续答对次数，答错重置为 0 |
+| `Kill_Count` | int | 累计成绩；首次／重新击杀、到期高分通过时加1，提前练习不增加，降级不清零，不参与排期，见 `AI/algorithm.md` |
 | `Revive_Stage` | int | 复核档位，普通题0，击杀题1–5 |
-| `Revive_Anchor` | date | 本周期起始业务日期，提前练习不更新；普通题或待复核旧题为空 |
+| `Revive_Anchor` | date | 最近一次累计击杀数增加的业务日期。普通题或待复核旧题为空 |
 | `Current_Tag` | string | 状态标签（如 #状态/待攻克） |
 | `Entry_Date` | date | 题目录入日期 |
 | `Knowledge_Tags` | string | 知识点标签，`|` 分隔 |
@@ -65,7 +65,7 @@ MCP新题的SVG原字节与SHA-256保存在drafts.db的独立配图块，source_
 | `Suspended` | 0/1 | 题目停用标记；`1` 时保留题目行供管理/筛选，但不参与调度、统计、分析、反馈或复习导出；没有该列的旧 CSV 按 `0` 处理 |
 
 **注意：** `Last_Review` 历史数据可能包含 `YYYY/M/D` 格式，`parse_date()` 已做兼容。
-**注意：** 普通题的缺失SM-2字段由 `resolve_sm2_fields()` 填充；击杀题由 `review_cycle()` 规范化。旧快照缺复核字段时从第1档迁移，有效最后复习日加第1档间隔；没有可靠日期则待复核并立即入队，不从旧 `Due_Date` 猜测周期。
+导出的原列头顺序后追加 `Stability`、`Difficulty`、`Lapses`、`Wrong_Streak`、`Last_Wrong`。第二个 `Difficulty` 是反馈派生的记忆难度。SQLite 读模型以 `Metadata_Difficulty` 保留人工难度，以 `Difficulty` 提供记忆难度。迁移只读旧列，按首个 `Difficulty` 读取人工难度。旧快照用原间隔初始化稳定度，缺少可靠日期则视为待复习。
 **注意：** 老 CSV 缺 `Kill_Count` 列按 `0` 处理（即「还没击杀过」），重放不会报错，首次击杀即第 1 次。
 **写盘安全：** 该文件经 `save_csv(..., backup=True)` 写入——先写 `.tmp` 并 `fsync`，再 `os.replace` 原子覆盖，避免写一半损坏；覆盖前滚动备份为 `mastery_data.csv.bak.1/2/3`（`.1` 最新，保留 3 份）。仅显式导出/备份生成该兼容文件；普通反馈增量更新SQL，不逐次改写CSV。旧库首次 Ledger 迁移只在原题已有 `页码` 时保留其值；无页码题不补空字段。反馈 `Note`、草稿 note、图片说明及附件有各自语义，迁移页码时不清理。
 
@@ -108,11 +108,11 @@ MCP新题的SVG原字节与SHA-256保存在drafts.db的独立配图块，source_
 临时调度（`TMP-` 前缀）**不写入**此文件。
 
 正式计划暂停和恢复通过 Ledger `session.pause`／`session.resume` 派生同一 Session 投影的状态，不新增独立存储或改写旧事实。暂停保留条目、来源、创建时间及反馈历史，不改熟练度或复习日期；恢复须检查当前活动计划的稳定身份占用。重复设置同一状态不追加事实；已完成或已撤销计划不接受暂停和恢复。
-**注意：** `UIDs` 是 Session 绑定条目的兼容 JSON；每项含 `entry_id`、`question_id`、`uid_at_creation`、`uid` 和 `source`。`source` 字段标记题目来源（`due`=到期列表，`proficiency`=熟练度列表），用于反馈时区分 SM-2 排期策略。
+**注意：** `UIDs` 是 Session 绑定条目的兼容 JSON；每项含 `entry_id`、`question_id`、`uid_at_creation`、`uid` 和 `source`。`source` 字段标记题目来源（`due`=到期列表，`proficiency`=熟练度列表）。反馈记忆转换对所有来源一致。
 
 复习调度工作台提交 `POST /api/confirm-schedule` 时传 `persist:true`，所以单题选择也写入 Ledger 并生成正式 `EXP-` Session；旧客户端省略该字段时仍按单题 TMP 兼容路径处理。正式 Session 的选择在写入前去重，并拒绝无效身份、非法来源、停用题和 active Session 重复占用。
 
-Session 中的 `source` 贯穿普通题的SM-2反馈处理：`due` 使用常规间隔，`proficiency` 的答对间隔按0.7系数折中；击杀与降级使用独立分档排期。分批反馈只更新已提交题目，`pending_uids` 是权威 `entries` 的兼容派生。条目按稳定身份计算 `feedback_submitted`，移动后用当前 UID 展示；归档保留原绑定，停用不列入待反馈，无法证明旧身份的条目标为 `unresolved`。这类条目须经 `/api/session/bind` 人工指定并追加 `session.items_bind`；禁止从当前 UID 静默推断。有效条目全部提交后状态变为 `completed`。
+Session 中的 `source` 保留反馈来源，复盘和回执可以按来源追踪。分批反馈只更新已提交题目，`pending_uids` 是权威 `entries` 的兼容派生。条目按稳定身份计算 `feedback_submitted`，移动后用当前 UID 展示；归档保留原绑定，停用不列入待反馈，无法证明旧身份的条目标为 `unresolved`。这类条目须经 `/api/session/bind` 人工指定并追加 `session.items_bind`；禁止从当前 UID 静默推断。有效条目全部提交后状态变为 `completed`。
 
 ---
 
@@ -124,9 +124,9 @@ Session 中的 `source` 贯穿普通题的SM-2反馈处理：`due` 使用常规�
 
 - `commits`：不可变提交链。
 - `question_projection` / `question_knowledge_points`：题目结构化投影；`question_projection.created_at` 是可空的 Ledger 创建时间。首次 `question.create` / `question.create_external` 写入提交的 UTC 时间；移动、结构化修改、停用与恢复沿用原值；`legacy.bootstrap` 题为空。旧库启动时由 `ledger.init_db()` 自动补列。
-- `mastery_projection`：熟练度、EF与实际排期投影，含 `kill_count` 累计成绩、`revive_stage`（默认0）、`revive_anchor_at`（默认空串）。旧库通过 `ALTER TABLE` 补列；当前投影重放有效反馈后发布，保留原始Ledger，重算失败不发布部分投影。
+- `mastery_projection`：保存 `stability`、`difficulty`、`lapses`、`wrong_streak`、`last_wrong_at`，以及累计击杀数、复核档位与最近确认日。旧库通过 `ALTER TABLE` 补列；当前投影重放有效反馈后发布，保留原始Ledger，重算失败不发布部分投影。
 - `session_projection`：Session 稳定绑定条目投影，`closeout_json` 存放当前跳过字典和可选结单快照。启动补列后重放 Ledger。兼容 CSV 仍使用既有列和原条目顺序。
-- `history_projection`：有效反馈的 SQL 行，按 `question_id`、Session、业务日期建立索引；保留原 `recorded_at` 和业务 `review_date`。
+- `history_projection`：有效反馈的 SQL 行，按 `question_id`、Session、业务日期建立索引；保留原 `recorded_at` 和业务 `review_date`，记录每条反馈的练前回忆 `pre_recall`。
 - `active_config`：完整活动配置、revision、mirror_hash、mirror_pending 及上次镜像哈希。
 - `projection_meta`：已发布 seq、head hash、policy hash 和 projector version。
 - `projection_review_corrections` / `projection_session_corrections`：当前有效分支的 SQL 修正索引，不在进程内累积全量修正载荷。

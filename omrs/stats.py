@@ -21,14 +21,14 @@ from .scheduling import (
     is_revive_eligible,
     resolve_review_fields,
     is_leech,
-    time_decay,
 )
 
 
 @storage_read
 def get_stats(vault, subject=None):
     tuning = load_tuning(vault)
-    rows = [resolve_review_fields(r, tuning) for r in mastery_rows(vault)]
+    today = business_today()
+    rows = [resolve_review_fields(r, tuning, today) for r in mastery_rows(vault)]
     history = history_rows(vault)
     with connect(vault) as db:
         projection_rows = db.execute(
@@ -71,7 +71,6 @@ def get_stats(vault, subject=None):
     all_fail_counts = build_fail_counts(history, uid_by_qid)
     active_wrong_streaks = build_wrong_streaks(active_history, uid_by_qid)
     all_wrong_streaks = build_wrong_streaks(history, uid_by_qid)
-    today = business_today()
 
     total = len(active_rows)
     killed = sum(
@@ -97,7 +96,7 @@ def get_stats(vault, subject=None):
 
     diff_dist = {}
     for row in active_rows:
-        difficulty = row.get("Difficulty", "5")
+        difficulty = row.get("Metadata_Difficulty", row.get("Difficulty", "5"))
         diff_dist[difficulty] = diff_dist.get(difficulty, 0) + 1
 
     recent = {}
@@ -136,16 +135,13 @@ def get_stats(vault, subject=None):
     scatter_data = []
     for row in active_rows:
         mastery = _safe_float(row.get("Mastery", 0))
-        days = days_since_review(row.get("Last_Review", ""), today, 0)
         scatter_data.append(
             {
                 "uid": row.get("UID", ""),
                 "subject": row.get("Subject", ""),
-                "difficulty": _safe_int(row.get("Difficulty", 5), 5),
+                "difficulty": _safe_int(row.get("Metadata_Difficulty", row.get("Difficulty", 5)), 5),
                 "mastery": round(mastery, 3),
-                "decayed_mastery": round(
-                    time_decay(mastery, days, tuning["decay_mastery_factor"], tuning["decay_base"]), 3
-                ),
+                "decayed_mastery": round(mastery, 3),
             }
         )
 
@@ -167,9 +163,7 @@ def get_stats(vault, subject=None):
         revived = is_revive_eligible(mastery, tag, row.get("Due_Date", ""), today)
 
         days = days_since_review(row.get("Last_Review", ""), today, 30)
-        decayed_mastery = time_decay(
-            mastery, days, tuning["decay_mastery_factor"], tuning["decay_base"]
-        )
+        decayed_mastery = mastery
         dd = parse_date(row.get("Due_Date", ""))
         due_delta = 0 if revived and not dd else None
         if revived and not dd:

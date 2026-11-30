@@ -16,6 +16,7 @@ from omrs.common import (MASTERY_HEADERS, config_path, load_config, mastery_path
                          save_config, save_csv)
 from omrs.data_repository import history_rows, mastery_rows
 from omrs.feedback import process_feedback
+from omrs.memory_model import recall
 from omrs.ledger import append_commit, connect, ledger_path, read_commits, verify_ledger
 from omrs.projection_runtime import invalidate
 from omrs.projections import rebuild_projection
@@ -50,7 +51,7 @@ else:
     marker()
     if mode == 'wait-save':
         wait()
-    candidate = {'tuning': {'high_score_threshold': int(value)}} if mode == 'wait-save' else {'ai_model': value}
+    candidate = {'tuning': {'high_score_threshold': int(value), 'easy_score_threshold': 11}} if mode == 'wait-save' else {'ai_model': value}
     result = repository.save(vault, candidate)
 (directory / (job + '-result.json')).write_text(json.dumps(result))
 (directory / (job + '-done')).write_text('1')
@@ -174,7 +175,7 @@ class ConfigPublicationTests(unittest.TestCase):
                   "commits": read_commits(self.vault)}
         with patch.object(repository, "append_commit_in_db", side_effect=RuntimeError("审计提交故障")):
             with self.assertRaisesRegex(RuntimeError, "审计提交故障"):
-                save_config(self.vault, {"tuning": {"high_score_threshold": 10}, "ai_api_key": "合成秘密"})
+                save_config(self.vault, {"tuning": {"high_score_threshold": 10, "easy_score_threshold": 11}, "ai_api_key": "合成秘密"})
         after = {"config": load_config(self.vault), "status": repository.public_status(self.vault),
                  "mastery": mastery_rows(self.vault), "history": history_rows(self.vault),
                  "commits": read_commits(self.vault)}
@@ -183,7 +184,7 @@ class ConfigPublicationTests(unittest.TestCase):
 
     def test_successful_receipt_is_persistent_matches_audit_and_hides_secrets(self):
         self._seed_feedback()
-        result = save_config(self.vault, {"tuning": {"high_score_threshold": 10}, "ai_api_key": "合成秘密"})
+        result = save_config(self.vault, {"tuning": {"high_score_threshold": 10, "easy_score_threshold": 11}, "ai_api_key": "合成秘密"})
         summary = result["recalculation"]
         self.assertEqual((summary["status"], summary["questions"], summary["feedbacks"]), ("complete", 1, 2))
         self.assertEqual(summary["revision"], result["revision"])
@@ -220,7 +221,7 @@ class ConfigPublicationTests(unittest.TestCase):
         commits = read_commits(self.vault)
         self.assertEqual([c["commit_type"] for c in commits[:2]], ["system.genesis", "legacy.bootstrap"])
         self.assertEqual(mastery_rows(self.vault)[0]["Attempts"], "5")
-        self.assertEqual(float(mastery_rows(self.vault)[0]["Mastery"]), .7)
+        self.assertEqual(mastery_rows(self.vault)[0]["Stability"], 1)
         self.assertTrue(verify_ledger(self.vault)["valid"])
 
     def test_pending_third_party_conflict_preserves_file_and_active_copy(self):
@@ -303,10 +304,10 @@ class ConfigPublicationTests(unittest.TestCase):
             result = process_feedback(self.vault, [{"question_id": "Q1", "sub_score": 9, "is_correct": True}])[0]
         self._result(writer, "B")
         row = mastery_rows(self.vault)[0]
-        self.assertEqual(result["new_mastery"], .6)
-        self.assertEqual(result["new_mastery"], float(row["Mastery"]))
+        self.assertEqual(result["new_mastery"], recall(1, row["Stability"]))
+        self.assertEqual(float(row["Mastery"]), result["pre_recall"])
         self.assertEqual(result["tag"], row["Current_Tag"])
-        self.assertEqual(result["new_interval"], int(row["Interval"]))
+        self.assertEqual(result["new_due_date"], row["Due_Date"])
         self.assertEqual(row["Attempts"], "2")
         self.assertEqual(read_commits(self.vault)[:len(prefix)], prefix)
         self.assertTrue(verify_ledger(self.vault)["valid"])
@@ -321,7 +322,11 @@ class ConfigPublicationTests(unittest.TestCase):
         self.assertEqual(read_commits(self.vault), prefix)
         self.assertEqual(mastery_rows(self.vault), before)
         retried = process_feedback(self.vault, [{"question_id": "Q1", "sub_score": 9, "is_correct": True}])[0]
-        self.assertEqual(retried["new_mastery"], 1)
+        # 首条高分答对后同日再练，预期采用同日短期公式。
+        from omrs.memory_model import initial_memory, update_memory
+        stability, difficulty = initial_memory(3)
+        _, expected_stability, _ = update_memory(stability, difficulty, 0, 3)
+        self.assertEqual(retried["new_mastery"], recall(1, expected_stability))
         self.assertEqual(mastery_rows(self.vault)[0]["Attempts"], "2")
 
     def test_retracted_session_feedback_is_rejected_without_a_discarded_fact(self):
@@ -337,7 +342,7 @@ class ConfigPublicationTests(unittest.TestCase):
 
     def test_public_status_reads_one_snapshot_during_another_process_recalculation(self):
         self._seed_feedback()
-        save_config(self.vault, {"tuning": {"high_score_threshold": 10}})
+        save_config(self.vault, {"tuning": {"high_score_threshold": 10, "easy_score_threshold": 11}})
         before = repository.public_status(self.vault)
         with connect(self.vault) as db:
             db.execute("PRAGMA journal_mode=WAL")

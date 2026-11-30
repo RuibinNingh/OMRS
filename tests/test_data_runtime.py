@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from omrs.common import load_config, save_config, config_path, history_path, mastery_path, sessions_path, load_csv
 from omrs.config_repository import initialize, ConfigMirrorConflict
+from omrs.memory_model import recall
 from omrs.data_repository import resolve_question, mastery_rows, history_rows, IdentityConflict
 from omrs.feedback import process_feedback
 from omrs.ledger import append_commit, read_commits, connect, verify_ledger
@@ -37,7 +38,7 @@ class DataRuntimeTests(unittest.TestCase):
     def test_ordinary_append_does_not_replay_or_delete_whole_tables(self):
         with patch("omrs.projection_runtime.full_project", side_effect=AssertionError("普通追加不得全量重放")):
             result = self.feedback()
-        self.assertEqual(result["new_mastery"], float(mastery_rows(self.vault)[0]["Mastery"]))
+        self.assertEqual(result["new_mastery"], recall(1, mastery_rows(self.vault)[0]["Stability"]))
         self.assertFalse(os.path.exists(history_path(self.vault)))
         export_legacy_csv(self.vault)
         self.assertEqual(len(load_csv(history_path(self.vault))), 1)
@@ -72,7 +73,7 @@ class DataRuntimeTests(unittest.TestCase):
         before = [(csv.read_bytes(), csv.stat().st_mtime_ns) for csv in paths]
         path.write_text(path.read_text(encoding="utf-8").replace("难度: 5", "难度: 7"), encoding="utf-8")
         rows = build_index(vault)
-        self.assertEqual(int(rows[0]["Difficulty"]), 7)
+        self.assertEqual(int(rows[0]["Metadata_Difficulty"]), 7)
         self.assertEqual([(csv.read_bytes(), csv.stat().st_mtime_ns) for csv in paths], before)
         self.assertTrue(all(not Path(str(csv) + ".bak.1").exists() for csv in paths))
 
@@ -121,10 +122,12 @@ class DataRuntimeTests(unittest.TestCase):
         rebuild_projection(self.vault)
         self.assertEqual(mastery_rows(self.vault)[0]["Current_Tag"], "#状态/已击杀")
         result = self.feedback(sub_score=2, is_correct=False)
-        self.assertEqual(result["new_mastery"], 0.3)
-        self.assertEqual(float(mastery_rows(self.vault)[0]["Mastery"]), result["new_mastery"])
+        row = mastery_rows(self.vault)[0]
+        self.assertEqual(row["Current_Tag"], "#状态/待攻克")
+        self.assertEqual(result["new_mastery"], recall(1, row["Stability"]))
+        self.assertEqual(float(row["Mastery"]), 1.0)
         rebuild_projection(self.vault, force=True)
-        self.assertEqual(float(mastery_rows(self.vault)[0]["Mastery"]), 0.3)
+        self.assertEqual(mastery_rows(self.vault)[0], row)
 
     def test_batch_response_matches_sequential_persisted_transition(self):
         result = process_feedback(self.vault, [
@@ -132,8 +135,8 @@ class DataRuntimeTests(unittest.TestCase):
             {"question_id": "Q1", "sub_score": 9, "is_correct": True},
             {"question_id": "Q1", "sub_score": 2, "is_correct": False}])
         row = mastery_rows(self.vault)[0]
-        self.assertEqual(result[-1]["new_mastery"], float(row["Mastery"]))
-        self.assertEqual(result[-1]["new_interval"], int(row["Interval"]))
+        self.assertEqual(result[-1]["new_mastery"], recall(1, row["Stability"]))
+        self.assertEqual(result[-1]["new_due_date"], row["Due_Date"])
         self.assertEqual(row["Attempts"], "3")
 
     def test_timezone_business_date_and_recorded_timestamp_are_distinct(self):
@@ -192,7 +195,7 @@ class DataRuntimeTests(unittest.TestCase):
         self.feedback(); self.feedback()
         target = read_commits(self.vault)[-1]["seq"]
         hashes = [c["commit_hash"] for c in read_commits(self.vault)]
-        result = save_config(self.vault, {"tuning": {"high_score_threshold": 10}, "ai_api_key": "private"})
+        result = save_config(self.vault, {"tuning": {"high_score_threshold": 10, "easy_score_threshold": 11}, "ai_api_key": "private"})
         self.assertEqual((result["revision"], result["mirror_pending"]), (2, False))
         self.assertEqual(result["tuning_effective"]["high_score_threshold"], 10)
         self.assertEqual({k: result["recalculation"][k] for k in ("status", "revision", "questions", "feedbacks")},
@@ -216,7 +219,7 @@ class DataRuntimeTests(unittest.TestCase):
         row = mastery_rows(self.vault)[0]
         with patch("omrs.projection_runtime.full_project", side_effect=RuntimeError("故障注入")):
             with self.assertRaises(RuntimeError):
-                save_config(self.vault, {"tuning": {"high_score_threshold": 10}})
+                save_config(self.vault, {"tuning": {"high_score_threshold": 10, "easy_score_threshold": 11}})
         self.assertEqual(load_config(self.vault), previous)
         self.assertEqual(mastery_rows(self.vault)[0], row)
 
@@ -338,8 +341,8 @@ class DataRuntimeTests(unittest.TestCase):
         row = mastery_rows(self.vault)[0]
         self.assertEqual(row["Attempts"], "100")
         self.assertEqual(row["Kill_Count"], "1")
-        self.assertEqual(row["Revive_Stage"], "1")
-        self.assertEqual(int(row["Interval"]), 7)
+        self.assertEqual(row["Revive_Stage"], "5")
+        self.assertEqual(int(row["Interval"]), 36500)
         self.assertEqual(results[-1]["new_due_date"], row["Due_Date"])
         from omrs.stats import get_stats
         self.assertEqual(get_stats(self.vault)["items"][0]["next_revive_date"], row["Due_Date"])
@@ -348,7 +351,7 @@ class DataRuntimeTests(unittest.TestCase):
 
     def test_tuning_published_snapshot_prevents_replay_on_next_feedback(self):
         initialize(self.vault)
-        save_config(self.vault, {"tuning": {"high_score_threshold": 10}})
+        save_config(self.vault, {"tuning": {"high_score_threshold": 10, "easy_score_threshold": 11}})
         with patch("omrs.projection_runtime.full_project", side_effect=AssertionError("已发布调参不得在普通反馈再次全量重放")):
             self.feedback()
 

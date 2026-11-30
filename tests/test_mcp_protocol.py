@@ -402,7 +402,7 @@ class MCPProtocolTests(unittest.TestCase):
                                                   "avg_mastery": 0, "weakest": [], "leeches": []})
                     elif subject == "物理":
                         self.assertEqual(remote, {"total": 1, "suspended": 0, "overdue": 0,
-                                                  "due_today": 1, "leech": 0, "killed": 0, "fresh": 1,
+                                                  "due_today": 0, "leech": 0, "killed": 0, "fresh": 1,
                                                   "avg_mastery": 0, "weakest": [], "leeches": []})
         asyncio.run(run())
 

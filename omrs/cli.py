@@ -372,7 +372,7 @@ def main():
             for index, item in enumerate(session["items"], 1):
                 print(
                     f"  {index}. [{item.get('UID', '?')}] {item.get('Subject', '')}/"
-                    f"{item.get('Category', '')} D={item.get('Difficulty', '?')} "
+                    f"{item.get('Category', '')} D={item.get('Metadata_Difficulty', item.get('Difficulty', '?'))} "
                     f"M={item.get('Mastery', '?')}"
                 )
         elif args.action == "delete":

@@ -87,16 +87,18 @@ class HistorySink:
 
     def append(self, row):
         self.db.execute("""INSERT INTO history_projection(log_id,question_id,uid,date,recorded_at,review_date,
-            sub_score,is_correct,session_id,note,commit_id,review_index,legacy) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+            sub_score,is_correct,session_id,note,commit_id,review_index,legacy,pre_recall) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(log_id) DO UPDATE SET question_id=excluded.question_id,uid=excluded.uid,date=excluded.date,
             recorded_at=excluded.recorded_at,review_date=excluded.review_date,sub_score=excluded.sub_score,
             is_correct=excluded.is_correct,session_id=excluded.session_id,note=excluded.note,
-            commit_id=excluded.commit_id,review_index=excluded.review_index,legacy=excluded.legacy""",
+            commit_id=excluded.commit_id,review_index=excluded.review_index,legacy=excluded.legacy,
+            pre_recall=excluded.pre_recall""",
             (row.get("Log_ID") or f"legacy-{self.count}", row.get("Question_ID") or row.get("_question_id"),
              row.get("UID", ""), row.get("Date", ""), row.get("recorded_at", ""),
              row.get("review_date") or str(row.get("Date", ""))[:10], int(row.get("Sub_Score") or 0),
              int(row.get("Is_Correct") or 0), row.get("Session_ID", ""), row.get("Note", ""),
-             row.get("_commit_id", ""), row.get("_review_index", 0), int(bool(row.get("_legacy")))))
+             row.get("_commit_id", ""), row.get("_review_index", 0), int(bool(row.get("_legacy"))),
+             None if row.get("_legacy") else row.get("Pre_Recall")))
         self.count += 1
 
     def __len__(self):
@@ -121,9 +123,12 @@ def _upsert_question(db, q):
 
 
 def _upsert_mastery(db, qid, m):
-    columns = ("mastery", "ef", "attempts", "high_correct_streak", "repetition", "interval_days", "due_date", "last_review_at", "kill_count", "revive_stage", "revive_anchor_at", "updated_seq")
+    from .projections import DEFAULT_MASTERY
+
+    columns = (*DEFAULT_MASTERY, "updated_seq")
+    values = {**DEFAULT_MASTERY, "updated_seq": 0, **m}
     db.execute("INSERT INTO mastery_projection(question_id," + ",".join(columns) + ") VALUES(" + ",".join("?" for _ in range(len(columns) + 1)) + ") ON CONFLICT(question_id) DO UPDATE SET " + ",".join(f"{name}=excluded.{name}" for name in columns),
-               (qid, *(m.get(name, "" if name in ("due_date", "last_review_at", "revive_anchor_at") else 0) for name in columns)))
+               (qid, *(values[name] for name in columns)))
 
 
 def _upsert_session(db, sid, s):

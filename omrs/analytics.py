@@ -29,7 +29,6 @@ from .scheduling import (
     resolve_review_fields,
     _row_to_item,
     is_leech,
-    time_decay,
 )
 
 WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
@@ -111,7 +110,8 @@ def get_analytics(vault, subject="", category="", since="", until=""):
     from .mcp.common import date_bounds, within_date
     bounds = date_bounds(since, until)
     tuning = load_tuning(vault)
-    all_rows = [resolve_review_fields(r, tuning) for r in mastery_rows(vault)]
+    today = business_today()
+    all_rows = [resolve_review_fields(r, tuning, today) for r in mastery_rows(vault)]
     all_rows = [r for r in all_rows if (not subject or r.get("Subject") == subject)
                 and (not category or r.get("Category") == category)]
     scoped_uids = {r.get("UID") for r in all_rows}
@@ -145,7 +145,6 @@ def get_analytics(vault, subject="", category="", since="", until=""):
     fail_counts = build_fail_counts(current_history, uid_by_qid)
     wrong_streaks = build_wrong_streaks(current_history, uid_by_qid)
     history = [row for row in current_history if within_date(row.get("Date", ""), bounds)]
-    today = business_today()
 
     total = len(rows)
 
@@ -160,7 +159,7 @@ def get_analytics(vault, subject="", category="", since="", until=""):
         attempts = _safe_int(row.get("Attempts", 0), 0)
         tag = row.get("Current_Tag", "")
         days = days_since_review(row.get("Last_Review", ""), today, 0)
-        decayed = time_decay(mastery, days, tuning["decay_mastery_factor"], tuning["decay_base"])
+        decayed = mastery
         fc = fail_counts.get(uid, 0)
         wrong_streak = wrong_streaks.get(uid, 0)
         leech = is_leech(wrong_streak, mastery, tag, tuning)
@@ -181,7 +180,6 @@ def get_analytics(vault, subject="", category="", since="", until=""):
             "question_id": qid_by_uid.get(uid, ""),
             "subject": row.get("Subject", ""),
             "category": row.get("Category", ""),
-            "difficulty": _safe_int(row.get("Difficulty", 5), 5),
             "eff_difficulty": round(ef_to_difficulty(ef), 1),
             "mastery": round(mastery, 3),
             "decayed_mastery": round(decayed, 3),
@@ -319,7 +317,7 @@ def get_analytics(vault, subject="", category="", since="", until=""):
 
     difficulty_dist = {str(i): 0 for i in range(1, 11)}
     for it in items:
-        difficulty_dist[str(max(1, min(10, it["difficulty"])))] += 1
+        difficulty_dist[str(round(max(1, min(10, it["difficulty"]))))] += 1
 
     repetition_dist = {"0": 0, "1": 0, "2": 0, "3": 0, "4": 0, "5+": 0}
     for it in items:

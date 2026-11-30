@@ -1,11 +1,13 @@
 import copy
 import datetime
 import json
+import math
 import os
 
-from .common import HISTORY_HEADERS, MASTERY_HEADERS, SESSIONS_HEADERS, business_time, history_path, is_suspended_row, load_tuning, mastery_path, save_csv, sessions_path
+from .common import DEFAULT_TUNING, HISTORY_HEADERS, MASTERY_HEADERS, SESSIONS_HEADERS, business_time, history_path, is_suspended_row, load_tuning, mastery_path, save_csv, sessions_path
 from .ledger import canonical_json, connect
-from .scheduling import _safe_float, _safe_int, transition_review, review_cycle, is_killed_state
+from .scheduling import _safe_int, transition_review, is_killed_state
+from .memory_model import interval, kill_stage, legacy_memory, next_review_date
 
 
 DEFAULT_MASTERY = {
@@ -17,10 +19,14 @@ DEFAULT_MASTERY = {
     "interval_days": 0,
     "due_date": "",
     "last_review_at": "",
-    # 累计成绩不决定复核周期
     "kill_count": 0,
     "revive_stage": 0,
     "revive_anchor_at": "",
+    "stability": None,
+    "difficulty": None,
+    "lapses": 0,
+    "wrong_streak": 0,
+    "last_wrong_at": "",
 }
 
 
@@ -296,38 +302,33 @@ def _apply_legacy_bootstrap(state, payload, seq):
         # 旧迁移只知道录入日期，没有可核验的 Ledger 精确创建时间。
         question.pop("created_at", None)
         _upsert_question(state, question, seq)
-    for row in payload.get("mastery_rows", []):
-        question_id = row.get("question_id") or state["uid_to_question_id"].get(row.get("UID"))
-        if not question_id:
-            continue
-        question = state["questions"].get(question_id)
-        if question and is_suspended_row(row):
-            question["suspended"] = True
-        state["mastery"][question_id] = {
-            "mastery": _safe_float(row.get("Mastery"), 0.0),
-            "ef": _safe_float(row.get("EF"), 2.5),
-            "attempts": _safe_int(row.get("Attempts"), 0),
-            "high_correct_streak": _safe_int(row.get("High_Correct_Streak"), 0),
-            "repetition": _safe_int(row.get("Repetition"), 0),
-            "interval_days": _safe_int(row.get("Interval"), 0),
-            "due_date": row.get("Due_Date", ""),
-            "last_review_at": row.get("Last_Review", ""),
-            # 老 CSV 无 Kill_Count 列，缺失按 0 处理
-            "kill_count": _safe_int(row.get("Kill_Count"), 0),
-            "revive_stage": _safe_int(row.get("Revive_Stage"), 0),
-            "revive_anchor_at": row.get("Revive_Anchor", ""),
-            "updated_seq": seq,
-        }
-        mastery = state["mastery"][question_id]
-        tag = question.get("current_tag", "") if question else ""
-        mastery.update(review_cycle(mastery, tag, state.get("_tuning")))
-        if not is_killed_state(mastery["mastery"], tag):
-            mastery["mastery"] = min(0.95, mastery["mastery"])
-        state["mastery_baseline"][question_id] = dict(mastery)
-    for question_id in state["questions"]:
-        state["mastery"].setdefault(question_id, {**DEFAULT_MASTERY, "updated_seq": seq})
-        mastery = state["mastery"][question_id]
-        mastery.update(review_cycle(mastery, state["questions"][question_id].get("current_tag", ""), state.get("_tuning")))
+    rows = {qid: row for row in payload.get("mastery_rows", [])
+            if (qid := row.get("question_id") or state["uid_to_question_id"].get(row.get("UID")))}
+    thresholds = (state.get("_tuning") or DEFAULT_TUNING)["kill_stage_thresholds_days"]
+    for question_id, question in state["questions"].items():
+        row = rows.get(question_id)
+        mastery = {**DEFAULT_MASTERY, "updated_seq": seq}
+        killed = is_killed_state(0, question.get("current_tag", ""))
+        if row is not None or killed:
+            row = row or {}
+            if is_suspended_row(row):
+                question["suspended"] = True
+            stability, difficulty = legacy_memory(row.get("Interval"))
+            last_review = row.get("Last_Review") or ""
+            mastery.update(
+                attempts=_safe_int(row.get("Attempts"), 0),
+                high_correct_streak=_safe_int(row.get("High_Correct_Streak"), 0),
+                repetition=_safe_int(row.get("Repetition"), 0),
+                interval_days=round(interval(stability, 0.9)),
+                due_date=next_review_date(last_review, math.ceil(interval(stability, 0.9))),
+                last_review_at=last_review,
+                kill_count=_safe_int(row.get("Kill_Count"), 0),
+                revive_stage=kill_stage(stability, thresholds) if killed else 0,
+                revive_anchor_at=(row.get("Revive_Anchor") or "") if killed else "",
+                stability=stability,
+                difficulty=difficulty,
+            )
+        state["mastery"][question_id] = mastery
         state["mastery_baseline"][question_id] = dict(mastery)
     for session in payload.get("session_rows", []):
         sid = session.get("Session_ID")
@@ -438,6 +439,7 @@ def _apply_review_batch(vault, state, commit, record=True):
         effective = {**effective, "review_date": history_row["review_date"]}
         display = _apply_single_review(vault, state, qid, effective, commit["seq"])
         state.setdefault("_review_results", []).append({"question_id": qid, **display})
+        history_row["Pre_Recall"] = display["pre_recall"]
         state["history"].append(history_row)
 
 
@@ -560,30 +562,9 @@ def _write_projection_tables(db, state):
                     "INSERT OR IGNORE INTO question_labels(question_id, label) VALUES (?, ?)",
                     (qid, label),
                 )
+    from .projection_runtime import _upsert_mastery
     for qid, mastery in state["mastery"].items():
-        db.execute(
-            """
-            INSERT OR REPLACE INTO mastery_projection
-            (question_id, mastery, ef, attempts, high_correct_streak, repetition,
-             interval_days, due_date, last_review_at, kill_count, revive_stage, revive_anchor_at, updated_seq)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                qid,
-                _safe_float(mastery.get("mastery"), 0.0),
-                _safe_float(mastery.get("ef"), 2.5),
-                _safe_int(mastery.get("attempts"), 0),
-                _safe_int(mastery.get("high_correct_streak"), 0),
-                _safe_int(mastery.get("repetition"), 0),
-                _safe_int(mastery.get("interval_days"), 0),
-                mastery.get("due_date", ""),
-                mastery.get("last_review_at", ""),
-                _safe_int(mastery.get("kill_count"), 0),
-                _safe_int(mastery.get("revive_stage"), 0),
-                mastery.get("revive_anchor_at", ""),
-                _safe_int(mastery.get("updated_seq"), 0),
-            ),
-        )
+        _upsert_mastery(db, qid, mastery)
     for sid, session in state["sessions"].items():
         db.execute(
             """
@@ -614,8 +595,10 @@ def export_legacy_csv(vault: str, state=None):
         if state is None:
             rebuild_projection(vault)
         with connect(vault) as db:
-            save_csv(mastery_path(vault), MASTERY_HEADERS,
-                     ({key: row.get(key, "") for key in MASTERY_HEADERS} for row in iter_mastery_rows(db)), backup=True)
+            extra = ["Stability", "Difficulty", "Lapses", "Wrong_Streak", "Last_Wrong"]
+            legacy_keys = ["Metadata_Difficulty" if key == "Difficulty" else key for key in MASTERY_HEADERS]
+            save_csv(mastery_path(vault), MASTERY_HEADERS + extra, iter_mastery_rows(db),
+                     backup=True, field_keys=legacy_keys + extra)
             save_csv(history_path(vault), HISTORY_HEADERS,
                      ({key: row.get(key, "") for key in HISTORY_HEADERS} for row in iter_history_rows(db)), backup=True)
             save_csv(sessions_path(vault), SESSIONS_HEADERS, iter_session_rows(db), backup=True)

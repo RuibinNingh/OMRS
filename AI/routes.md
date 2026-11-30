@@ -29,7 +29,7 @@
 | GET | `/api/ai-review/detail` | `AI/ai-review.md`、`AI/api/extensions.md`、`AI/frontend/assistant.md` |
 | GET | `/api/ai-review/items` | `AI/ai-review.md`、`AI/api/extensions.md` |
 | POST | `/api/ai-review/update` | `AI/api.md`、`AI/ai-review.md`、`AI/api/extensions.md` |
-| GET | `/api/analytics` | `AI/algorithm.md`、`AI/api/queries.md`、`AI/changelog.md`等 |
+| GET | `/api/analytics` | `AI/api/queries.md`、`AI/changelog.md`、`AI/data/storage.md`等 |
 | POST | `/api/annotate/delete` | `AI/api/extensions.md` |
 | GET | `/api/annotate/export` | `AI/api/extensions.md` |
 | GET | `/api/annotate/images` | `AI/api/extensions.md` |
@@ -67,7 +67,7 @@
 | POST | `/api/boxdetect/service/test` | `AI/api/extensions.md`、`AI/boxdetect.md` |
 | GET | `/api/boxdetect/status` | `AI/api/extensions.md`、`AI/boxdetect.md` |
 | GET/POST | `/api/config` | `AI/agent.md`、`AI/api/extensions.md`、`AI/api/mutations.md`等 |
-| POST | `/api/confirm-schedule` | `AI/algorithm.md`、`AI/api/boards.md`、`AI/api/mutations.md`等 |
+| POST | `/api/confirm-schedule` | `AI/api/boards.md`、`AI/api/mutations.md`、`AI/data.md`等 |
 | POST | `/api/create` | `AI/api/mutations.md`、`AI/data.md`、`AI/frontend/create.md` |
 | POST | `/api/drafts/boxes` | `AI/api/extensions.md`、`AI/drafts.md` |
 | POST | `/api/drafts/cleanup` | `AI/api/extensions.md`、`AI/drafts.md` |
@@ -85,7 +85,7 @@
 | GET/POST | `/api/entry-background` | `AI/api/mutations.md`、`AI/api/queries.md` |
 | POST | `/api/export` | `AI/api.md`、`AI/api/boards.md`、`AI/board.md`等 |
 | GET | `/api/export-review` | `AI/api.md`、`AI/api/queries.md`、`AI/frontend/records.md` |
-| POST | `/api/feedback` | `AI/algorithm.md`、`AI/api/mutations.md`、`AI/changelog.md`等 |
+| POST | `/api/feedback` | `AI/api/mutations.md`、`AI/changelog.md`、`AI/frontend/instant.md`等 |
 | GET | `/api/history` | `AI/api/queries.md`、`AI/frontend/dashboard.md`、`AI/frontend/records.md` |
 | GET | `/api/history/detail` | `AI/api/queries.md`、`AI/frontend/records.md` |
 | POST | `/api/history/review/replace` | `AI/api/mutations.md`、`AI/ledger.md` |
@@ -146,7 +146,7 @@
 | POST | `/api/question/resume` | `AI/api/mutations.md`、`AI/frontend/library.md` |
 | POST | `/api/question/suspend` | `AI/api/mutations.md`、`AI/frontend/library.md` |
 | POST | `/api/questions/labels` | `AI/api/mutations.md`、`AI/labels.md` |
-| GET | `/api/recommend` | `AI/algorithm.md`、`AI/api/queries.md`、`AI/changelog.md`等 |
+| GET | `/api/recommend` | `AI/api/queries.md`、`AI/changelog.md`、`AI/frontend/instant.md`等 |
 | GET | `/api/reflections` | `AI/api.md`、`AI/problems.md` |
 | POST | `/api/report/create` | `AI/api/boards.md`、`AI/frontend/records.md` |
 | POST | `/api/report/delete` | `AI/api/boards.md`、`AI/frontend/records.md` |
@@ -172,7 +172,7 @@
 | POST | `/api/session/resume` | `AI/api.md`、`AI/api/boards.md`、`AI/ledger.md` |
 | GET | `/api/sessions` | `AI/api/queries.md`、`AI/changelog.md` |
 | GET | `/api/source/export` | `AI/api/extensions.md`、`AI/api/queries.md`、`AI/changelog.md`等 |
-| GET | `/api/stats` | `AI/algorithm.md`、`AI/api/queries.md`、`AI/changelog.md`等 |
+| GET | `/api/stats` | `AI/api/queries.md`、`AI/changelog.md`、`AI/data/storage.md`等 |
 | GET | `/api/status` | `AI/api/queries.md`、`AI/frontend/settings.md`、`AI/frontend/shell.md`等 |
 | GET | `/api/taxonomy` | `AI/api/queries.md`、`AI/frontend/create.md` |
 | GET | `/api/trainpanel/audit` | `AI/api/extensions.md` |

@@ -3,7 +3,8 @@ from .vault_lifecycle import storage
 import datetime
 import math
 
-from .common import DEFAULT_TUNING, SM2_EF_MAX, SM2_EF_MIN, is_due, is_suspended_row, load_tuning, parse_date, resolve_sm2_fields
+from .common import DEFAULT_TUNING, LEGACY_TUNING, SM2_EF_MAX, SM2_EF_MIN, is_due, is_suspended_row, load_tuning, parse_date
+from . import memory_model
 from .log_utils import log_schedule
 from .data_repository import mastery_rows, history_rows
 
@@ -13,54 +14,39 @@ def time_decay(mastery: float, days_since: int, factor: float = None, base: floa
     days_since = max(0, _safe_int(days_since, 0))
     if mastery <= 0:
         return 0.0
-    factor = DEFAULT_TUNING["decay_mastery_factor"] if factor is None else factor
-    base = DEFAULT_TUNING["decay_base"] if base is None else base
+    factor = LEGACY_TUNING["decay_mastery_factor"] if factor is None else factor
+    base = LEGACY_TUNING["decay_base"] if base is None else base
     return mastery * math.exp(-days_since / (mastery * factor + base))
 
 
 def is_killed_state(mastery: float, tag: str) -> bool:
-    return _safe_float(mastery, 0.0) >= 1.0 or "已击杀" in (tag or "")
-
-
-def revive_dormant_days(stage, tuning=None) -> int:
-    """当前复核档位的间隔；累计击杀次数不参与计算。"""
-    intervals = (tuning or DEFAULT_TUNING)["revive_intervals_days"]
-    stage = max(1, min(len(intervals), _safe_int(stage, 1)))
-    return intervals[stage - 1]
+    return tag in ("#状态/已击杀", "状态/已击杀", "已击杀")
 
 
 def is_revive_eligible(mastery, tag, due_date, today=None) -> bool:
-    """已击杀题按实际到期日复燃；无可靠日期的旧题待复核。"""
+    """阶段 1 旧推荐列表的复核判断。"""
     return is_killed_state(mastery, tag) and is_due(due_date, today)
 
 
-def review_cycle(mastery, tag, tuning=None):
-    """规范化周期，兼容只有旧快照的题；不得从最后练习日重排现有周期。"""
-    if not is_killed_state(mastery.get("mastery", 0), tag):
-        return {"revive_stage": 0, "revive_anchor_at": "",
-                "due_date": mastery.get("due_date", ""), "interval_days": mastery.get("interval_days", 0)}
-    stage = max(0, min(5, _safe_int(mastery.get("revive_stage"), 0)))
-    anchor = parse_date(mastery.get("revive_anchor_at", "") if stage else mastery.get("last_review_at", ""))
-    due = parse_date(mastery.get("due_date", "")) if stage and anchor else None
-    stage = stage or 1
-    interval = revive_dormant_days(stage, tuning)
-    if anchor:
-        due = due or parse_date(_next_revive_date(anchor.isoformat(), interval))
-        interval = max(0, (due - anchor).days)
-    return {"revive_stage": stage, "revive_anchor_at": anchor.isoformat() if anchor else "",
-            "due_date": due.isoformat() if due else "", "interval_days": interval}
-
-
-def resolve_review_fields(row, tuning=None):
-    """统一推荐、统计与导出的排期；旧击杀快照统一从第1档起步。"""
+def resolve_review_fields(row, tuning=None, today=None, kappa=1.0, target_recall=0.9):
+    """从稳定度统一派生回忆概率、需复习日期与档位。"""
     row = dict(row)
-    if not is_killed_state(row.get("Mastery", 0), row.get("Current_Tag", "")):
-        return resolve_sm2_fields(row)
-    cycle = review_cycle({"mastery": row.get("Mastery"), "revive_stage": row.get("Revive_Stage"),
-                          "revive_anchor_at": row.get("Revive_Anchor", ""), "due_date": row.get("Due_Date", ""),
-                          "last_review_at": row.get("Last_Review", "")}, row.get("Current_Tag", ""), tuning)
-    row.update(Revive_Stage=cycle["revive_stage"], Revive_Anchor=cycle["revive_anchor_at"],
-               Due_Date=cycle["due_date"], Interval=str(cycle["interval_days"]))
+    today = today or business_today()
+    tuning = tuning or DEFAULT_TUNING
+    stability = _safe_float(row.get("Stability"), 0.0)
+    last_review = parse_date(row.get("Last_Review"))
+    recall = None
+    days = 0
+    due = ""
+    if stability > 0:
+        effective_stability = stability * kappa
+        days = math.ceil(memory_model.interval(effective_stability, target_recall))
+        due = memory_model.next_review_date(last_review, days)
+        recall = memory_model.recall((today - last_review).days, effective_stability) if last_review else 0.0
+    stage = (memory_model.kill_stage(stability * kappa, tuning["kill_stage_thresholds_days"])
+             if stability > 0 and is_killed_state(0, row.get("Current_Tag", "")) else 0)
+    row.update(Recall=recall, Mastery=recall if recall is not None else 0.0,
+               Due_Date=due, Interval=str(days), Revive_Stage=stage)
     return row
 
 
@@ -127,7 +113,7 @@ def compute_priority(decayed_mastery, ef, days, tag, mastery,
     priority = (1-decayed)×(eff_diff/10) + (days/divisor)×weight
                + 待攻克低熟练度加成 + leech 加成 + 复燃加成
     """
-    t = tuning or DEFAULT_TUNING
+    t = {**LEGACY_TUNING, **(tuning or DEFAULT_TUNING)}
     eff_diff = ef_to_difficulty(ef)
     # decayed_mastery / days 直接参与算术，做与函数内其它参数一致的脏数据保护，
     # 避免 CSV 异常值或上游误传非数字时整次调度/统计崩溃。
@@ -158,19 +144,10 @@ def days_since_review(value: str, today=None, default=30):
     return max(0, (today - parsed).days) if parsed else default
 
 
-def _next_revive_date(last_review: str, dormant_days: int) -> str:
-    """已击杀题预计复燃的日期（供界面显示「下次复燃」）。"""
-    parsed = parse_date(last_review or "")
-    if not parsed:
-        return ""
-    days = min((datetime.date.max - parsed).days, max(0, _safe_int(dormant_days, 0)))
-    return (parsed + datetime.timedelta(days=days)).isoformat()
-
-
 def compute_mastery_update(old_m, ef, sub_score, is_correct, attempts,
                            high_correct_streak=0, tuning=None):
-    # 主观分 0-10：分越高越熟练；≥ high_score_threshold 视为"高分/自信"
-    t = tuning or DEFAULT_TUNING
+    """旧命令入口的兼容计算，当前反馈统一使用 transition_review。"""
+    t = {**DEFAULT_TUNING, **LEGACY_TUNING, **(tuning or {})}
     old_m = max(0.0, min(1.0, _safe_float(old_m, 0.0)))
     ef = max(1.3, min(3.0, _safe_float(ef, 2.5)))
     sub_score = max(0, min(10, _safe_int(sub_score, 0)))
@@ -208,54 +185,67 @@ def compute_mastery_update(old_m, ef, sub_score, is_correct, attempts,
         "label": label,
     }
 
-
 def transition_review(question, mastery, review, tuning):
-    """唯一反馈转换：网页响应、增量应用和完整重放共用，不读取磁盘。"""
-    from .common import calc_sm2_interval, compute_due_date
-    old_m = _safe_float(mastery.get("mastery"), 0)
+    """反馈响应、增量投影、完整重放与助手预演共用的纯转换。"""
+    score = max(0, min(10, _safe_int(review.get("sub_score"), 0)))
     correct = bool(review.get("is_correct"))
-    attempts = _safe_int(mastery.get("attempts"), 0) + 1
-    update = compute_mastery_update(old_m, mastery.get("ef", 2.5), review.get("sub_score", 0),
-                                   correct, attempts, mastery.get("high_correct_streak", 0), tuning)
-    was_killed = is_killed_state(old_m, question.get("current_tag", ""))
-    high_correct = update["tag_action"] == "kill"
-    demote = not correct and was_killed
-    new_m = min(update["mastery"], old_m * tuning["kill_demote_factor"]) if demote else update["mastery"]
-    repetition = _safe_int(mastery.get("repetition"), 0) + 1 if correct else 0
-    interval = calc_sm2_interval(_safe_int(mastery.get("interval_days"), 0), repetition, update["ef"],
-                                source=review.get("source", "due"),
-                                proficiency_factor=tuning["proficiency_factor"]) if correct else 1
+    grade = memory_model.grade_review(score, correct, tuning["high_score_threshold"],
+                                      tuning["easy_score_threshold"])
     day = str(review.get("review_date") or review.get("occurred_at") or review.get("recorded_at") or "")[:10]
     if not day:
         raise ValueError("反馈缺少业务日期")
-    interval = min(interval, (datetime.date.max - datetime.date.fromisoformat(day)).days)
-    stage, anchor, kill_delta = 0, "", 0
-    due = compute_due_date(day, interval)
-    if high_correct:
-        cycle = review_cycle(mastery, question.get("current_tag", ""), tuning)
-        if was_killed and cycle["revive_anchor_at"] and (day < cycle["due_date"] or day <= cycle["revive_anchor_at"]):
-            stage, anchor = cycle["revive_stage"], cycle["revive_anchor_at"]
-            interval, due = cycle["interval_days"], cycle["due_date"]
-        else:
-            stage = min(5, cycle["revive_stage"] + 1) if was_killed and cycle["revive_anchor_at"] and day > cycle["revive_anchor_at"] else 1
-            anchor, kill_delta = day, 1
-            interval = min(revive_dormant_days(stage, tuning), (datetime.date.max - datetime.date.fromisoformat(day)).days)
-            due = compute_due_date(day, interval)
-        tag = "#状态/已击杀"
-    elif was_killed:
-        tag = "#状态/待攻克"
-        repetition = 0
-        interval = min(3 if correct else 1, (datetime.date.max - datetime.date.fromisoformat(day)).days)
-        due = compute_due_date(day, interval)
+    review_date = datetime.date.fromisoformat(day)
+    last_review = parse_date(mastery.get("last_review_at"))
+    prior_stability = mastery.get("stability")
+    if prior_stability and last_review:
+        elapsed = max(0, (review_date - last_review).days)
+        pre_recall, stability, difficulty = memory_model.update_memory(
+            prior_stability, mastery["difficulty"], elapsed, grade, tuning["memory_weights"])
     else:
-        tag = question.get("current_tag", "")
-    result = {"mastery": round(new_m, 4), "ef": update["ef"], "attempts": attempts,
-              "high_correct_streak": _safe_int(update["high_correct_streak"], 0), "repetition": repetition,
-              "interval_days": interval, "due_date": due, "last_review_at": day,
-              "revive_stage": stage, "revive_anchor_at": anchor,
-              "kill_count": _safe_int(mastery.get("kill_count"), 0) + kill_delta}
-    display = {"label": update["label"], "old_mastery": old_m, "new_mastery": result["mastery"],
-               "tag": tag, "new_interval": interval, "new_due_date": result["due_date"], "revive_stage": stage}
+        pre_recall = 0.0 if prior_stability else None
+        stability, difficulty = memory_model.initial_memory(grade, tuning["memory_weights"])
+
+    tag = question.get("current_tag", "")
+    was_killed = is_killed_state(0, tag)
+    killed = grade >= 3
+    if killed:
+        tag, label = "#状态/已击杀", "已击杀"
+    else:
+        if was_killed:
+            tag = "#状态/待攻克"
+        if correct:
+            label = "磨合中"
+        else:
+            label = "粗心/陷阱" if score >= tuning["high_score_threshold"] else "真不会"
+
+    confirmed = killed and (not was_killed or pre_recall is None or pre_recall < 0.9)
+    anchor = (day if confirmed else mastery.get("revive_anchor_at", "")) if killed else ""
+    stage = memory_model.kill_stage(stability, tuning["kill_stage_thresholds_days"]) if killed else 0
+    interval = math.ceil(memory_model.interval(stability, 0.9))
+    due = memory_model.next_review_date(review_date, interval)
+    result = {
+        "mastery": pre_recall if pre_recall is not None else 0.0,
+        "ef": 2.5,
+        "attempts": _safe_int(mastery.get("attempts"), 0) + 1,
+        "high_correct_streak": _safe_int(mastery.get("high_correct_streak"), 0) + 1 if killed else 0,
+        "repetition": _safe_int(mastery.get("repetition"), 0) + 1 if correct else 0,
+        "interval_days": round(memory_model.interval(stability, 0.9)),
+        "due_date": due,
+        "last_review_at": day,
+        "kill_count": _safe_int(mastery.get("kill_count"), 0) + int(confirmed),
+        "revive_stage": stage,
+        "revive_anchor_at": anchor,
+        "stability": stability,
+        "difficulty": difficulty,
+        "lapses": _safe_int(mastery.get("lapses"), 0) + int(not correct),
+        "wrong_streak": _safe_int(mastery.get("wrong_streak"), 0) + 1 if not correct else 0,
+        "last_wrong_at": day if not correct else mastery.get("last_wrong_at", ""),
+        "pre_recall": pre_recall,
+    }
+    display = {"label": label, "tag": tag, "pre_recall": pre_recall, "stability": stability,
+               "old_mastery": result["mastery"], "new_mastery": memory_model.recall(1, stability),
+               "stage": stage, "revive_stage": stage, "new_due_date": due,
+               "new_interval": (datetime.date.fromisoformat(due) - review_date).days}
     return result, tag, display
 
 
@@ -278,7 +268,7 @@ def schedule_questions(vault, count=10, subject=None, exclude_uids=None):
             continue
         if row.get("UID", "") in excluded:
             continue
-        row = resolve_review_fields(row, tuning)
+        row = resolve_review_fields(row, tuning, today)
         mastery = _safe_float(row.get("Mastery", 0))
         tag = row.get("Current_Tag", "")
 
@@ -291,9 +281,7 @@ def schedule_questions(vault, count=10, subject=None, exclude_uids=None):
 
         days = days_since_review(row.get("Last_Review", ""), today, 30)
 
-        decayed_mastery = time_decay(
-            mastery, days, tuning["decay_mastery_factor"], tuning["decay_base"]
-        )
+        decayed_mastery = mastery
         priority = compute_priority(
             decayed_mastery, _safe_float(row.get("EF", 2.5), 2.5),
             days, tag, mastery, tuning=tuning,
@@ -365,7 +353,7 @@ def generate_recommendations(vault, due_count=10, prof_count=10,
             continue
         if uid in excluded:
             continue
-        row = resolve_review_fields(row, tuning)
+        row = resolve_review_fields(row, tuning, today)
         mastery = _safe_float(row.get("Mastery", 0))
         tag = row.get("Current_Tag", "")
 
@@ -406,9 +394,7 @@ def generate_recommendations(vault, due_count=10, prof_count=10,
         tag = row.get("Current_Tag", "")
         uid = row.get("UID", "")
         days = days_since_review(row.get("Last_Review", ""), today, 30)
-        decayed = time_decay(
-            mastery, days, tuning["decay_mastery_factor"], tuning["decay_base"]
-        )
+        decayed = mastery
         revived = is_revive_eligible(
             mastery, tag, row.get("Due_Date", ""), today,
         )
@@ -498,26 +484,28 @@ def _safe_float(value, default=0.0):
 def _row_to_item(row, today=None, fail_count=0, tuning=None, wrong_streak=0):
     today = today or business_today()
     t = tuning or DEFAULT_TUNING
-    row = resolve_review_fields(row, t)
+    row = resolve_review_fields(row, t, today)
     mastery = _safe_float(row.get("Mastery", 0))
     tag = row.get("Current_Tag", "")
-    days = days_since_review(row.get("Last_Review", ""), today, 0)
     last_review = row.get("Last_Review", "")
     kill_count = _safe_int(row.get("Kill_Count", 0), 0)
     stage = _safe_int(row.get("Revive_Stage"), 0)
-    dormant_days = revive_dormant_days(stage, t)
-    is_revived = is_revive_eligible(mastery, tag, row.get("Due_Date", ""), today)
+    dormant_days = _safe_int(row.get("Interval"), 0)
+    recall = row.get("Recall")
+    is_revived = stage > 0 and recall is not None and recall < 0.9
     return {
         "question_id": row.get("question_id", ""),
         "uid": row.get("UID", ""),
         "path": row.get("File_Path", ""),
         "subject": row.get("Subject", ""),
         "category": row.get("Category", ""),
-        "difficulty": _safe_int(row.get("Difficulty", 5), 5),
+        "difficulty": _safe_int(row.get("Metadata_Difficulty", row.get("Difficulty")), 5),
+        "memory_difficulty": row.get("Difficulty") if "Metadata_Difficulty" in row else None,
+        "stability": row.get("Stability") or None,
+        "recall": recall,
+        "next_review_date": row.get("Due_Date", ""),
         "mastery": round(mastery, 3),
-        "decayed_mastery": round(
-            time_decay(mastery, days, t["decay_mastery_factor"], t["decay_base"]), 3
-        ),
+        "decayed_mastery": round(mastery, 3),
         "ef": round(_safe_float(row.get("EF", 2.5), 2.5), 2),
         "attempts": _safe_int(row.get("Attempts", 0), 0),
         "high_correct_streak": _safe_int(row.get("High_Correct_Streak", 0), 0),
@@ -534,7 +522,7 @@ def _row_to_item(row, today=None, fail_count=0, tuning=None, wrong_streak=0):
         "fail_count": _safe_int(fail_count, 0),
         "wrong_streak": _safe_int(wrong_streak, 0),
         "is_leech": is_leech(wrong_streak, mastery, tag, t),
-        # 复核档位与累计成绩分离；实际到期日不受提前练习影响
+        # 复核档位由校准后的稳定度派生
         "kill_count": kill_count,
         "revive_stage": stage,
         "revive_anchor_at": row.get("Revive_Anchor", ""),
