@@ -33,8 +33,8 @@
 | `mastery_histogram` | object | 10个区间的题数分布，其中 `90-100` 桶包含 `Mastery = 1.0` |
 | `daily_trend` | object | 近30天每日练习趋势 |
 | `scatter_data` | array | 每题的散点数据 |
-| `review_alert` | object | 到期与风险统计：`overdue`、`due_today`、`due_next_3_days`（明天起 3 天）、`due_next_7_days`（明天起 7 天）、`due_within_3_days`、`due_within_7_days`、`low_mastery_not_due`；兼容保留 `urgent`/`warning`/`cold`/`total_due`/`leech` |
-| `items` | array | 所有未归档题目条目（含停用题），每条含 `entry_date`（Markdown 录入日期）与 `created_at`（首次 `question.create` / `question.create_external` 的 Ledger UTC 时间，旧迁移题为空），以及 `suspended`、`fail_count`（累计答错次数）、`wrong_streak`（最近连续答错次数）、`is_leech`（未击杀且连错达到阈值，默认 3 次）与复燃字段 `is_revived` / `kill_count` / `revive_stage` / `revive_anchor_at` / `dormant_days` / `next_revive_date`（algorithm.md §11）；停用题只用于题库管理，不参与统计/调度；该端点不返回 `images`，需要图片名时使用 `/api/question` 或 `/api/analytics` |
+| `review_alert` | object | 今日计划摘要 `plan`、未练新题 `new_pending` 和旧题需复习统计。`overdue`、`due_today`、`due_next_3_days`（明天起 3 天）、`due_next_7_days`（明天起 7 天）、`due_within_3_days`、`due_within_7_days`、`low_mastery_not_due`；`total_due` 是回忆低于同一目标的旧题数，与统计和复盘共享定义。另提供 `urgent`、`warning`、`cold`、`leech` |
+| `items` | array | 所有未归档题目条目（含停用题），每条含 `entry_date`（Markdown 录入日期）与 `created_at`（首次 `question.create` / `question.create_external` 的 Ledger UTC 时间，旧迁移题为空），以及 `suspended`、`fail_count`（累计答错次数）、`wrong_streak`（最近连续答错次数）、`is_leech`（未击杀且连错达到阈值，默认 3 次）与复燃字段 `is_revived` / `kill_count` / `revive_stage` / `revive_anchor_at` / `dormant_days` / `next_revive_date`（见 AI/algorithm.md）；停用题只用于题库管理，不参与统计/调度；该端点不返回 `images`，需要图片名时使用 `/api/question` 或 `/api/analytics` |
 
 ---
 
@@ -248,32 +248,32 @@ Windows 路径分支以独立 `lstat` 的真实文件身份与打开后的 `fsta
 ### `/api/report/view?id=<report_id>`
 以 `text/html` 返回指定报告内容。响应带无 `allow-same-origin` 的 CSP 沙箱，保留脚本和外部图表资源，阻止报告脚本读取 OMRS API。报告内静态 `/api/image?name=...` 附件引用在响应时获得限单图、随会话失效的签名，仍可显示题图；存储的原始 HTML 不变。前端「报告」页点「浏览」即新标签打开此 URL。
 
-### `/api/recommend?due_count=10&prof_count=10&subject=数学&category=三角函数&knowledge_tag=二倍角公式`
-返回双列表推荐（到期列表 + 熟练度列表），互斥分配。
+### `/api/recommend?count=10&subject=数学`
 
-后端会排除仍处于 `active` 状态的持久化 Session 中已有的 UID，避免同一题重复进入多个进行中 Session。
-`due_count` / `prof_count` 会转为整数并将负数按 `0` 处理；传 `0` 表示不返回对应列表，不会因 Python 负切片而扩大结果。
-
-可选筛选参数：
+返回今日推荐及两个兼容候选列表。调度状态由全部在用题计算，筛选只改变本次可选题。停用、归档和活动计划占用的题不参与推荐。
 
 | 参数 | 说明 |
 |---|---|
-| `subject` | 科目精确匹配 |
-| `category` | 分类精确匹配 |
-| `knowledge_tag` | 相关知识点精确匹配（命中 `Knowledge_Tags` 中任一项） |
-| `label` | 用户标记精确匹配；可重复传递 |
-| `label_mode` | any（默认，任一命中）或all（全部命中）；在排序和题数截断前过滤，非法值返回400 |
+| `count` | 0–200 的整数，缺省采用今日建议题量，非法值返回 400。0 仍返回控制器状态 |
+| `due_count`、`prof_count` | 候选列表的条数，默认 10。负数视为 0，数值达到 500 时返回对应全量列表 |
+| `exclude_uids` | 可重复传递，同活动计划占用的题取并集 |
+| `subject`、`category`、`knowledge_tag` | 科目、分类、知识点精确匹配 |
+| `label`、`label_mode` | 可重复传标记。匹配方式是 any（默认）或 all |
+| `entry_from`、`entry_to` | 录入日期闭区间，使用业务日 |
+| `text`、`tag`、`due_filter` | 关键词、状态和需复习日期筛选 |
+| `difficulty_min`、`difficulty_max`、`recall_min`、`recall_max` | 难度和回忆概率范围，回忆概率使用 0–1 |
 
-**响应字段：**
+| 响应字段 | 说明 |
+|---|---|
+| `today.items` | 已按科目编排的本批题目，每项含 `group`、`kind`、`reason`、`_source` |
+| `today.plan` | 今日题量、实际与预计练习量、目标回忆、积压、题型组成、提示 |
+| `today.groups` | 科目、题数和预计分钟数 |
+| `today.leech_items` | 建议整理的顽固题条目 |
+| `due` | 低于目标的旧题按价值排序，其后是未练新题 |
+| `proficiency` | 其余旧题，按回忆由低到高排序 |
 
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| `due` | array | 到期题目列表（Due_Date ≤ 今天），按逾期优先+EF升序排列 |
-| `proficiency` | array | 熟练度题目列表（Due_Date > 今天），按薄弱程度降序排列 |
+题目统一提供 `recall`、`stability`、`difficulty`、`next_review_date`。未练新题的回忆为 null，日期为空。确认计划时，继续使用各题的 `_source`（due 或 proficiency）。推荐理由提供 code、中文解释和标记加成或连错信息。
 
-每条题目含 `_source`（`due`/`proficiency`）、`_overdue_days`、`fail_count`（累计答错）、`wrong_streak`（最近连错）、`is_leech` 等元数据。leech 题（algorithm.md §10）在熟练度列表会获得优先级加成。到实际复核日的已击杀题带 `is_revived`、`revive_stage`、`revive_anchor_at`、`kill_count`、`dormant_days`、`next_revive_date` 重新入列（algorithm.md §11），并获 `revive_priority_bonus`。
-
-复习调度工作台以 `due_count=1000&prof_count=1000` 请求完整候选集，再在浏览器按后端顺序筛选与按科目轮选；请求期间的旧响应不会覆盖较新的推荐结果。
 
 ---
 

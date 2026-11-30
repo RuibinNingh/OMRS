@@ -80,15 +80,15 @@ class ScheduleWorkbenchTests(unittest.TestCase):
         first, second = [q["uid"] for q in self.questions]
         session = create_session_from_selection(self.vault, [
             {"uid": first, "source": "proficiency"}, {"uid": second, "source": "due"}])
-        # 低分答对首练稳定度为 4.2619 天，两种来源都在第 5 天复习。
+        # 低分答对首练稳定度为 4.2619 天，以目标回忆率 92% 推得两种来源都在第 4 天复习。
         result = process_feedback(self.vault, [{"uid": first, "sub_score": 5, "is_correct": True}], session["session_id"])
-        self.assertEqual(result[0]["new_interval"], 5)
+        self.assertEqual(result[0]["next_review_days"], 4)
         self.assertEqual(result[0]["source"], "proficiency")
         progress = list_sessions(self.vault)[0]
         self.assertEqual(progress["feedback_count"], 1)
         self.assertEqual(progress["pending_uids"], [second])
         result = process_feedback(self.vault, [{"uid": second, "sub_score": 5, "is_correct": True}], session["session_id"])
-        self.assertEqual(result[0]["new_interval"], 5)
+        self.assertEqual(result[0]["next_review_days"], 4)
         self.assertEqual(list_sessions(self.vault)[0]["status"], "completed")
 
     def test_persist_flag_requires_boolean(self):

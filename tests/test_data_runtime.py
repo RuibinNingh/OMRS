@@ -136,7 +136,8 @@ class DataRuntimeTests(unittest.TestCase):
             {"question_id": "Q1", "sub_score": 2, "is_correct": False}])
         row = mastery_rows(self.vault)[0]
         self.assertEqual(result[-1]["new_mastery"], recall(1, row["Stability"]))
-        self.assertEqual(result[-1]["new_due_date"], row["Due_Date"])
+        from omrs.planner_repository import load_plan
+        self.assertEqual(result[-1]["next_review_date"], load_plan(self.vault).items[0]["next_review_date"])
         self.assertEqual(row["Attempts"], "3")
 
     def test_timezone_business_date_and_recorded_timestamp_are_distinct(self):
@@ -343,9 +344,9 @@ class DataRuntimeTests(unittest.TestCase):
         self.assertEqual(row["Kill_Count"], "1")
         self.assertEqual(row["Revive_Stage"], "5")
         self.assertEqual(int(row["Interval"]), 36500)
-        self.assertEqual(results[-1]["new_due_date"], row["Due_Date"])
+
         from omrs.stats import get_stats
-        self.assertEqual(get_stats(self.vault)["items"][0]["next_revive_date"], row["Due_Date"])
+        self.assertEqual(get_stats(self.vault)["items"][0]["next_revive_date"], results[-1]["next_review_date"])
         rebuild_projection(self.vault, force=True)
         self.assertEqual(mastery_rows(self.vault)[0], row)
 

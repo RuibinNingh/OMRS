@@ -1,9 +1,11 @@
 import datetime
 import json
+import math
 import os
 import re
 
-from .common import business_today, split_sections
+from .common import business_today, parse_date, split_sections
+from . import memory_model
 from .ledger import append_commit_in_db
 from .data_repository import IdentityConflict, resolve_question, session_row, storage_write
 from .session_operations import _session_transaction, publish_completion
@@ -12,6 +14,26 @@ from .path_safety import safe_question_path
 from .log_utils import log_feedback
 from .markdown_text import plain_emphasis
 
+
+
+def review_result_fields(display, today, plan):
+    """按同一调度快照计算每条已生效反馈的下次复习日。"""
+    stability = display["stability"] * plan.state["kappa"]
+    next_date = memory_model.next_review_date(
+        today, math.ceil(memory_model.interval(stability, plan.state["target_recall"])),
+    )
+    days = (parse_date(next_date) - today).days
+    stage = (memory_model.kill_stage(stability, plan.tuning["kill_stage_thresholds_days"])
+             if display["tag"] == "#状态/已击杀" else 0)
+    pre_recall = display["pre_recall"]
+    return {
+        "label": display["label"], "tag": display["tag"], "pre_recall": pre_recall,
+        "stability": display["stability"], "stage": stage,
+        "next_review_days": days, "next_review_date": next_date,
+        "old_mastery": pre_recall if pre_recall is not None else 0,
+        "new_mastery": memory_model.recall(1, stability),
+        "new_interval": days, "new_due_date": next_date, "revive_stage": stage,
+    }
 
 def _question_summary_at_feedback(vault, row):
     """提交时固定题面短句，之后的正文编辑不会改写历史卡。"""
@@ -75,7 +97,8 @@ def _process_feedback(vault, feedbacks, session_id="", *, ledger_db, state, atte
     corrected = _corrected_receipts(ledger_db, session_id) if session else set()
     allowed = {item["question_id"]: item for item in card["items"]} if card else {}
     now = datetime.datetime.now(datetime.timezone.utc)
-    day = business_today(now).isoformat()
+    today = business_today(now)
+    day = today.isoformat()
     if not session_id:
         session_id = "EXP-" + now.strftime("%Y%m%d%H%M%S")
     results, commit_feedbacks, receipts, duplicates = [], [], {}, []
@@ -198,6 +221,8 @@ def _process_feedback(vault, feedbacks, session_id="", *, ledger_db, state, atte
         info = append_commit_in_db(ledger_db, "api", "review.batch_submit", f"提交 {len(commit_feedbacks)} 条练习反馈", payload)
         from .projection_runtime import apply_incremental
         apply_incremental(vault, ledger_db, state, tuning, info["seq"], info["seq"])
+        from .planner_repository import load_plan
+        plan = load_plan(vault, today, db=ledger_db, tuning=tuning)
         actual = iter(state["_review_results"])
         reviews = iter(commit_feedbacks)
         for result in results:
@@ -206,14 +231,12 @@ def _process_feedback(vault, feedbacks, session_id="", *, ledger_db, state, atte
                 review = next(reviews)
                 if published["question_id"] != result["question_id"]:
                     raise RuntimeError("反馈投影结果与提交身份不一致")
-                result.update({key: published[key] for key in (
-                    "label", "old_mastery", "new_mastery", "tag", "new_interval", "new_due_date", "revive_stage",
-                    "pre_recall", "stability", "stage")})
+                result.update(review_result_fields(published, today, plan))
                 if diagnostics is not None:
                     diagnostics.append({"uid": result["uid"], "question_id": result["question_id"],
                         "session_id": session_id, "commit_id": info["commit_id"],
                         "sub_score": review["sub_score"], "is_correct": review["is_correct"],
-                        **{key: published[key] for key in ("old_mastery", "new_mastery", "label")}})
+                        **{key: result[key] for key in ("old_mastery", "new_mastery", "label")}})
     for reused, original in duplicates:
         reused.update(original, reused=True)
     for receipt_key, result in receipts.items():

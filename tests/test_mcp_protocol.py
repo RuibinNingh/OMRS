@@ -389,6 +389,26 @@ class MCPProtocolTests(unittest.TestCase):
                 self.assertIsNotNone(question["mastery"])
         asyncio.run(run())
 
+    def test_today_batch_matches_http_and_local_with_the_same_filters(self):
+        server = MCPServerProcess()
+        self.addCleanup(server.stop)
+        selected = create_question(server.vault, "数学", "函数", 5, question_text="额外的合成题")
+        server.start()
+
+        async def run():
+            async with _session(server.mcp_port, server.keys["read"]["secret"]) as session:
+                args = {"count": 2, "subject": "数学", "label_mode": "all"}
+                result = _json_result(await session.call_tool("get_recommendations", args))
+                base = f"http://127.0.0.1:{server.web_port}"
+                with urllib.request.urlopen(base + "/api/recommend?count=2&subject=%E6%95%B0%E5%AD%A6&label_mode=all", timeout=3) as response:
+                    http = json.load(response)
+                local = read_tools.get_recommendations({"vault": server.vault}, args)["result"]
+                self.assertEqual(result["today"], local["today"])
+                self.assertEqual(result["today"]["items"], http["today"]["items"])
+                self.assertEqual([item["question_id"] for item in result["today"]["items"]], [selected["question_id"]])
+                self.assertTrue(result["today"]["items"][0]["reason"]["text"])
+        asyncio.run(run())
+
     def test_overview_scopes_all_counts_in_real_protocol(self):
         async def run():
             async with _session(self.server.mcp_port, self.server.keys["read"]["secret"]) as session:
@@ -396,14 +416,14 @@ class MCPProtocolTests(unittest.TestCase):
                     remote = _json_result(await session.call_tool("get_overview", {"subject": subject}))
                     expected = read_tools.get_overview({"vault": self.server.vault}, {"subject": subject})["result"]
                     self.assertEqual(remote, expected)
-                    if subject == "未知科目":
-                        self.assertEqual(remote, {"total": 0, "suspended": 0, "overdue": 0,
-                                                  "due_today": 0, "leech": 0, "killed": 0, "fresh": 0,
-                                                  "avg_mastery": 0, "weakest": [], "leeches": []})
-                    elif subject == "物理":
-                        self.assertEqual(remote, {"total": 1, "suspended": 0, "overdue": 0,
-                                                  "due_today": 0, "leech": 0, "killed": 0, "fresh": 1,
-                                                  "avg_mastery": 0, "weakest": [], "leeches": []})
+                    self.assertIn("target_recall", remote["plan"])
+                    if subject in ("未知科目", "物理"):
+                        counts = {key: value for key, value in remote.items() if key != "plan"}
+                        total = int(subject == "物理")
+                        self.assertEqual(counts, {"total": total, "suspended": 0, "overdue": 0,
+                                                  "due_today": 0, "total_due": 0, "leech": 0,
+                                                  "killed": 0, "fresh": total, "avg_mastery": 0,
+                                                  "weakest": [], "leeches": []})
         asyncio.run(run())
 
     def test_create_original_images_idempotency_and_no_training_side_effect(self):

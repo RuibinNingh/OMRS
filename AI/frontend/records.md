@@ -7,8 +7,6 @@
 > - 必跑测试：`tests/test_history_projection.py`、`tests/app/history.test.mjs`、`tests/app/runtime-history.test.mjs`、`tests/e2e/history.py`、`tests/test_runtime_records.py`、`tests/e2e/runtime_history.py`、`tests/test_report_export.py`、`tests/app/reports.test.mjs`、`tests/e2e/reports.py`、`tests/app/analytics.test.mjs`、`tests/e2e/data.py`
 > - 相关：`AI/frontend.md`（索引）
 
-复盘的题目熟练度兼容列使用由稳定度算出的当前回忆估计。人工难度仍来自题目元数据。
-
 ## 历史记录页
 
 调度的 `session.pause`／`session.resume` 归入 Session 类型，标题显示「暂停复习调度／恢复复习调度」，保留关联计划编号。这两类事实只改变计划状态，不属于反馈撤销或学习修正。
@@ -103,3 +101,5 @@ AI 生成报告时，对某道题用 `<img src="/api/image?name=<URL编码文件
 系统运行详情展示调用轨迹和已核实关联，提供「查看审核记录」进入 `#/ai-review?operation=编号`，不再提供独立批准 / 拒绝按钮。旧 `#/history?operation=编号` 直接兼容跳转审核中心；PIN 登录保留完整 hash。当前提案、修订版本和执行结果以中心接口为准，系统运行记录继续保存只读脱敏摘要。
 
 运行详情按脱敏 board_id / report_id / export_id 显示领域入口；展示板走既有 domain 详情端口，报告打开沙箱接口，HTML 快照通过受 Web 登录保护的下载端点取得，提示 24 小时期限。草稿关联经 `domain/drafts.js` 跳中心，人工入库仍可往返学习记录与来源调用。
+
+数据接口提供未来 14 个业务日的旧题负荷和预计容量，及回忆、稳定度和难度分布。`review_alert.plan` 是统计页和调度页共享的练习量及积压摘要。

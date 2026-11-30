@@ -37,7 +37,9 @@ class InstantFeedbackTests(unittest.TestCase):
         second = self.submit([self.payload(sub_score=0, is_correct=False)])[0]
         self.assertEqual(second, {**first, "reused": True})
         self.assertEqual((second["is_correct"], second["sub_score"], second["new_mastery"]), (True, 8, recall(1, 20.561)))
-        self.assertEqual((second["revive_stage"], second["new_interval"]), (2, 21))
+        self.assertEqual((second["stage"], second["next_review_days"]), (2, 16))
+        self.assertEqual(second["next_review_date"], first["next_review_date"])
+        self.assertIsNone(second["pre_recall"])
         with connect(self.vault) as db:
             row = db.execute("SELECT kill_count,revive_stage FROM mastery_projection WHERE question_id=?",
                              (self.question["question_id"],)).fetchone()

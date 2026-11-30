@@ -12,7 +12,7 @@ from .creation import create_question
 from .exporting import export_schedule_artifact
 from .indexing import build_index
 from .optimization import ensure_image_dependencies_interactive
-from .scheduling import _normalize_uid_list, schedule_questions
+from .scheduling import _normalize_uid_list, generate_recommendations
 from .server import OMRSHandler
 from .sessions import create_session, delete_session, get_session, list_sessions
 from .stats import get_stats
@@ -66,7 +66,7 @@ def main():
     recovery_parser.add_argument("--apply", action="store_true", help="将已核验且缺失的版本原子补入 Ledger")
 
     schedule_parser = sub.add_parser("schedule", help="生成复习调度预览")
-    schedule_parser.add_argument("-n", "--count", type=int, default=10)
+    schedule_parser.add_argument("-n", "--count", type=int, help="题量，默认按今日建议")
     schedule_parser.add_argument("-s", "--subject", default=None)
 
     serve_parser = sub.add_parser("serve", help="启动 Web 仪表盘")
@@ -92,7 +92,7 @@ def main():
     create_parser.add_argument("--difficulty", type=int, default=5, help="难度 1-10")
 
     export_parser = sub.add_parser("export", help="导出调度为 HTML（A4 打印版 / 屏幕阅读版）")
-    export_parser.add_argument("-n", "--count", type=int, default=10, help="题目数量")
+    export_parser.add_argument("-n", "--count", type=int, help="题目数量，默认按今日建议")
     export_parser.add_argument("-s", "--subject", default=None, help="限定科目")
     export_parser.add_argument(
         "-o",
@@ -109,7 +109,7 @@ def main():
     sessions_parser.add_argument("action", choices=["list", "show", "delete", "new"])
     sessions_parser.add_argument("--id", default=None, help="session_id (show/delete)")
     sessions_parser.add_argument("--status", default=None, help="过滤状态 active/completed (list)")
-    sessions_parser.add_argument("-n", "--count", type=int, default=10, help="new 的题目数")
+    sessions_parser.add_argument("-n", "--count", type=int, help="new 的题目数，默认按今日建议")
     sessions_parser.add_argument("-s", "--subject", default=None, help="new 的科目筛选")
 
     args = parser.parse_args()
@@ -190,12 +190,10 @@ def main():
         print("已导出 mastery_data.csv、history_log.csv、sessions.csv 到错题/.omrs/")
 
     elif args.command == "schedule":
-        items = schedule_questions(vault, args.count, args.subject)
+        items = generate_recommendations(vault, due_count=0, prof_count=0, subject=args.subject,
+                                         count=args.count)["today"]["items"]
         for index, item in enumerate(items, 1):
-            print(
-                f"  {index}. [{item['UID']}] M={float(item.get('Mastery', 0)):.2f} "
-                f"P={item['_priority']} {item.get('Current_Tag', '')}"
-            )
+            print(f"  {index}. [{item['uid']}] {item['reason']['text']}")
 
     elif args.command == "serve":
         OMRSHandler.vault_path = vault

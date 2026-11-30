@@ -26,9 +26,7 @@ from .scheduling import (
 
 @storage_read
 def get_stats(vault, subject=None):
-    tuning = load_tuning(vault)
-    today = business_today()
-    rows = [resolve_review_fields(r, tuning, today) for r in mastery_rows(vault)]
+    rows = mastery_rows(vault)
     history = history_rows(vault)
     with connect(vault) as db:
         projection_rows = db.execute(
@@ -66,37 +64,45 @@ def get_stats(vault, subject=None):
             else log.get("UID", "") in active_uids
         )
     ]
-    from .labels import label_priority_map
-    label_bonuses = label_priority_map(vault)
     all_fail_counts = build_fail_counts(history, uid_by_qid)
-    active_wrong_streaks = build_wrong_streaks(active_history, uid_by_qid)
-    all_wrong_streaks = build_wrong_streaks(history, uid_by_qid)
+    today = business_today()
+    from .planner import public_item
+    from .planner_repository import load_plan, review_metrics
+    plan = load_plan(vault, today, rows=rows if not subject else None)
+    tuning = plan.tuning
+    items_by_uid = {item["uid"]: item for item in plan.items}
+    items = []
+    for row in rows:
+        uid = row["UID"]
+        projected = items_by_uid.get(uid)
+        if projected is not None:
+            items.append(public_item(projected))
+        else:
+            items.append(_row_to_item(row, today, all_fail_counts.get(uid, 0), tuning,
+                                      _safe_int(row.get("Wrong_Streak"), 0)))
+    active_items = [item for item in items if not item["suspended"]]
+    reviewed = [item for item in active_items if item["recall"] is not None]
+    alert, _ = review_metrics(plan, active_items)
 
     total = len(active_rows)
-    killed = sum(
-        1
-        for row in active_rows
-        if is_killed_state(_safe_float(row.get("Mastery", 0)), row.get("Current_Tag", ""))
-    )
-    avg_mastery = sum(_safe_float(row.get("Mastery", 0)) for row in active_rows) / total if total else 0
+    killed = sum(is_killed_state(0, item["tag"]) for item in active_items)
+    avg_mastery = sum(item["recall"] for item in reviewed) / len(reviewed) if reviewed else 0
 
     subject_dist = {}
-    for row in active_rows:
-        subject = row.get("Subject", "未分类")
-        if subject not in subject_dist:
-            subject_dist[subject] = {"total": 0, "killed": 0, "sum_m": 0}
-        subject_dist[subject]["total"] += 1
-        subject_dist[subject]["sum_m"] += _safe_float(row.get("Mastery", 0))
-        if is_killed_state(_safe_float(row.get("Mastery", 0)), row.get("Current_Tag", "")):
-            subject_dist[subject]["killed"] += 1
-    for subject in subject_dist:
-        data = subject_dist[subject]
-        data["avg_m"] = round(data["sum_m"] / data["total"], 3) if data["total"] else 0
-        del data["sum_m"]
+    for item in active_items:
+        data = subject_dist.setdefault(item["subject"] or "未分类", {"total": 0, "killed": 0, "sum_r": 0, "reviewed": 0})
+        data["total"] += 1
+        data["killed"] += is_killed_state(0, item["tag"])
+        if item["recall"] is not None:
+            data["sum_r"] += item["recall"]
+            data["reviewed"] += 1
+    for data in subject_dist.values():
+        recall_sum, count = data.pop("sum_r"), data.pop("reviewed")
+        data["avg_recall"] = data["avg_m"] = round(recall_sum / count, 3) if count else 0
 
     diff_dist = {}
-    for row in active_rows:
-        difficulty = row.get("Metadata_Difficulty", row.get("Difficulty", "5"))
+    for item in reviewed:
+        difficulty = str(round(item["difficulty"]))
         diff_dist[difficulty] = diff_dist.get(difficulty, 0) + 1
 
     recent = {}
@@ -108,137 +114,41 @@ def get_stats(vault, subject=None):
         except (ValueError, TypeError):
             pass
 
-    mastery_histogram = {}
-    for bucket in range(10):
-        lo, hi = bucket * 0.1, (bucket + 1) * 0.1
-        key = f"{bucket * 10}-{(bucket + 1) * 10}"
-        mastery_histogram[key] = sum(
-            1
-            for row in active_rows
-            if (
-                lo <= _safe_float(row.get("Mastery", 0)) <= 1.0
-                if bucket == 9
-                else lo <= _safe_float(row.get("Mastery", 0)) < hi
-            )
-        )
+    recall_histogram = {f"{i * 10}-{(i + 1) * 10}": 0 for i in range(10)}
+    for item in reviewed:
+        bucket = min(9, int(item["recall"] * 10))
+        recall_histogram[f"{bucket * 10}-{(bucket + 1) * 10}"] += 1
 
     daily_counts = {}
     for log in active_history:
-        dt = log.get("Date", "")[:10]
-        if dt:
-            daily_counts[dt] = daily_counts.get(dt, 0) + 1
+        day = (log.get("review_date") or log.get("Date", ""))[:10]
+        if day:
+            daily_counts[day] = daily_counts.get(day, 0) + 1
     daily_trend = {}
     for offset in range(30):
-        dt = (today - datetime.timedelta(days=29 - offset)).isoformat()
-        daily_trend[dt] = daily_counts.get(dt, 0)
+        day = datetime.date.fromordinal(max(1, today.toordinal() - 29 + offset)).isoformat()
+        daily_trend[day] = daily_counts.get(day, 0)
 
-    scatter_data = []
-    for row in active_rows:
-        mastery = _safe_float(row.get("Mastery", 0))
-        scatter_data.append(
-            {
-                "uid": row.get("UID", ""),
-                "subject": row.get("Subject", ""),
-                "difficulty": _safe_int(row.get("Metadata_Difficulty", row.get("Difficulty", 5)), 5),
-                "mastery": round(mastery, 3),
-                "decayed_mastery": round(mastery, 3),
-            }
-        )
-
-    urgent = 0
-    warning = 0
-    cold = 0
-    total_due = 0
-    overdue = 0
-    due_today = 0
-    due_next_3_days = 0
-    due_next_7_days = 0
-    low_mastery_not_due = 0
-    leech = 0
-    for row in active_rows:
-        mastery = _safe_float(row.get("Mastery", 0))
-        tag = row.get("Current_Tag", "")
-        uid = row.get("UID", "")
-        row_killed = is_killed_state(mastery, tag)
-        revived = is_revive_eligible(mastery, tag, row.get("Due_Date", ""), today)
-
-        days = days_since_review(row.get("Last_Review", ""), today, 30)
-        decayed_mastery = mastery
-        dd = parse_date(row.get("Due_Date", ""))
-        due_delta = 0 if revived and not dd else None
-        if revived and not dd:
-            due_today += 1
-        if dd:
-            due_delta = (dd - today).days
-            if due_delta < 0:
-                overdue += 1
-            elif due_delta == 0:
-                due_today += 1
-            if 1 <= due_delta <= 3:
-                due_next_3_days += 1
-            if 1 <= due_delta <= 7:
-                due_next_7_days += 1
-        if row_killed and not revived:
-            continue
-        if decayed_mastery < 0.3 and days > 7:
-            urgent += 1
-        if decayed_mastery < 0.5 and days > 14:
-            warning += 1
-        if days > 30:
-            cold += 1
-        if is_leech(active_wrong_streaks.get(uid, 0), mastery, tag, tuning):
-            leech += 1
-        if due_delta is not None and due_delta > 0 and decayed_mastery < 0.5:
-            low_mastery_not_due += 1
-        priority = compute_priority(
-            decayed_mastery, _safe_float(row.get("EF", 2.5), 2.5),
-            days, tag, mastery, active_wrong_streaks.get(uid, 0), tuning,
-            labels=[label.strip() for label in str(row.get("Labels", "") or "").split("|") if label.strip()],
-            label_bonuses=label_bonuses, is_revived=revived,
-        )
-        if priority > 0.3:
-            total_due += 1
-
-    created_at_by_uid = {
-        row["uid"]: (row["created_at"] or "")
-        for row in projection_rows
-        if not row["archived"]
-    }
-    items = [
-        _row_to_item(row, today, all_fail_counts.get(row.get("UID", ""), 0), tuning,
-                     all_wrong_streaks.get(row.get("UID", ""), 0))
-        for row in rows
+    scatter_data = [
+        {key: item[key] for key in ("uid", "subject", "difficulty", "recall", "mastery", "decayed_mastery")}
+        for item in active_items
     ]
-    for item in items:
-        item["created_at"] = created_at_by_uid.get(item["uid"], "")
-        item["suspended"] = item["suspended"] or item["uid"] in projected_suspended_uids
 
     return {
         "total": total,
         "suspended": suspended_count,
         "killed": killed,
         "attacking": total - killed,
+        "avg_recall": round(avg_mastery, 3),
         "avg_mastery": round(avg_mastery, 3),
         "subject_dist": subject_dist,
         "difficulty_dist": diff_dist,
         "recent_activity": recent,
-        "mastery_histogram": mastery_histogram,
+        "recall_histogram": recall_histogram,
+        "mastery_histogram": recall_histogram,
         "daily_trend": daily_trend,
         "scatter_data": scatter_data,
-        "review_alert": {
-            "urgent": urgent,
-            "warning": warning,
-            "cold": cold,
-            "total_due": total_due,
-            "overdue": overdue,
-            "due_today": due_today,
-            "due_next_3_days": due_next_3_days,
-            "due_next_7_days": due_next_7_days,
-            "due_within_3_days": due_today + due_next_3_days,
-            "due_within_7_days": due_today + due_next_7_days,
-            "low_mastery_not_due": low_mastery_not_due,
-            "leech": leech,
-        },
+        "review_alert": alert,
         "items": items,
     }
 

@@ -5,11 +5,12 @@ import re
 from functools import cmp_to_key
 
 from ...ai_assist import collect_taxonomy
+from ...common import business_today
 from ...content_history import projection_row, read_question_file
 from ...ledger import blob_hash, get_blob
 from ...labels import list_label_defs
 from ...scheduling import generate_recommendations, is_killed_state
-from ...sessions import active_session_uids, get_session, list_sessions
+from ...sessions import get_session, list_sessions
 from ...stats import get_question_records, get_stats
 from .common import due_info, image_names, mastery_of, norm, sections_of, snippet, text_only
 
@@ -287,6 +288,7 @@ def search_questions(ctx, args):
         raise ValueError("created_from 不能晚于 created_to")
     sort_specs = _validated_sort(args)
     hits, image_only, scope = [], 0, 0
+    today = business_today()
     for uid, item in sorted(_items(vault).items(), key=lambda kv: (kv[1]["subject"], kv[1]["category"], kv[0])):
         if args.get("subject") and item["subject"] != args["subject"]:
             continue
@@ -298,7 +300,7 @@ def search_questions(ctx, args):
         if labels and (not all(label in item_labels for label in labels) if label_match == "all"
                        else not any(label in item_labels for label in labels)):
             continue
-        due_text, days = due_info(item)
+        due_text, days = due_info(item, today)
         if not _due_range_ok(days, due_range):
             continue
         if args.get("status") and not _status_ok(item, args["status"], days):
@@ -345,6 +347,8 @@ def search_questions(ctx, args):
         hits.append({"uid": uid, "path": f"{item['subject']} / {item['category']}", "file_path": item.get("path", ""), "snippet": snippet(source, first),
                      "field": field, "subject": item.get("subject", ""), "category": item.get("category", ""),
                      "difficulty": item.get("difficulty"), "mastery": m, "decayed_mastery": item.get("decayed_mastery"),
+                     "recall": item.get("recall"), "stability": item.get("stability"),
+                     "next_review_date": item.get("next_review_date", ""),
                      "ef": item.get("ef"), "attempts": item.get("attempts"), "last_review": item.get("last_review", ""),
                      "due": due_text, "due_date": item.get("due_date", ""), "entry_date": item.get("entry_date", ""),
                      "created_at": item.get("created_at", ""), "suspended": bool(item.get("suspended")),
@@ -381,7 +385,10 @@ def get_question(ctx, args):
     due_text, days = due_info(item)
     wrong = int(item.get("wrong_streak") or 0)
     note = cached[2]
-    return {"result": {"uid": uid, "question_id": row['question_id'], "difficulty": int(item.get('difficulty') or 5),
+    return {"result": {"uid": uid, "question_id": row["question_id"], "difficulty": int(row.get("difficulty") or 5),
+                       "recall": item.get("recall"), "stability": item.get("stability"),
+                       "memory_difficulty": item.get("difficulty") if item.get("recall") is not None else None,
+                       "next_review_date": item.get("next_review_date", ""),
                        "note": note if len(note) <= cap else note[:cap] + f"…（共 {len(note)} 字，已截断）",
                        "path": f"{item['subject']} / {item['category']}", "sections": out,
                        "images": image_names(secs["题目"] + "\n" + secs["答案"]),
@@ -401,49 +408,49 @@ def get_overview(ctx, args):
     alert = stats["review_alert"]
     items = [i for i in stats["items"] if not i.get("suspended")]
     groups = {}
-    today = datetime.date.today()
     for i in items:
         g = groups.setdefault(f"{i['subject']} / {i['category']}", {"n": 0, "sum": 0.0, "k": 0, "due": 0})
         g["n"] += 1
-        if int(i.get("attempts") or 0):
-            g["sum"] += float(i.get("mastery") or 0)
+        probability = i.get("recall")
+        if probability is not None:
+            g["sum"] += probability
             g["k"] += 1
-        _, days = due_info(i, today)
-        if days is not None and days <= 0:
-            g["due"] += 1
+            g["due"] += probability < alert["plan"]["target_recall"]
     weakest = sorted(({"path": p, "n": g["n"], "avg": round(g["sum"] / g["k"], 3), "due": g["due"]}
                       for p, g in groups.items() if g["k"]), key=lambda w: w["avg"])[:6]
     leeches = sorted(({"uid": i["uid"], "wrong_streak": int(i.get("wrong_streak") or 0)} for i in items if i.get("is_leech")),
                      key=lambda x: -x["wrong_streak"])[:10]
+    due_count = alert["total_due"]
     result = {"total": len(items), "suspended": stats["suspended"], "overdue": alert["overdue"],
-              "due_today": alert["due_today"], "leech": alert["leech"], "killed": stats["killed"],
-              "fresh": sum(1 for i in items if not int(i.get("attempts") or 0)),
-              "avg_mastery": stats["avg_mastery"], "weakest": weakest, "leeches": leeches}
-    return {"result": result, "summary": f"待复习 {alert['overdue'] + alert['due_today']}，顽固 {alert['leech']}"}
-
-
-def _why(item, source):
-    if source == "due":
-        _, days = due_info(item)
-        text = f"逾期 {-days} 天" if days is not None and days < 0 else "今天到期"
-        return text + ("，顽固" if item.get("is_leech") else "")
-    if item.get("is_revived"):
-        return "已击杀题复燃"
-    return "新题未练" if not int(item.get("attempts") or 0) else "熟练度偏低"
+              "due_today": alert["due_today"], "total_due": due_count, "leech": alert["leech"], "killed": stats["killed"],
+              "fresh": sum(i.get("recall") is None for i in items), "avg_mastery": stats["avg_mastery"],
+              "weakest": weakest, "leeches": leeches, "plan": alert["plan"]}
+    return {"result": result, "summary": f"待复习 {due_count}，顽固 {alert['leech']}"}
 
 
 def get_recommendations(ctx, args):
-    vault, count = ctx["vault"], int(args.get("count") or 8)
-    rec = generate_recommendations(vault, due_count=count, prof_count=count, subject=args.get("subject") or None,
-                                   category=args.get("category") or None, label=args.get("label") or None,
-                                   exclude_uids=active_session_uids(vault))
-    due = rec["due"][:count]
-    prof = rec["proficiency"][:max(0, count - len(due))]
-    pack = lambda i, s: {"question_id": i["question_id"], "uid": i["uid"], "source": s, "why": _why(i, s), "mastery": mastery_of(i)}
-    result = {"due": [pack(i, "due") for i in due], "proficiency": [pack(i, "proficiency") for i in prof]}
-    result["selection"] = [{"question_id": x["question_id"], "uid": x["uid"], "source": x["source"]}
-                           for x in result["due"] + result["proficiency"]]
-    return {"result": result, "summary": f"到期 {len(due)} + 熟练度 {len(prof)}"}
+    count = args.get("count")
+    if count is not None and (type(count) is not int or not 0 <= count <= 200):
+        raise ValueError("题量必须是 0 到 200 间的整数")
+    filters = args.get("filters")
+    if filters is not None and not isinstance(filters, dict):
+        raise ValueError("筛选条件必须是对象")
+    rec = generate_recommendations(
+        ctx["vault"], due_count=0, prof_count=0, count=count,
+        subject=args.get("subject"), category=args.get("category"), knowledge_tag=args.get("knowledge_tag"),
+        label=args.get("label") or None, label_mode=args.get("label_mode") or "any",
+        exclude_uids=args.get("exclude_uids"), filters=filters,
+    )
+    today = rec["today"]
+    result = {"today": today, "due": [], "proficiency": [], "selection": []}
+    for item in today["items"]:
+        source = item["_source"]
+        selected = {"question_id": item["question_id"], "uid": item["uid"], "source": source}
+        result["selection"].append(selected)
+        result[source].append({**selected, "why": item["reason"]["text"], "mastery": mastery_of(item),
+                               "recall": item["recall"], "stability": item["stability"],
+                               "difficulty": item["difficulty"], "next_review_date": item["next_review_date"]})
+    return {"result": result, "summary": f"今日推荐 {len(today['items'])} 道"}
 
 
 def _session_page(args, default_limit):
@@ -525,13 +532,16 @@ SPECS = [
              "properties": {"field": _S, "direction": {"type": "string", "enum": ["asc", "desc"]}}}},
          "page": {"type": "integer", "minimum": 1}, "page_size": {"type": "integer", "minimum": 1, "maximum": 30}}},
      search_questions),
-    ("get_question", "read", "读一道题：题目、答案、错因（长的会截断）、图片名、知识点、标记、熟练度、到期、最近练习记录。",
+    ("get_question", "read", "读一道题：题目、答案、错因（长的会截断）、图片名、知识点、标记、回忆估计、下次复习和最近练习记录。",
      {"type": "object", "required": ["uid"], "properties": {"uid": {"type": "string", "minLength": 1}}}, get_question),
-    ("get_overview", "read", "整体概况：题量、待复习、顽固题、已击杀，以及按平均熟练度从低到高的分类（最弱的在前）。回答「哪块最弱」用它。",
+    ("get_overview", "read", "整体概况含题量、需复习题、顽固题、已击杀题与当前安排。最弱分类按已练题平均回忆升序。",
      {"type": "object", "properties": {"subject": _S}}, get_overview),
-    ("get_recommendations", "read", "取复习推荐：到期列表优先，数量不够再从熟练度列表补；已在进行中 Session 里的题已排除。selection 可直接交给 create_review_session。",
-     {"type": "object", "properties": {"count": {"type": "integer", "minimum": 1, "maximum": 30},
-                                       "subject": _S, "category": _S, "label": _S}}, get_recommendations),
+    ("get_recommendations", "read", "查询今日推荐的执行顺序、理由和当前安排。selection 可直接交给 create_review_session。",
+     {"type": "object", "properties": {"count": {"type": "integer", "minimum": 0, "maximum": 200},
+         "subject": _S, "category": _S, "knowledge_tag": _S,
+         "label": {"anyOf": [_S, {"type": "array", "items": _S}]},
+         "label_mode": {"type": "string", "enum": ["any", "all"]},
+         "exclude_uids": {"type": "array", "items": _S}, "filters": {"type": "object"}}}, get_recommendations),
     ("list_sessions", "read", "按创建时间从新到旧分页列出复习 Session，含反馈进度和停用、归档、待绑定条目数量。",
      {"type": "object", "properties": {"status": {"type": "string", "enum": ["active", "paused", "completed"]},
          "offset": {"type": "integer", "minimum": 0, "default": 0},

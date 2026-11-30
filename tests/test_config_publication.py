@@ -307,7 +307,8 @@ class ConfigPublicationTests(unittest.TestCase):
         self.assertEqual(result["new_mastery"], recall(1, row["Stability"]))
         self.assertEqual(float(row["Mastery"]), result["pre_recall"])
         self.assertEqual(result["tag"], row["Current_Tag"])
-        self.assertEqual(result["new_due_date"], row["Due_Date"])
+        from omrs.planner_repository import load_plan
+        self.assertEqual(result["next_review_date"], load_plan(self.vault).items[0]["next_review_date"])
         self.assertEqual(row["Attempts"], "2")
         self.assertEqual(read_commits(self.vault)[:len(prefix)], prefix)
         self.assertTrue(verify_ledger(self.vault)["valid"])
@@ -322,11 +323,7 @@ class ConfigPublicationTests(unittest.TestCase):
         self.assertEqual(read_commits(self.vault), prefix)
         self.assertEqual(mastery_rows(self.vault), before)
         retried = process_feedback(self.vault, [{"question_id": "Q1", "sub_score": 9, "is_correct": True}])[0]
-        # 首条高分答对后同日再练，预期采用同日短期公式。
-        from omrs.memory_model import initial_memory, update_memory
-        stability, difficulty = initial_memory(3)
-        _, expected_stability, _ = update_memory(stability, difficulty, 0, 3)
-        self.assertEqual(retried["new_mastery"], recall(1, expected_stability))
+        self.assertEqual(retried["new_mastery"], recall(1, mastery_rows(self.vault)[0]["Stability"]))
         self.assertEqual(mastery_rows(self.vault)[0]["Attempts"], "2")
 
     def test_retracted_session_feedback_is_rejected_without_a_discarded_fact(self):

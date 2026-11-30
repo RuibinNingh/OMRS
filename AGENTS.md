@@ -153,7 +153,9 @@
 
 | 改动范围 | 必查/必更新文档 |
 |---|---|
-| `omrs/scheduling.py`、记忆与推荐规则 | `AI/algorithm.md` |
+| `omrs/scheduling.py`、`omrs/memory_model.py`、`omrs/planner.py`、记忆与推荐规则 | `AI/algorithm.md` |
+| `omrs/planner_repository.py`、共享调度读模型 | `AI/algorithm.md`、`AI/api.md` |
+| `tools/schedule_sim/` | `AI/algorithm.md`、`AI/environment.md` |
 | `omrs/log_utils.py`、`omrs/feedback.py`、`tests/test_logging.py`、诊断日志写入与轮换 | `AI/data.md`、`AI/ledger.md` |
 | `omrs/log_export.py`、日志清单与下载 | `AI/api.md`、`AI/security.md` |
 | `omrs/runtime_records.py`、MCP运行记录 | `AI/runtime.md`；存储或权限变化同时更新 `AI/data.md`、`AI/security.md` |

@@ -22,7 +22,8 @@ class RecommendationTests(unittest.TestCase):
 
             result = generate_recommendations(vault, due_count=-1, prof_count=-1)
 
-        self.assertEqual(result, {"due": [], "proficiency": []})
+        self.assertEqual((result["due"], result["proficiency"]), ([], []))
+        self.assertTrue(result["today"]["items"])
         self.assertNotEqual(due["uid"], future["uid"])
 
     def test_bulk_recommendation_endpoint_excludes_active_session_items(self):

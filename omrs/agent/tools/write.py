@@ -7,7 +7,7 @@ import re
 
 from ...common import extract_knowledge_tags, extract_labels, parse_yaml_frontmatter
 from ...content_history import projection_row, read_question_file, refresh_projection, write_question
-from ...feedback import process_feedback
+from ...feedback import process_feedback, review_result_fields
 from ...labels import list_label_defs
 from ...question_ops import (_replace_frontmatter_list_field, move_question, resume_question, suspend_question)
 from ...scheduling import transition_review
@@ -222,6 +222,9 @@ def predict_feedback(vault, items, session_id=""):
     state = rebuild_projection(vault)
     session = get_session(vault, session_id) if session_id else None
     sources = {e["question_id"]: e["source"] for e in session["entries"]} if session else {}
+    from ...planner_repository import load_plan
+    today = business_today()
+    plan = load_plan(vault, today, tuning=state["_tuning"])
     out, local = [], {}
     for item in items:
         row = resolve_question(vault, uid=item.get("uid", "").strip(), question_id=item.get("question_id", ""))
@@ -234,10 +237,14 @@ def predict_feedback(vault, items, session_id=""):
             question["current_tag"] = local[qid]["_tag"]
         updated, tag, display = transition_review(question, mastery, {
             "sub_score": int(item["sub_score"]), "is_correct": bool(item["is_correct"]),
-            "source": sources.get(qid, item.get("source") or "due"), "review_date": business_today().isoformat()}, state["_tuning"])
+            "source": sources.get(qid, item.get("source") or "due"), "review_date": today.isoformat()}, state["_tuning"])
         local[qid] = {**updated, "_tag": tag}
-        out.append({"uid": row["uid"], "question_id": qid, "is_correct": bool(item["is_correct"]), "sub_score": int(item["sub_score"]),
-                    "mastery_before": round(display["old_mastery"], 3), "mastery_after": round(updated["mastery"], 3), "state": display["label"]})
+        preview = review_result_fields(display, today, plan)
+        out.append({"uid": row["uid"], "question_id": qid, "is_correct": bool(item["is_correct"]),
+                    "sub_score": int(item["sub_score"]), "state": preview["label"],
+                    "pre_recall": preview["pre_recall"], "next_review_days": preview["next_review_days"],
+                    "next_review_date": preview["next_review_date"],
+                    "mastery_before": round(preview["old_mastery"], 3), "mastery_after": round(preview["new_mastery"], 3)})
     return out
 
 
@@ -270,8 +277,12 @@ def record_feedback(ctx, args):
     bad = [r for r in results if r.get("status") != "ok"]
     if bad and len(bad) == len(results):
         raise ValueError("；".join(f"{r['uid']}：{r.get('msg')}" for r in bad))
-    items = [{"uid": r["uid"], "mastery_before": round(r["old_mastery"], 3), "mastery_after": round(r["new_mastery"], 3),
-              "state": r["label"], "due": r.get("new_due_date", "")} for r in results if r.get("status") == "ok"]
+    items = [{"uid": r["uid"], "mastery_before": round(r.get("old_mastery", 0), 3),
+              "mastery_after": round(r.get("new_mastery", 0), 3), "state": r.get("label", ""),
+              "pre_recall": r.get("pre_recall"), "next_review_days": r.get("next_review_days"),
+              "next_review_date": r.get("next_review_date", ""),
+              "due": r.get("next_review_date", r.get("new_due_date", ""))}
+             for r in results if r.get("status") == "ok"]
     left = len(get_session(vault, sid).get("pending_uids", [])) if sid else None
     return {"result": {"recorded": len(items), "items": items, "failed": bad, "session_id": sid, "session_pending": left},
             "summary": f"{len(items)} 条", "extra": {"predicted": list(predicted.values())}}

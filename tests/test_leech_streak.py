@@ -20,7 +20,7 @@ class LeechStreakTests(unittest.TestCase):
             self.assertNotEqual(new_uid, uid)
             self.assertEqual(get_stats(vault)["items"][0]["wrong_streak"], 3)
             recommendations = generate_recommendations(vault, due_count=10, prof_count=10)
-            item = next(item for bucket in recommendations.values() for item in bucket)
+            item = recommendations["today"]["items"][0]
             self.assertEqual(item["uid"], new_uid)
             self.assertTrue(item["is_leech"])
 
@@ -33,7 +33,7 @@ class LeechStreakTests(unittest.TestCase):
                 analytics = get_analytics(vault)
                 recommended = generate_recommendations(vault, due_count=10, prof_count=10)
                 rec_item = next(
-                    item for bucket in recommended.values() for item in bucket
+                    item for item in recommended["today"]["items"]
                     if item["uid"] == uid
                 )
                 return stats, analytics, rec_item

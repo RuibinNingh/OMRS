@@ -7,7 +7,7 @@
 """
 
 from .common import business_today
-from .data_repository import mastery_rows, history_rows
+from .data_repository import mastery_rows, history_rows, storage_read
 from .vault_lifecycle import storage
 import datetime
 import io
@@ -105,13 +105,19 @@ def _bucket_label(value, edges, labels):
     return labels[-1]
 
 
-@storage
+def _distribution(values, edges, labels):
+    counts = dict.fromkeys(labels, 0)
+    for value in values:
+        counts[_bucket_label(value, edges, labels)] += 1
+    return counts
+
+
+
+@storage_read
 def get_analytics(vault, subject="", category="", since="", until=""):
     from .mcp.common import date_bounds, within_date
     bounds = date_bounds(since, until)
-    tuning = load_tuning(vault)
-    today = business_today()
-    all_rows = [resolve_review_fields(r, tuning, today) for r in mastery_rows(vault)]
+    all_rows = mastery_rows(vault)
     all_rows = [r for r in all_rows if (not subject or r.get("Subject") == subject)
                 and (not category or r.get("Category") == category)]
     scoped_uids = {r.get("UID") for r in all_rows}
@@ -142,62 +148,32 @@ def get_analytics(vault, subject="", category="", since="", until=""):
             else row.get("UID", "") in active_uids
         )
     ]
-    fail_counts = build_fail_counts(current_history, uid_by_qid)
-    wrong_streaks = build_wrong_streaks(current_history, uid_by_qid)
     history = [row for row in current_history if within_date(row.get("Date", ""), bounds)]
+    today = business_today()
 
-    total = len(rows)
+    total = len(active_uids)
 
-    # ── 全量题目快照 ──
+    # 全量决策与局部复盘共用同一个计划状态。
+    from .planner import public_item
+    from .planner_repository import load_plan, review_metrics
+    plan = load_plan(vault, today, rows=all_rows if not (subject or category) else None)
     items = []
-    sum_m = sum_dm = sum_ef = sum_attempts = 0.0
-    killed = leech_total = never_reviewed = 0
-    for row in rows:
-        uid = row.get("UID", "")
-        mastery = _safe_float(row.get("Mastery", 0))
-        ef = _safe_float(row.get("EF", 2.5), 2.5)
-        attempts = _safe_int(row.get("Attempts", 0), 0)
-        tag = row.get("Current_Tag", "")
-        days = days_since_review(row.get("Last_Review", ""), today, 0)
-        decayed = mastery
-        fc = fail_counts.get(uid, 0)
-        wrong_streak = wrong_streaks.get(uid, 0)
-        leech = is_leech(wrong_streak, mastery, tag, tuning)
-        killed_flag = is_killed_state(mastery, tag)
-        if killed_flag:
-            killed += 1
-        if leech:
-            leech_total += 1
-        if attempts == 0:
-            never_reviewed += 1
-        sum_m += mastery
-        sum_dm += decayed
-        sum_ef += ef
-        sum_attempts += attempts
+    for item in plan.items:
+        if item["uid"] not in active_uids:
+            continue
         items.append({
-            **_row_to_item(row, today, fc, tuning, wrong_streak),
-            "uid": uid,
-            "question_id": qid_by_uid.get(uid, ""),
-            "subject": row.get("Subject", ""),
-            "category": row.get("Category", ""),
-            "eff_difficulty": round(ef_to_difficulty(ef), 1),
-            "mastery": round(mastery, 3),
-            "decayed_mastery": round(decayed, 3),
-            "ef": round(ef, 2),
-            "attempts": attempts,
-            "fail_count": fc,
-            "wrong_streak": wrong_streak,
-            "is_leech": leech,
-            "is_killed": killed_flag,
-            "repetition": _safe_int(row.get("Repetition", 0), 0),
-            "interval": _safe_int(row.get("Interval", 0), 0),
-            "due_date": row.get("Due_Date", ""),
-            "last_review": row.get("Last_Review", ""),
-            "tag": tag,
-            "labels": [label.strip() for label in str(row.get("Labels", "") or "").split("|") if label.strip()],
-            "days_since_review": days,
-            "images": _question_images(vault, row.get("File_Path", "")),
+            **public_item(item),
+            "eff_difficulty": round(item["difficulty"], 1),
+            "is_killed": is_killed_state(0, item["tag"]),
+            "days_since_review": days_since_review(item["last_review"], today, 0),
+            "images": _question_images(vault, item["path"]),
         })
+    killed = sum(item["is_killed"] for item in items)
+    leech_total = sum(item["is_leech"] for item in items)
+    never_reviewed = sum(item["recall"] is None for item in items)
+    sum_m = sum_dm = sum(item["recall"] or 0 for item in items)
+    sum_ef = sum(item["ef"] for item in items)
+    sum_attempts = sum(item["attempts"] for item in items)
 
     # ── 历史派生 ──
     total_reviews = len(history)
@@ -254,13 +230,14 @@ def get_analytics(vault, subject="", category="", since="", until=""):
     for it in items:
         s = it["subject"] or "未分类"
         bucket = subj.setdefault(s, {"subject": s, "total": 0, "killed": 0, "attacking": 0,
-                                     "leech": 0, "sum_m": 0.0, "sum_ef": 0.0,
+                                     "leech": 0, "sum_m": 0.0, "sum_ef": 0.0, "reviewed": 0,
                                      "reviews": 0, "correct": 0})
         bucket["total"] += 1
         bucket["killed"] += 1 if it["is_killed"] else 0
         bucket["attacking"] += 0 if it["is_killed"] else 1
         bucket["leech"] += 1 if it["is_leech"] else 0
-        bucket["sum_m"] += it["mastery"]
+        bucket["sum_m"] += it["recall"] or 0
+        bucket["reviewed"] += it["recall"] is not None
         bucket["sum_ef"] += it["ef"]
         ur = uid_reviews.get(it["uid"], [0, 0])
         bucket["reviews"] += ur[0]
@@ -270,21 +247,23 @@ def get_analytics(vault, subject="", category="", since="", until=""):
         subjects.append({
             "subject": s, "total": b["total"], "killed": b["killed"],
             "attacking": b["attacking"], "leech": b["leech"],
+            "avg_recall": round(b["sum_m"] / b["reviewed"], 3) if b["reviewed"] else 0,
             "avg_mastery": round(b["sum_m"] / b["total"], 3) if b["total"] else 0,
             "avg_ef": round(b["sum_ef"] / b["total"], 2) if b["total"] else 0,
             "reviews": b["reviews"], "accuracy": _accuracy(b["correct"], b["reviews"]),
         })
-    subjects.sort(key=lambda x: x["avg_mastery"])
+    subjects.sort(key=lambda x: x["avg_recall"])
 
     # ── 分类维度 ──
     cat = {}
     for it in items:
         c = it["category"] or "未分类"
         bucket = cat.setdefault((it["subject"], c), {"category": c, "subject": it["subject"],
-                                    "total": 0, "sum_m": 0.0, "reviews": 0, "correct": 0,
+                                    "total": 0, "sum_m": 0.0, "reviewed": 0, "reviews": 0, "correct": 0,
                                     "leech": 0})
         bucket["total"] += 1
-        bucket["sum_m"] += it["mastery"]
+        bucket["sum_m"] += it["recall"] or 0
+        bucket["reviewed"] += it["recall"] is not None
         bucket["leech"] += 1 if it["is_leech"] else 0
         ur = uid_reviews.get(it["uid"], [0, 0])
         bucket["reviews"] += ur[0]
@@ -293,11 +272,12 @@ def get_analytics(vault, subject="", category="", since="", until=""):
     for (_, c), b in cat.items():
         categories.append({
             "category": c, "subject": b["subject"], "total": b["total"],
+            "avg_recall": round(b["sum_m"] / b["reviewed"], 3) if b["reviewed"] else 0,
             "avg_mastery": round(b["sum_m"] / b["total"], 3) if b["total"] else 0,
             "reviews": b["reviews"], "accuracy": _accuracy(b["correct"], b["reviews"]),
             "leech": b["leech"],
         })
-    categories.sort(key=lambda x: x["avg_mastery"])
+    categories.sort(key=lambda x: x["avg_recall"])
 
     # ── 分布 ──
     def hist10(getter):
@@ -317,7 +297,7 @@ def get_analytics(vault, subject="", category="", since="", until=""):
 
     difficulty_dist = {str(i): 0 for i in range(1, 11)}
     for it in items:
-        difficulty_dist[str(round(max(1, min(10, it["difficulty"]))))] += 1
+        difficulty_dist[str(max(1, min(10, round(it["difficulty"]))))] += 1
 
     repetition_dist = {"0": 0, "1": 0, "2": 0, "3": 0, "4": 0, "5+": 0}
     for it in items:
@@ -388,47 +368,19 @@ def get_analytics(vault, subject="", category="", since="", until=""):
         dt = (today - datetime.timedelta(days=29 - off)).isoformat()
         daily_trend[dt] = daily.get(dt, 0)
 
-    # ── 到期预测 + 预警 ──
-    overdue = due_today = 0
-    forecast = {str(i): 0 for i in range(8)}  # 0=今天..7；逾期单列
-    forecast["overdue"] = 0
-    forecast["7+"] = 0
-    urgent = warning = cold = total_due = 0
-    due_next_3_days = due_next_7_days = low_mastery_not_due = 0
-    for it in items:
-        dd = parse_date(it["due_date"])
-        delta = 0 if it["is_revived"] and not dd else None
-        if it["is_revived"] and not dd:
-            due_today += 1
-            forecast["0"] += 1
-        if dd:
-            delta = (dd - today).days
-            if delta < 0:
-                overdue += 1
-                forecast["overdue"] += 1
-            elif delta == 0:
-                due_today += 1
-                forecast["0"] += 1
-            elif delta <= 7:
-                forecast[str(delta)] += 1
-            else:
-                forecast["7+"] += 1
-            if 1 <= delta <= 3:
-                due_next_3_days += 1
-            if 1 <= delta <= 7:
-                due_next_7_days += 1
-        if it["is_killed"] and not it["is_revived"]:
-            continue
-        days = it["days_since_review"] if it["days_since_review"] else days_since_review(it["last_review"], today, 30)
-        dm = it["decayed_mastery"]
-        if delta is not None and delta > 0 and dm < 0.5:
-            low_mastery_not_due += 1
-        if dm < 0.3 and days > 7:
-            urgent += 1
-        if dm < 0.5 and days > 14:
-            warning += 1
-        if days > 30:
-            cold += 1
+    alert, forecast = review_metrics(plan, items)
+    recall_distribution = _distribution(
+        (item["recall"] for item in items if item["recall"] is not None),
+        [i / 10 for i in range(1, 10)], [f"{i * 10}-{(i + 1) * 10}" for i in range(10)],
+    )
+    stability_distribution = _distribution(
+        (item["stability"] for item in items if item["stability"] is not None),
+        [14, 45, 90, 150], ["0–14", "14–45", "45–90", "90–150", "150+"],
+    )
+    difficulty_distribution = _distribution(
+        (item["difficulty"] for item in items if item["recall"] is not None),
+        [3, 5, 7, 9], ["1–3", "3–5", "5–7", "7–9", "9–10"],
+    )
 
     # ── 薄弱点 ──
     leeches = sorted([it for it in items if it["is_leech"]],
@@ -446,6 +398,7 @@ def get_analytics(vault, subject="", category="", since="", until=""):
             "total": total, "killed": killed, "attacking": total - killed,
             "suspended_count": len(suspended_uids),
             "leech": leech_total, "never_reviewed": never_reviewed,
+            "avg_recall": round(sum_m / (total - never_reviewed), 3) if total > never_reviewed else 0,
             "avg_mastery": round(sum_m / total, 3) if total else 0,
             "avg_decayed_mastery": round(sum_dm / total, 3) if total else 0,
             "avg_ef": round(sum_ef / total, 2) if total else 0,
@@ -460,6 +413,9 @@ def get_analytics(vault, subject="", category="", since="", until=""):
         "subjects": subjects,
         "categories": categories,
         "distributions": {
+            "recall_histogram": recall_distribution,
+            "stability_histogram": stability_distribution,
+            "difficulty_histogram": difficulty_distribution,
             "mastery_histogram": mastery_histogram,
             "decayed_histogram": decayed_histogram,
             "ef_dist": ef_dist,
@@ -478,14 +434,7 @@ def get_analytics(vault, subject="", category="", since="", until=""):
             "daily_trend": daily_trend,
         },
         "forecast": forecast,
-        "review_alert": {"urgent": urgent, "warning": warning, "cold": cold,
-                         "total_due": overdue + due_today, "leech": leech_total,
-                         "overdue": overdue, "due_today": due_today,
-                         "due_next_3_days": due_next_3_days,
-                         "due_next_7_days": due_next_7_days,
-                         "due_within_3_days": due_today + due_next_3_days,
-                         "due_within_7_days": due_today + due_next_7_days,
-                         "low_mastery_not_due": low_mastery_not_due},
+        "review_alert": alert,
         "weak_spots": {
             "leeches": leeches, "struggling": struggling,
             "traps": traps, "recently_killed": recently_killed,
@@ -547,43 +496,35 @@ def build_review_markdown(vault):
             ["已击杀", f'{ov["killed"]}（{_pct(_accuracy(ov["killed"], ov["total"]))}）', "总体正确率", _pct(ov["accuracy"])],
             ["待攻克", ov["attacking"], "答对 / 答错", f'{ov["total_correct"]} / {ov["total_wrong"]}'],
             ["顽固题(leech)", ov["leech"], "从未复习", ov["never_reviewed"]],
-            ["平均熟练度", _pct(ov["avg_mastery"]), "平均衰减后", _pct(ov["avg_decayed_mastery"])],
-            ["平均 EF", ov["avg_ef"], "平均复习次数", ov["avg_attempts"]],
+            ["平均回忆", _pct(ov["avg_recall"]), "平均复习次数", ov["avg_attempts"]],
             ["活跃天数", ov["active_days"], "当前连续 / 最长连续", f'{ov["current_streak"]} / {ov["longest_streak"]} 天'],
             ["近 7 天复习", ov["reviews_last_7"], "近 30 天复习", ov["reviews_last_30"]],
             ["首次复习", ov["first_review"] or "—", "最近复习", ov["last_review"] or "—"],
         ],
     ))
 
-    L.append("\n## 2. 科目维度（按平均熟练度升序，最薄弱在前）\n")
+    L.append("\n## 2. 科目维度（按平均回忆升序，最薄弱在前）\n")
     L.append(_md_table(
-        ["科目", "题数", "已击杀", "待攻克", "leech", "平均熟练度", "平均EF", "复习次数", "正确率"],
+        ["科目", "题数", "已击杀", "待攻克", "leech", "平均回忆", "复习次数", "正确率"],
         [[s["subject"], s["total"], s["killed"], s["attacking"], s["leech"],
-          _pct(s["avg_mastery"]), s["avg_ef"], s["reviews"], _pct(s["accuracy"])]
+          _pct(s["avg_recall"]), s["reviews"], _pct(s["accuracy"])]
          for s in a["subjects"]],
     ))
 
     L.append("\n## 3. 分类维度（最薄弱 Top 20）\n")
     L.append(_md_table(
-        ["分类", "科目", "题数", "平均熟练度", "复习次数", "正确率", "leech"],
-        [[c["category"], c["subject"], c["total"], _pct(c["avg_mastery"]),
+        ["分类", "科目", "题数", "平均回忆", "复习次数", "正确率", "leech"],
+        [[c["category"], c["subject"], c["total"], _pct(c["avg_recall"]),
           c["reviews"], _pct(c["accuracy"]), c["leech"]]
          for c in a["categories"][:20]],
     ))
 
     dist = a["distributions"]
     L.append("\n## 4. 分布\n")
-    L.append("**熟练度分布（原始 / 衰减后）**\n")
-    L.append(_md_table(
-        ["区间", "原始题数", "衰减后题数"],
-        [[k, dist["mastery_histogram"][k], dist["decayed_histogram"][k]]
-         for k in dist["mastery_histogram"]],
-    ))
-    L.append("\n**EF / 难度 / Repetition / Interval 分布**\n")
-    L.append("- EF：" + "，".join(f"{k} = {v}" for k, v in dist["ef_dist"].items()) + "\n")
-    L.append("- 难度：" + "，".join(f"Lv{k} = {v}" for k, v in dist["difficulty_dist"].items()) + "\n")
-    L.append("- Repetition：" + "，".join(f"{k} = {v}" for k, v in dist["repetition_dist"].items()) + "\n")
-    L.append("- Interval(天)：" + "，".join(f"{k} = {v}" for k, v in dist["interval_dist"].items()) + "\n")
+    for title, key in (("回忆", "recall_histogram"), ("稳定度（天）", "stability_histogram"),
+                       ("难度", "difficulty_histogram")):
+        L.append(f"**{title}分布**\n")
+        L.append(_md_table(["区间", "题数"], list(dist[key].items())))
 
     L.append("\n## 5. 正确率分析\n")
     L.append("**按主观分**\n")
@@ -608,27 +549,22 @@ def build_review_markdown(vault):
 
     fc = a["forecast"]
     al = a["review_alert"]
-    L.append("\n## 7. 到期与预警\n")
-    L.append(f"- 逾期 **{fc['overdue']}** 题，今日到期 **{fc['0']}** 题。\n")
-    L.append("- 未来 7 天到期预测：" +
-             "，".join(f"+{i}天 {fc[str(i)]}" for i in range(1, 8)) + f"，7天以上 {fc['7+']}\n")
-    L.append(
-        f"- 队列提醒：今日到期 {al['due_today']}、未来3天到期 {al['due_next_3_days']}、"
-        f"未来7天到期 {al['due_next_7_days']}、未到期但熟练度较低 {al['low_mastery_not_due']}、"
-        f"顽固题 {al['leech']}\n"
-    )
+    L.append("\n## 7. 积压与未来负荷\n")
+    L.append(f"- 旧题积压 **{al['total_due']}** 道，未练新题 **{al['new_pending']}** 道。\n")
+    L.append(_md_table(["日期", "预计需复习旧题", "预计练习量"],
+                       [[day["date"], day["due"], day["cap"]] for day in fc["days"]]))
 
     ws = a["weak_spots"]
     L.append("\n## 8. 薄弱点与顽固题\n")
     L.append("**顽固题 Leech（连续答错最多 Top 20）**\n")
     L.append(_md_table(
-        ["UID", "科目", "分类", "连错次数", "熟练度", "EF", "复习次数"],
+        ["UID", "科目", "分类", "连错次数", "回忆", "稳定度（天）", "复习次数"],
         [[it["uid"], it["subject"], it["category"], it["wrong_streak"],
-          _pct(it["mastery"]), it["ef"], it["attempts"]] for it in ws["leeches"]],
+          _pct(it["recall"]), round(it["stability"] or 0, 1), it["attempts"]] for it in ws["leeches"]],
     ))
-    L.append("\n**屡练不熟（复习≥3次且熟练度<40% Top 20）**\n")
+    L.append("\n**屡练不熟（复习≥3次且回忆<40% Top 20）**\n")
     L.append(_md_table(
-        ["UID", "科目", "分类", "熟练度", "复习次数", "答错次数"],
+        ["UID", "科目", "分类", "回忆", "复习次数", "答错次数"],
         [[it["uid"], it["subject"], it["category"], _pct(it["mastery"]),
           it["attempts"], it["fail_count"]] for it in ws["struggling"]],
     ))
@@ -640,10 +576,10 @@ def build_review_markdown(vault):
 
     L.append("\n## A. 全量题目快照\n")
     L.append(_md_table(
-        ["UID", "科目", "分类", "难度", "有效难度", "熟练度", "衰减后", "EF", "复习", "答错", "Rep", "Interval", "到期", "状态", "上次复习"],
-        [[it["uid"], it["subject"], it["category"], it["difficulty"], it["eff_difficulty"],
-          _pct(it["mastery"]), _pct(it["decayed_mastery"]), it["ef"], it["attempts"],
-          it["fail_count"], it["repetition"], it["interval"], it["due_date"] or "—",
+        ["UID", "科目", "分类", "难度", "回忆", "稳定度（天）", "复习", "答错", "下次复习", "状态", "上次复习"],
+        [[it["uid"], it["subject"], it["category"], it["difficulty"], _pct(it["recall"]),
+          round(it["stability"], 1) if it["stability"] is not None else "—", it["attempts"],
+          it["fail_count"], it["next_review_date"] or "—",
           ("已击杀" if it["is_killed"] else ("leech" if it["is_leech"] else "待攻克")),
           it["last_review"] or "—"]
          for it in a["items"]],

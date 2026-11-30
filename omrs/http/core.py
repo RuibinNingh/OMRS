@@ -181,7 +181,24 @@ class CoreRoutes:
                 knowledge_tag = params.get('knowledge_tag') or None
                 requested_labels = [value for key, value in query_pairs if key == 'label' and value]
                 label = requested_labels if requested_labels else params.get('label') or None
-                rec = self.services.generate_recommendations(self.vault_path, due_count=due_count, prof_count=prof_count, subject=subject, category=category, knowledge_tag=knowledge_tag, label=label, exclude_uids=self.services.active_session_uids(self.vault_path), label_mode=params.get('label_mode', 'any'))
+                count = None
+                if 'count' in params:
+                    try:
+                        count = int(params['count'])
+                    except ValueError:
+                        raise ValueError('题量必须是 0–200 的整数') from None
+                    if not 0 <= count <= 200:
+                        raise ValueError('题量必须是 0–200 的整数')
+                excludes = [value for key, value in query_pairs if key == 'exclude_uids' and value]
+                filters = {key: params[key] for key in (
+                    'text', 'tag', 'due_filter', 'entry_from', 'entry_to',
+                    'difficulty_min', 'difficulty_max', 'recall_min', 'recall_max',
+                ) if key in params}
+                rec = self.services.generate_recommendations(
+                    self.vault_path, due_count=due_count, prof_count=prof_count, subject=subject,
+                    category=category, knowledge_tag=knowledge_tag, label=label,
+                    exclude_uids=excludes, label_mode=params.get('label_mode', 'any'), count=count, filters=filters,
+                )
                 self._json({'status': 'ok', **rec})
             except Exception as exc:
                 self._error(exc)

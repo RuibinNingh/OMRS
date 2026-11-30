@@ -319,3 +319,5 @@ tests/run_gates.py显式包含services组（两服务单测和网关浏览器）
 ## 即时练习验收
 
 工作台浏览器见`tests/e2e/instant_workspace.py`，`OMRS_INSTANT_SHOTS`保存证据；视觉`--instant-stage ready|answer`比较取题／答案状态。
+
+调度模拟用 `python3 tools/schedule_sim/simulate.py --check`，默认用合成题库。

@@ -5,7 +5,7 @@ import json
 from .data_repository import mastery_rows, session_rows, session_row, resolve_question, storage_write
 from .ledger import append_commit, canonical_json, connect
 from .projections import rebuild_projection
-from .scheduling import schedule_questions
+from .scheduling import generate_recommendations
 from .vault_lifecycle import storage
 
 
@@ -212,12 +212,14 @@ def get_session_uid_sources(vault, session_id):
 
 
 @storage_write
-def create_session(vault, count=10, subject=None):
-    rows = schedule_questions(vault, count, subject, active_session_uids(vault))
-    if not rows:
+def create_session(vault, count=None, subject=None):
+    items = generate_recommendations(vault, due_count=0, prof_count=0, subject=subject, count=count)["today"]["items"]
+    if not items:
         return {"session_id": "", "count": 0, "items": [], "entries": [], "uids": [], "feedback_uids": [],
                 "created_at": "", "subject_filter": subject or "", "status": "empty", "completed_at": ""}
-    return create_session_from_selection(vault, [{"question_id": row.get("question_id"), "uid": row["UID"], "source": "due"} for row in rows], subject)
+    selected = [{"question_id": item["question_id"], "uid": item["uid"], "source": item["_source"]}
+                for item in items]
+    return create_session_from_selection(vault, selected, subject)
 
 
 @storage_write

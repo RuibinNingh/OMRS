@@ -51,14 +51,15 @@ class QuestionSuspendTests(unittest.TestCase):
             stats = get_stats(vault.name)
             self.assertEqual(stats["total"], 2)
             self.assertEqual(stats["suspended"], 1)
-            self.assertEqual(sum(stats["mastery_histogram"].values()), stats["total"])
+            self.assertEqual(sum(stats["recall_histogram"].values()) + stats["review_alert"]["new_pending"], stats["total"])
             self.assertEqual({item["uid"] for item in stats["items"]}, {q["uid"] for q in questions})
             self.assertTrue(next(item for item in stats["items"] if item["uid"] == target["uid"])["suspended"])
 
             scheduled = schedule_questions(vault.name, count=10)
             self.assertNotIn(target["uid"], {item["UID"] for item in scheduled})
             recommendations = generate_recommendations(vault.name, due_count=10, prof_count=10)
-            recommended_uids = {item["uid"] for bucket in recommendations.values() for item in bucket}
+            recommended_uids = {item["uid"] for bucket in ("due", "proficiency") for item in recommendations[bucket]}
+            recommended_uids.update(item["uid"] for item in recommendations["today"]["items"])
             self.assertNotIn(target["uid"], recommended_uids)
             with self.assertRaisesRegex(RuntimeError, "已停用"):
                 get_items_by_uids(vault.name, [target["uid"]])

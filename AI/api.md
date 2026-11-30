@@ -11,7 +11,7 @@
 
 复习导出 `POST /api/export` 可返回服务端 A4 PDF 或自包含 HTML。二者共用选题及纸面参数。可选 `history` 参数控制练习历史位置、条数与标签，省略时关闭。正式题目按稳定身份读取有效反馈，字段与错误契约见 `AI/api/boards.md`。
 
-复习反馈采用一次高分击杀与五档复核，题目响应带档位及实际排期；`tuning.revive_intervals_days` 保存五个严格递增正整数，具体字段见 `AI/api/queries.md`、`AI/api/mutations.md`。
+复习反馈保留一次高分击杀，档位由稳定度决定。今日推荐和反馈后的下次复习日共享容量控制和回忆口径。参数与字段见 `AI/api/queries.md` 和 `AI/api/mutations.md`。
 
 普通即时练习可带practice_round_id获得逐题持久回执，推荐支持label_mode在截断前匹配全部标记，无可调度题返回HTTP200空结果；请求字段与兼容边界见 `AI/api/mutations.md` 和 `AI/api/queries.md`。
 
@@ -25,7 +25,7 @@
 
 内置助手与MCP正式改题工具接受受限的 `image_edits`，替换、裁剪或移除已有 PNG/JPEG/GIF 附件；它们复用统一审核和题目写入回执，不新增 HTTP 路由。工具参数与权限分别见 `AI/agent.md`、`AI/mcp.md`，审核与存储见 `AI/ai-review.md`、`AI/data.md`。
 
-练习详情读接口按最近练习日与稳定度计算 `recall` 与 `next_review_date`，并保留人工难度 `difficulty`。反馈响应中的 `pre_recall` 在题目首练时为空。
+练习详情读接口按最近练习日与稳定度计算 `recall` 与 `next_review_date`，并保留人工难度 `difficulty`。反馈响应在投影发布后按同一业务日期和当前安排计算 `next_review_days`、`next_review_date` 和复核档位 `stage`。`pre_recall` 在题目首练时为空。命令行 `schedule`、`sessions new`、自动选择题目的 `export` 使用今日推荐。
 
 ## 1. 接口分册
 

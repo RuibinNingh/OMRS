@@ -18,7 +18,7 @@
 | 外部 MCP、独立 API Key、复习调度创建、完整原图草稿 | `mcp.md`，技术回执与恢复见 `mcp-storage.md`，并看 `drafts.md` 与 `security.md` |
 | 系统运行记录、MCP 调用生命周期与追溯 | `runtime.md`，页面见 `frontend/records.md`，接口见 `api.md` |
 | 诊断日志、反馈留痕、容量与故障提示 | `data.md`「日志文件」，AI请求日志另看 `agent.md` |
-| 记忆算法、调度、推荐 | `algorithm.md` |
+| 记忆算法、调度、推荐与模拟验收 | `algorithm.md` |
 | 数据格式、Ledger、投影与配置 | `data.md`、`data/storage.md`、`ledger.md` |
 | 全库备份、恢复、生命周期与世代 | `backup.md`、`environment.md` |
 | 服务端 A4 PDF、HTML 导出与展示板打印 | `export.md`、`board.md` |

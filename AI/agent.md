@@ -95,13 +95,13 @@ SSE 按 Responses 事件解析文字、拒答、推理摘要与工具参数增�
 
 ## 4. 工具
 
-只读：`list_taxonomy`（科目、分类、知识点、标记及题数）、`search_questions`（关键词在题目 / 答案 / 错因 / 分类 / 知识点里做 NFKC + 小写 + 去 LaTeX 反斜杠与空白后的子串匹配，可按科目、分类、知识点、多标记、状态、难度 / 熟练度 / 到期 / 创建日期范围组合筛选；`sort` 支持最多 3 级标量字段排序，筛选与排序均在分页前执行，单页 ≤30，纯图片题计入 `image_only`）、`get_question`（各节 ≤1500 字，含录入日期和创建时间）、`get_overview`（最弱分类按已练题平均熟练度升序）、`get_recommendations`（到期优先、熟练度补足，已排除进行中 Session 的题，附 `selection`；不接受自定义排序）、`list_sessions`、`get_session`。
+只读：`list_taxonomy`（科目、分类、知识点、标记及题数）、`search_questions`（关键词在题目 / 答案 / 错因 / 分类 / 知识点里做 NFKC + 小写 + 去 LaTeX 反斜杠与空白后的子串匹配，可按科目、分类、知识点、多标记、状态、难度 / 熟练度 / 到期 / 创建日期范围组合筛选；`sort` 支持最多 3 级标量字段排序，筛选与排序均在分页前执行，单页 ≤30，纯图片题计入 `image_only`）、`get_question`（各节 ≤1500 字，含录入日期和创建时间）、`get_overview`（最弱分类按已练题平均回忆升序）、`get_recommendations`（今日推荐，附执行顺序、理由和 `selection`，排除进行中 Session 占用的题）、`list_sessions`、`get_session`。
 
 写入：`create_review_session`、`create_practice_card`、`set_question_labels`（只能用已有标记，单次 ≤50 题，每题一条 `question.metadata_update`）、`update_question_section`（替换或追加；替换时原有图片嵌入保留）、`set_knowledge_points`、`move_question`、`suspend_question`、`resume_question`、`record_feedback`（带 `session_id` 时题目必须在该 Session 的待反馈列表里）。
 
 `update_question_section` 仅改图时使用 `mode=append`、空 `content`，并提供 `diagrams` 或 `image_edits`。位图修改最多 3 项，绑定「题目」或「答案」分节和原 PNG/JPEG/GIF 文件名；替换引用当前对话的 `IMG-n`，裁剪框使用原图归一化坐标，移除只删除正文引用。同节同名图片重复时须提供从 1 开始的 `occurrence`。助手可先用 `describe_image` 观察已有正式题图。工具参数校验允许只含配图的空正文请求，领域校验仍拒绝其它空正文请求。确认详情展示对应新旧图，不生成未变正文的重复差异；执行结果的 `before/after` 仍为对应分节文字，含最终图片引用。位图操作回执位于 `fields.image_edits`。
 
-`get_overview` 指定科目时，题数、停用、逾期、今日到期、顽固、击杀、未练、平均熟练度、薄弱分类、顽固题明细与摘要均使用相同科目范围。未知科目返回零计数与空明细；空科目保持全局。全体平均以未停用题为分母，使用原始熟练度最后舍入；薄弱分类仍只平均已练题。
+`get_overview` 的题量、复习计数、平均回忆、薄弱分类和顽固题按指定科目计算。未知科目返回零计数和空明细。它同时返回全库的练习容量与目标回忆状态。题目推荐与 HTTP 使用相同的上海业务日期、题量和筛选条件。正式计划按今日执行顺序使用 `selection` 中的 `question_id`、`uid` 和 `source`。反馈预演返回练前回忆与预计下次复习日。正式反馈发布后按实际调度状态计算复习日期。
 
 `create_practice_card` 接受标题与 1–50 个已入库题目的 UID，服务端核对题目未删除、未停用并去重，再把稳定 `question_id`、当时 UID 和来源按题序存成 `schema_version:1` 卡片。卡片归属由运行上下文给出，模型不能指定对话、运行或调用 ID。建卡只写 `agent.db`，计入助手写入预算，不创建正式 Session、不改变练习次数；真实反馈由即时练习页提交。卡片详情、签发 attempt 和进度接口见 `AI/api.md`。
 

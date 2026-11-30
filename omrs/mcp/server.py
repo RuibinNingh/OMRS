@@ -596,10 +596,17 @@ def build_server(vault, host="127.0.0.1", port=8472, public_url=None, web_url='h
         _validate_read_texts(subject=subject)
         return _read_call(vault, read_tools.get_overview, {"subject": subject})
 
-    def get_recommendations(count: Annotated[int, Field(ge=1, le=30)] = 8, subject: str = "", category: str = "", label: str = ""):
-        _validate_read_texts(subject=subject, category=category, label=label)
+    def get_recommendations(count: Annotated[int, Field(ge=0, le=200, strict=True)] | None = None,
+                            subject: str = "", category: str = "", label: str | list[str] = "",
+                            knowledge_tag: str = "", label_mode: Literal["any", "all"] = "any",
+                            exclude_uids: list[str] | None = None, filters: dict | None = None):
+        _validate_read_texts(subject=subject, category=category, knowledge_tag=knowledge_tag)
+        for value in [*(label if isinstance(label, list) else [label]), *(exclude_uids or ())]:
+            _validate_read_texts(label_or_uid=value)
         return _read_call(vault, read_tools.get_recommendations,
-                          {"count": count, "subject": subject, "category": category, "label": label})
+                          {"count": count, "subject": subject, "category": category, "label": label,
+                           "knowledge_tag": knowledge_tag, "label_mode": label_mode,
+                           "exclude_uids": exclude_uids, "filters": filters})
 
     def list_sessions(status: Literal["", "active", "paused", "completed"] = "",
                       offset: Annotated[int, Field(ge=0, strict=True)] = 0,

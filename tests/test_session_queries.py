@@ -168,8 +168,8 @@ class SessionQueryTests(unittest.TestCase):
         before = len(read_commits(self.vault))
         result = get_recommendations(self.ctx, {"count": 2})["result"]
         self.assertEqual((len(result["due"]), len(result["proficiency"]), len(result["selection"])), (1, 1, 2))
-        self.assertEqual(result["selection"], [{"question_id": item["question_id"], "uid": item["uid"], "source": item["source"]}
-                                               for item in result["due"] + result["proficiency"]])
+        self.assertEqual(result["selection"], [{"question_id": item["question_id"], "uid": item["uid"], "source": item["_source"]}
+                                               for item in result["today"]["items"]])
         for item in result["due"] + result["proficiency"]:
             self.assertTrue(item["question_id"])
             self.assertIn("why", item)

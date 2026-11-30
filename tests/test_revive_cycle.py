@@ -139,20 +139,20 @@ class ReviveCycleTests(unittest.TestCase):
 
     def test_early_practice_recalculates_due_date_for_recommendations(self):
         self.feed("2026-11-02"); self.feed("2026-11-08")
-        for day, count in [("2026-11-23", 0), ("2026-12-25", 1)]:
-            with patch("omrs.scheduling.business_today", return_value=datetime.date.fromisoformat(day)):
+        for day, count in [("2026-11-23", 0), ("2026-12-14", 1)]:
+            with patch("omrs.planner_repository.business_today", return_value=datetime.date.fromisoformat(day)):
                 rec = generate_recommendations(self.vault, 50, 50)
             self.assertEqual(len(rec["due"]), count)
-            self.assertEqual(rec["proficiency"], [])
+            self.assertEqual(len(rec["proficiency"]), 1 - count)
             if count:
-                self.assertEqual((rec["due"][0]["revive_stage"], rec["due"][0]["next_revive_date"]), (3, "2026-12-25"))
+                self.assertEqual((rec["due"][0]["revive_stage"], rec["due"][0]["next_revive_date"]), (3, "2026-12-14"))
 
     def test_feedback_response_incremental_restart_and_full_replay_agree(self):
         self.feed("2026-11-02"); self.feed("2026-11-08")
         result = self.feed("2026-11-09")
         expected = self.row()
         prefix = read_commits(self.vault)
-        self.assertEqual((result["revive_stage"], result["new_due_date"]), (3, "2026-12-30"))
+        self.assertEqual((result["stage"], result["next_review_date"]), (3, "2026-12-18"))
         invalidate(self.vault)
         rebuild_projection(self.vault)
         self.assertEqual(self.row(), expected)
@@ -182,7 +182,7 @@ class ReviveCycleTests(unittest.TestCase):
 
     def test_forecasts_include_sleeping_cycles_and_due_alerts_include_revived_cycles(self):
         self.feed("2026-11-02")
-        for day, expected in [("2026-11-16", (0, 0, 1)), ("2026-11-23", (0, 1, 0)), ("2026-11-24", (1, 0, 0))]:
+        for day, expected in [("2026-11-11", (0, 0, 1)), ("2026-11-18", (0, 1, 0)), ("2026-11-19", (1, 0, 0))]:
             date = datetime.date.fromisoformat(day)
             with patch("omrs.stats.business_today", return_value=date), patch("omrs.analytics.business_today", return_value=date):
                 stats, analytics = get_stats(self.vault), get_analytics(self.vault)
@@ -268,7 +268,7 @@ class ReviewCompatibilityTests(unittest.TestCase):
                 if not row["Due_Date"]:
                     with patch("omrs.feedback.business_today", return_value=datetime.date(2026, 11, 2)):
                         result = process_feedback(vault, [{"question_id": "Q1", "sub_score": 9, "is_correct": True}])[0]
-                    self.assertEqual((result["revive_stage"], result["new_due_date"]), (2, "2026-11-23"))
+                    self.assertEqual((result["stage"], result["next_review_date"]), (2, "2026-11-18"))
                 self.assertEqual(read_commits(vault)[:len(prefix)], prefix)
 
     def test_legacy_parameters_are_ignored_and_removed_on_save(self):

@@ -1,28 +1,27 @@
 """工具共用：题目一览（统计快照 + 投影）、到期文字、正文分节与规范化。"""
-import datetime
 import re
 import unicodedata
 
-from ...common import extract_images, parse_date, split_sections
-from ...scheduling import is_killed_state
+from ...common import business_today, extract_images, parse_date, split_sections
 
 SECTIONS = ("题目", "答案", "错因")
 
 
 def due_info(item, today=None):
-    today = today or datetime.date.today()
-    if is_killed_state(item.get("mastery", 0), item.get("tag", "")):
-        return "已击杀", None
-    d = parse_date(item.get("due_date", ""))
-    if not d:
-        return "未排期", None
-    days = (d - today).days
-    text = f"逾期 {-days} 天" if days < 0 else "今天到期" if days == 0 else "明天到期" if days == 1 else f"{days} 天后到期"
-    return text, days
+    today = today or business_today()
+    next_date = parse_date(item.get("next_review_date") or item.get("due_date", ""))
+    if not next_date:
+        return ("需复习", 0) if item.get("recall") is not None else ("新题", None)
+    days = (next_date - today).days
+    if days <= 0:
+        text = "积压" if days < 0 else "今天复习"
+        return text, days
+    return ("明天复习" if days == 1 else f"{days} 天后复习"), days
 
 
 def mastery_of(item):
-    return None if int(item.get("attempts") or 0) == 0 else round(float(item.get("mastery") or 0), 3)
+    value = item.get("recall")
+    return round(value, 3) if value is not None else None
 
 
 def cause_of(notes):

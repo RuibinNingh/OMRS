@@ -6,7 +6,7 @@ import math
 from .common import DEFAULT_TUNING, LEGACY_TUNING, SM2_EF_MAX, SM2_EF_MIN, is_due, is_suspended_row, load_tuning, parse_date
 from . import memory_model
 from .log_utils import log_schedule
-from .data_repository import mastery_rows, history_rows
+from .data_repository import mastery_rows, history_rows, storage_read
 
 
 def time_decay(mastery: float, days_since: int, factor: float = None, base: float = None) -> float:
@@ -304,131 +304,15 @@ def schedule_questions(vault, count=10, subject=None, exclude_uids=None):
     return result
 
 
-@storage
+@storage_read
 def generate_recommendations(vault, due_count=10, prof_count=10,
                              subject=None, category=None, knowledge_tag=None,
-                             label=None, exclude_uids=None, label_mode="any"):
-    """生成双列表推荐：到期列表 + 熟练度列表，互斥分配。
-
-    返回:
-      {"due": [...], "proficiency": [...]}
-    """
-
-
-    # Treat malformed and negative limits as zero.  In particular, a
-    # negative Python slice would otherwise return almost the entire list
-    # (e.g. ``items[:-1]``), violating the API's count contract.
-    due_count = max(0, _safe_int(due_count, 0))
-    prof_count = max(0, _safe_int(prof_count, 0))
-
-    rows = mastery_rows(vault)
-    history = history_rows(vault)
-    from .ledger import connect
-    with connect(vault) as db:
-        uid_by_qid = {
-            row["question_id"]: row["uid"]
-            for row in db.execute(
-                "SELECT question_id, uid FROM question_projection WHERE archived = 0"
-            ).fetchall()
-        }
-    fail_counts = build_fail_counts(history, uid_by_qid)
-    wrong_streaks = build_wrong_streaks(history, uid_by_qid)
-    tuning = load_tuning(vault)
-    from .labels import label_priority_map
-    label_bonuses = label_priority_map(vault)
-    requested_labels = [label] if isinstance(label, str) else [
-        str(value).strip() for value in (label or []) if str(value).strip()
-    ]
-    if label_mode not in ("any", "all"):
-        raise ValueError("标记匹配方式只能为 any 或 all")
-    today = business_today()
-    excluded = set(_normalize_uid_list(exclude_uids))
-
-    due_candidates = []
-    prof_candidates = []
-
-    for row in rows:
-        uid = row.get("UID", "")
-        if is_suspended_row(row):
-            continue
-        if uid in excluded:
-            continue
-        row = resolve_review_fields(row, tuning, today)
-        mastery = _safe_float(row.get("Mastery", 0))
-        tag = row.get("Current_Tag", "")
-
-        # 已击杀题只在实际复核日到期后重新入列
-        if is_killed_state(mastery, tag) and not is_revive_eligible(
-            mastery, tag, row.get("Due_Date", ""), today,
-        ):
-            continue
-
-        if subject and row.get("Subject", "") != subject:
-            continue
-
-        if category and row.get("Category", "") != category:
-            continue
-
-        if knowledge_tag and knowledge_tag not in _knowledge_tags(row):
-            continue
-        if requested_labels and not (all if label_mode == "all" else any)(
-            value in _row_labels(row) for value in requested_labels
-        ):
-            continue
-
-        if is_due(row.get("Due_Date", ""), today):
-            due_candidates.append(row)
-        else:
-            prof_candidates.append(row)
-
-    # 到期列表排序：已逾期优先 → EF 升序（越不稳定越优先）
-    due_candidates.sort(key=lambda r: (
-        not _is_overdue(r.get("Due_Date", ""), today),
-        _safe_float(r.get("EF", 2.5), 2.5),
-    ))
-
-    # 熟练度列表排序：按统一优先级公式降序（含 leech 加成）
-    prof_scored = []
-    for row in prof_candidates:
-        mastery = _safe_float(row.get("Mastery", 0))
-        tag = row.get("Current_Tag", "")
-        uid = row.get("UID", "")
-        days = days_since_review(row.get("Last_Review", ""), today, 30)
-        decayed = mastery
-        revived = is_revive_eligible(
-            mastery, tag, row.get("Due_Date", ""), today,
-        )
-        priority = compute_priority(
-            decayed, _safe_float(row.get("EF", 2.5), 2.5),
-            days, tag, mastery, wrong_streaks.get(uid, 0), tuning,
-            labels=_row_labels(row), label_bonuses=label_bonuses,
-            is_revived=revived,
-        )
-        prof_scored.append((priority, row))
-
-    prof_scored.sort(key=lambda x: x[0], reverse=True)
-
-    # 如果请求的数量很大（>=500），返回所有题目（用于前端智能推荐）
-    # 否则按原逻辑限制数量
-    effective_due_count = len(due_candidates) if due_count >= 500 else due_count
-    effective_prof_count = len(prof_scored) if prof_count >= 500 else prof_count
-
-    due_result = []
-    for row in due_candidates[:effective_due_count]:
-        uid = row.get("UID", "")
-        item = _row_to_item(row, today, fail_counts.get(uid, 0), tuning, wrong_streaks.get(uid, 0))
-        item["_source"] = "due"
-        item["_overdue_days"] = _overdue_days(row.get("Due_Date", ""), today)
-        due_result.append(item)
-
-    prof_result = []
-    for _, row in prof_scored[:effective_prof_count]:
-        uid = row.get("UID", "")
-        item = _row_to_item(row, today, fail_counts.get(uid, 0), tuning, wrong_streaks.get(uid, 0))
-        item["_source"] = "proficiency"
-        prof_result.append(item)
-
-    return {"due": due_result, "proficiency": prof_result}
+                             label=None, exclude_uids=None, label_mode="any",
+                             count=None, filters=None):
+    """今日批次与兼容候选列表共用同一次排期状态。"""
+    from .planner_repository import recommend
+    return recommend(vault, due_count, prof_count, subject, category, knowledge_tag,
+                     label, exclude_uids, label_mode, count, filters or {})
 
 
 def _is_overdue(due_date: str, today) -> bool:
@@ -481,10 +365,11 @@ def _safe_float(value, default=0.0):
         return default
 
 
-def _row_to_item(row, today=None, fail_count=0, tuning=None, wrong_streak=0):
+def _row_to_item(row, today=None, fail_count=0, tuning=None, wrong_streak=0, *, planner_input=False):
     today = today or business_today()
     t = tuning or DEFAULT_TUNING
-    row = resolve_review_fields(row, t, today)
+    if not planner_input:
+        row = resolve_review_fields(row, t, today)
     mastery = _safe_float(row.get("Mastery", 0))
     tag = row.get("Current_Tag", "")
     last_review = row.get("Last_Review", "")
@@ -501,7 +386,9 @@ def _row_to_item(row, today=None, fail_count=0, tuning=None, wrong_streak=0):
         "category": row.get("Category", ""),
         "difficulty": _safe_int(row.get("Metadata_Difficulty", row.get("Difficulty")), 5),
         "memory_difficulty": row.get("Difficulty") if "Metadata_Difficulty" in row else None,
-        "stability": row.get("Stability") or None,
+        "stability": _safe_float(row.get("Stability"), 0.0) or None,
+        "metadata_difficulty": _safe_int(row.get("Metadata_Difficulty"), 5),
+        "last_wrong_at": row.get("Last_Wrong", "") or "",
         "recall": recall,
         "next_review_date": row.get("Due_Date", ""),
         "mastery": round(mastery, 3),
