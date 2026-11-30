@@ -4,9 +4,10 @@ from .. import practice
 
 
 class ToolDef:
-    def __init__(self, name, level, description, schema, run, preview=None, result_cap=None):
+    def __init__(self, name, level, description, schema, run, preview=None, result_cap=None, model_result=None):
         self.name, self.level, self.description, self.schema = name, level, description, schema
         self.run, self.preview, self.result_cap = run, preview, result_cap
+        self.model_result = model_result
 
     def openai_schema(self):
         return {"type": "function", "function": {"name": self.name, "description": self.description,

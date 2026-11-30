@@ -24,7 +24,7 @@ def main():
             browser = visual.launch_chromium(p)
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             errors = []
-            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("pageerror", lambda error: errors.append(f"{page.url}: {error}"))
             page.goto(f"http://127.0.0.1:{port}/?unlocked=1#/dashboard", wait_until="networkidle")
             page.wait_for_function("() => Boolean(window.__omrs?.router)")
             layers = page.evaluate("""() => [...document.styleSheets].filter(s => (s.href || '').includes('/app/styles/index.css')).flatMap(s => [...s.cssRules].filter(r => r instanceof CSSLayerBlockRule).map(r => r.name)).filter((v,i,a) => a.indexOf(v) === i)""")
@@ -42,11 +42,16 @@ def main():
             page.evaluate("window.__omrs.router.go('instant')")
             pads = page.locator('#panel-instant .inst-bar select').evaluate_all("els => [...new Set(els.map(e => getComputedStyle(e).paddingTop))]")
             results.append(("即时练习选择框不裁字", pads == ['0px']))
-            tabs = page.locator('.sidebar-nav a.tab[data-tab]').evaluate_all("els => [...new Set(els.map(e => e.dataset.tab))]")
-            for name in tabs:
+            tabs = page.locator('.sidebar-nav a.tab[data-tab]').evaluate_all("els => els.map(e => e.dataset.tab)")
+            pages = page.evaluate("window.__omrs.router.pages().map(page => page.id)")
+            assistant_hidden = page.locator('.sidebar-nav a[data-tab="assistant"]').is_hidden()
+            for name in pages:
                 page.evaluate("name => window.__omrs.router.go(name)", name)
                 page.wait_for_function("name => document.querySelector('.content > .panel.active')?.id === 'panel-' + name", arg=name)
-            results.append(("15 页切换无脚本错误（含未启用时隐藏的 AI 助手）", len(tabs) == 15 and not errors))
+            results.append((f"{len(pages)} 页切换无脚本错误（含未启用时隐藏的 AI 助手）",
+                            sorted(tabs) == sorted(pages) and assistant_hidden and not errors))
+            if errors:
+                print("\n".join(errors))
             if not os.environ.get('OMRS_TEST_CDP_URL'):
                 browser.close()
     finally:

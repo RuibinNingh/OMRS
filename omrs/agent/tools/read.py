@@ -1,5 +1,6 @@
 """只读工具（read 级，自动执行）：词表、搜题、看题、概况、推荐、Session。正文截断，Session 条目按页返回。"""
 import datetime
+import json
 import math
 import re
 from functools import cmp_to_key
@@ -453,6 +454,25 @@ def get_recommendations(ctx, args):
     return {"result": result, "summary": f"今日推荐 {len(today['items'])} 道"}
 
 
+def recommendations_for_model(result, cap):
+    """在工具结果预算内优先返回可原样用于确认的题目引用。"""
+    eligible = result["selection"]
+    selection = eligible[:30]
+    compact = {"selection": selection, "recommended_count": len(eligible),
+               "suggested_count": result["today"]["plan"]["suggested_count"],
+               "details": []}
+    fits = lambda: len(json.dumps(compact, ensure_ascii=False)) <= cap
+    while selection and not fits():
+        selection.pop()
+    for item in result["today"]["items"][:len(selection)]:
+        compact["details"].append({"uid": item["uid"], "kind": item["reason"]["code"],
+                                   "reason": item["reason"]["text"], "recall": item["recall"]})
+        if not fits():
+            compact["details"].pop()
+            break
+    return compact
+
+
 def _session_page(args, default_limit):
     offset, limit = args.get("offset", 0), args.get("limit", default_limit)
     if type(offset) is not int or offset < 0:
@@ -536,12 +556,12 @@ SPECS = [
      {"type": "object", "required": ["uid"], "properties": {"uid": {"type": "string", "minLength": 1}}}, get_question),
     ("get_overview", "read", "整体概况含题量、需复习题、顽固题、已击杀题与当前安排。最弱分类按已练题平均回忆升序。",
      {"type": "object", "properties": {"subject": _S}}, get_overview),
-    ("get_recommendations", "read", "查询今日推荐的执行顺序、理由和当前安排。selection 可直接交给 create_review_session。",
+    ("get_recommendations", "read", "查询今日推荐的执行顺序、理由和当前安排。selection 可直接交给 create_review_session，最多返回一次可确认的 30 条；recommended_count 为本次推荐总题数。",
      {"type": "object", "properties": {"count": {"type": "integer", "minimum": 0, "maximum": 200},
          "subject": _S, "category": _S, "knowledge_tag": _S,
          "label": {"anyOf": [_S, {"type": "array", "items": _S}]},
          "label_mode": {"type": "string", "enum": ["any", "all"]},
-         "exclude_uids": {"type": "array", "items": _S}, "filters": {"type": "object"}}}, get_recommendations),
+         "exclude_uids": {"type": "array", "items": _S}, "filters": {"type": "object"}}}, get_recommendations, None, None, recommendations_for_model),
     ("list_sessions", "read", "按创建时间从新到旧分页列出复习 Session，含反馈进度和停用、归档、待绑定条目数量。",
      {"type": "object", "properties": {"status": {"type": "string", "enum": ["active", "paused", "completed"]},
          "offset": {"type": "integer", "minimum": 0, "default": 0},

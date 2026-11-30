@@ -128,7 +128,7 @@ AI/plans/<计划名>/
 
 | 计划 | 状态 | 说明 |
 |---|---|---|
-| `adaptive-schedule/` | 规划完成，待执行 | 双层调度：记忆层与执行层、今日推荐页面与全站回忆口径；执行者Codex完整模式，见progress.md |
+| `adaptive-schedule/` | 本地实施验证完成，待授权合入与部署 | 双层调度：记忆层与执行层、今日推荐页面与全站回忆口径；执行者Codex完整模式，见progress.md |
 | `feedback-closeout/` | 隔离候选实现完成 | 原题号、单题跳过和结单。执行者 Codex，见 `feedback-closeout/progress.md` |
 | `mcp-draft-svg/` | 本地实现、验证与提交完成 | 源码及SVG文件随MCP新题进入草稿审核；未部署或推送，见progress.md |
 | `svg-questions/` | 已发布并推送 | 静态SVG附件、Obsidian引用、双栏打印、AI派生与改图审核；发布状态见progress.md |

@@ -161,14 +161,16 @@ def main():
                     held = []
                     pattern = '**/api/question?question_id=' + question["question_id"]
                     page.route(pattern, lambda route: held.append(route))
-                    page.evaluate("""async ([uid, oldId, newId]) => {
-                        const { qvRender } = await import(new URL('domain/question/index.js', document.querySelector('script[type=\"module\"][src*=\"/app/main.js\"]').src).href);
-                        const target = document.createElement('div'); target.id = 'audit-qv-race';
-                        document.body.append(target);
-                        window.__auditOldRead = qvRender(target, uid, { question_id: oldId });
-                        await qvRender(target, uid, { question_id: newId });
-                    }""", [reused["uid"], question["question_id"], reused["question_id"]])
-                    page.wait_for_timeout(100)
+                    with page.expect_request(pattern):
+                        page.evaluate("""async ([uid, oldId, newId]) => {
+                            const { dropDetail, qvRender } = await import(new URL('domain/question/index.js', document.querySelector('script[type=\"module\"][src*=\"/app/main.js\"]').src).href);
+                            dropDetail(uid);
+                            const target = document.createElement('div'); target.id = 'audit-qv-race';
+                            document.body.append(target);
+                            window.__auditOldRead = qvRender(target, uid, { question_id: oldId });
+                            await qvRender(target, uid, { question_id: newId });
+                        }""", [reused["uid"], question["question_id"], reused["question_id"]])
+                    assert len(held) == 1, "未捕获唯一的旧题详情请求"
                     held[0].fulfill(status=200, content_type='application/json', body=json.dumps({"uid": question["uid"],
                         "question_id": question["question_id"], "question": "迟到的旧身份题面"}))
                     page.evaluate('window.__auditOldRead')

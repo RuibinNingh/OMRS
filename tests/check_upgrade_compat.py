@@ -110,23 +110,29 @@ def _worker(stage, directory):
     elif stage == "reupgrade_after_replay":
         from omrs.config_repository import initialize
         from omrs.data_repository import mastery_rows
+        from omrs.ledger import PROJECTOR_VERSION
         from omrs.projection_runtime import full_project
         from unittest.mock import patch
-        initialize(vault)
         with patch("omrs.projection_runtime.full_project", wraps=full_project) as full:
+            initialize(vault)
+            assert full.call_count == 1, "启动应重建旧代码作废的投影"
             state = rebuild_projection(vault)
-            assert full.call_count == 1
+            assert full.call_count == 1, "首次读取应复用启动时发布的检查点"
         assert mastery_rows(vault)[0]["Current_Tag"] == state["questions"]["Q-new"]["current_tag"] == "#状态/已击杀"
-        assert check_chain(facts["upgraded"]) == facts["upgraded"]
-        result = {"stage": stage, "sql_and_state_agree": True, "all_upgrade_facts_preserved": True}
+        facts["reupgraded"] = check_chain(facts["upgraded"])
+        audits = facts["reupgraded"][len(facts["upgraded"]):]
+        assert len(audits) == 1 and audits[0]["commit_type"] == "config.tuning_update"
+        assert audits[0]["payload"]["recalculation"]["projection_version"] == PROJECTOR_VERSION
+        result = {"stage": stage, "sql_and_state_agree": True, "all_upgrade_facts_preserved": True,
+                  "projection_version": PROJECTOR_VERSION, "recalculation_audits": len(audits)}
     elif stage == "old_write":
         from omrs.feedback import process_feedback
         # 旧版需要显式导出 CSV；正常新版反馈不自动生成它。
         rebuild_projection(vault)
         accepted = process_feedback(vault, [{"uid": UID, "sub_score": 9, "is_correct": True}], facts["session_id"])
         assert accepted[0]["status"] == "ok" and accepted[0]["question_id"] == "Q-new"
-        current = check_chain(facts["upgraded"])
-        wrong = next(c for c in current[len(facts["upgraded"]):] if c["commit_type"] == "review.batch_submit")
+        current = check_chain(facts["reupgraded"])
+        wrong = next(c for c in current[len(facts["reupgraded"]):] if c["commit_type"] == "review.batch_submit")
         assert wrong["payload"]["feedbacks"][0]["question_id"] == "Q-new"
         facts.update(after_legacy_write=current, wrong_commit_id=wrong["commit_id"])
         result = {"stage": stage, "safe_direct_downgrade": False,

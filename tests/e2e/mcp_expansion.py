@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / 'tests'))
 from browser_runtime import launch_chromium, open_app
 from omrs import boards, ledger, runtime_records
 from omrs.mcp.keys import create_key, _SCOPES
+from omrs.mcp.server import TOOL_SCOPES
 from test_mcp_protocol import MCPServerProcess, _session, _json_result
 
 
@@ -30,6 +31,11 @@ def http(server, path, body=None):
 
 def wait(page, expression, arg=None):
     page.wait_for_function(expression, arg=arg, timeout=12000)
+
+
+async def available_tools(server, key):
+    async with _session(server.mcp_port, key['secret']) as client:
+        return {tool.name for tool in (await client.list_tools()).tools}
 
 
 async def prepare(server, key, name, request):
@@ -76,15 +82,21 @@ def main():
             page.add_init_script("localStorage.setItem('omrs-settings-section','access')")
             open_app(page, base, 'settings')
             page.click('[data-action="settings.mcpCreate"]')
-            check('新增权限默认不勾选，原两个权限保持默认', all(not page.locator('#'+id).is_checked() for id in ('st-mcp-scope-question','st-mcp-scope-update','st-mcp-scope-session','st-mcp-scope-report','st-mcp-scope-board','st-mcp-scope-delete','st-mcp-scope-label-write','st-mcp-scope-label-delete','st-mcp-scope-problem-read','st-mcp-scope-problem-write'))
-                  and page.locator('#st-mcp-scope-read').is_checked() and page.locator('#st-mcp-scope-draft').is_checked())
+            scope_inputs = page.locator('dialog[open] .st-mcp-scopes input[type=checkbox]')
+            defaults = scope_inputs.evaluate_all('(inputs) => inputs.filter(input => input.checked).map(input => input.id)')
+            check('新增权限默认不勾选，原两个权限保持默认',
+                  scope_inputs.count() == len(_SCOPES)
+                  and set(defaults) == {'st-mcp-scope-read', 'st-mcp-scope-draft'})
             page.click('dialog[open] [data-dialog-cancel]')
             page.click(f'[data-action="settings.mcpEdit"][data-arg="{key["key_id"]}"]')
-            for id in ('st-mcp-scope-question','st-mcp-scope-draft','st-mcp-scope-update','st-mcp-scope-session','st-mcp-scope-report','st-mcp-scope-board','st-mcp-scope-delete','st-mcp-scope-label-write','st-mcp-scope-label-delete','st-mcp-scope-problem-read','st-mcp-scope-problem-write'):
-                page.locator('#'+id).check()
+            for scope_input in scope_inputs.all():
+                scope_input.check()
             page.click('dialog[open] [data-dialog-ok]')
             wait(page, "() => !document.querySelector('dialog[open]')")
-            check('已有密钥网页编辑全部权限并立即生效', set(next(k for k in http(server, '/api/mcp/keys')['keys'] if k['key_id']==key['key_id'])['scopes']) == set(_SCOPES))
+            saved = next(item for item in http(server, '/api/mcp/keys')['keys'] if item['key_id'] == key['key_id'])
+            check('网页保存已有密钥的全部权限', set(saved['scopes']) == set(_SCOPES))
+            visible = pool.submit(lambda: asyncio.run(available_tools(server, key))).result(timeout=30)
+            check('原密钥直接通过 SDK 发现全部已授予工具', visible == set(TOOL_SCOPES))
             before_learning = ledger.read_commits(server.vault)
             created, pending = pool.submit(lambda: asyncio.run(prepare(server, key, '网页删除验收', 'web-'))).result(timeout=30)
             check('SDK 预览返回主 Web 链接且未删除板', pending['status']=='pending_confirmation'

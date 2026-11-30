@@ -2,6 +2,7 @@
 import argparse
 import importlib.util
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -23,9 +24,10 @@ spec.loader.exec_module(visual)
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--out', required=True)
+    ap.add_argument('--out', default=os.environ.get('OMRS_E2E_SHOTS'), help='截图与结果目录')
     args = ap.parse_args()
-    out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
+    out = Path(args.out or tempfile.mkdtemp(prefix='omrs-problem-workspace-shots-'))
+    out.mkdir(parents=True, exist_ok=True)
     checks, errors = [], []
 
     def check(name, condition, detail=None):

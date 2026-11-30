@@ -43,8 +43,15 @@ def main():
                 page.on('pageerror', lambda error: errors.append(str(error)))
 
                 open_app(page, base, 'settings')
-                page.locator('#st-tab-zuoyebang').click(); wait(page, '已读取')
-                check('七分区独立服务面板与密码框', page.locator('.st-nav-item').count() == 7 and page.locator('#st-zyb-key').get_attribute('type') == 'password')
+                tab = page.locator('#st-tab-zuoyebang')
+                tab.click()
+                wait(page, '已读取')
+                panel = page.locator('#st-sec-zuoyebang')
+                check('独立服务面板与密码框',
+                      tab.get_attribute('aria-selected') == 'true'
+                      and tab.get_attribute('aria-controls') == 'st-sec-zuoyebang'
+                      and panel.locator('#st-zyb-key').is_visible()
+                      and panel.locator('#st-zyb-key').get_attribute('type') == 'password')
                 check('默认本地是独立8745网关', page.locator('#st-zyb-mode').input_value() == 'local' and page.locator('#st-zyb-base').input_value() == 'http://127.0.0.1:8745')
                 page.fill('#st-zyb-base', gateway.url); page.fill('#st-zyb-key', KEY)
                 page.locator('[data-action="settings.zybSave"]').click(); wait(page, '已保存')

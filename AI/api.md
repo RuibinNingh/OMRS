@@ -144,3 +144,6 @@ GET `/api/schedule-reminders`返回items（id/name/revision/source/created_at/sh
 POST `/api/schedule-reminders/generate`接收prompt（1–2000字）和style（steps/minimal/review），调用启用的助手模型，仅返回snapshot预览，不保存；缺配置、模型截断或SVG校验失败400。生成不持业务写锁或生命周期捕获段等待网络。全部接口沿用Web鉴权、同源与MCP凭据隔离。
 
 POST `/api/schedule-banner`可用reminder_id选择素材，并以enabled/expected_revision保存新计划默认；旧svg调用兼容。POST `/api/export`支持严格布尔mark_missing_cause和`schedule_banner:{mode:"library",id}`；缺少错因只影响本次题号标记，所选素材不存在时失败，不改变计划快照。
+
+
+助手的推荐工具事件保留原推荐响应结构。模型消息中的推荐清单按正式计划单次上限和消息大小精简，见 `AI/agent.md`。

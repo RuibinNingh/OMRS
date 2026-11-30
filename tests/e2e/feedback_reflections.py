@@ -157,7 +157,7 @@ def main():
                 page.locator('dialog[open]').last.get_by_role('button', name='知道了', exact=True).click()
                 page.locator('dialog.is-closing').wait_for(state='detached')
                 page.locator('.fbw-q').nth(0).click()
-                expect(page.locator('.fbw-readonly')).to_contain_text('本题已录入反馈')
+                expect(page.locator('.fbw-readonly')).to_contain_text('本题已录。')
                 expect(host.locator('.ref-entry')).to_have_count(4)
                 check('已录入作答的题仍可查看错因历史', host.locator('[data-ref-panel="history"]').is_visible())
                 check('浏览器没有脚本错误', not errors)

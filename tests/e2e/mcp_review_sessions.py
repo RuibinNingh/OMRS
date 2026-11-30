@@ -2,6 +2,7 @@
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 from pathlib import Path
 import sys
 import urllib.request
@@ -93,7 +94,8 @@ def main():
             page.click(f'.schd-plan[data-arg="{sid}"]')
             page.wait_for_function("id => document.getElementById('sch-plan-detail').textContent.includes(id)", arg=sid)
             check('网页已有计划展示 MCP 创建的计划和题目', page.locator('#sch-plan-detail .schd-q').count() == 2)
-            check('网页显示初始反馈进度', '已录入 0 / 共 2 题' in page.locator('#sch-plan-detail').inner_text())
+            progress = page.locator('#sch-plan-detail .schd-detail__sum')
+            check('网页显示初始反馈进度', '已录 0 · 待录 2' in progress.inner_text())
             repeated = sdk(call, 'create_review_session', request)
             check('SDK 重试复用网页中的计划', repeated['session_id'] == sid and repeated['reused'])
             response = http(server, '/api/feedback', {'session_id': sid,
@@ -102,9 +104,11 @@ def main():
             open_app(page, base, 'schedule')
             page.click('#sch-tab-plans')
             page.click(f'.schd-plan[data-arg="{sid}"]')
-            page.wait_for_function("() => document.getElementById('sch-plan-detail').textContent.includes('已录入 1 / 共 2 题')")
+            progress.get_by_text('已录 1 · 待录 1', exact=True).wait_for()
             detail = sdk(call, 'get_session', {'session_id': sid})
-            check('网页和 MCP 反馈进度一致', detail['feedback_count'] == 1 and detail['pending_count'] == 1 and detail['status'] == 'active')
+            check('网页和 MCP 反馈进度一致', detail['feedback_count'] == 1
+                  and detail['pending_count'] == 1 and detail['status'] == 'active'
+                  and '原计划 2 题' in progress.inner_text())
             page.click('[data-action="schedule.remove"]')
             page.click('dialog[open] [data-dialog-ok]')
             page.wait_for_function("id => !document.querySelector(`.schd-plan[data-arg=\"${id}\"]`)", arg=sid)
@@ -113,7 +117,8 @@ def main():
                                                      for c in read_commits(server.vault)) == 1)
             check('完整闭环无页面脚本错误', not errors)
             context.close()
-            browser.close()
+            if not os.environ.get('OMRS_TEST_CDP_URL'):
+                browser.close()
     finally:
         server.stop()
     for name, ok in checks:

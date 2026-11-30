@@ -16,7 +16,7 @@ from omrs.common import save_config  # noqa: E402
 
 
 def main():
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import expect, sync_playwright
     checks, errors = [], []
     with tempfile.TemporaryDirectory(prefix="omrs-p4-") as vault:
         subprocess.run([sys.executable, os.path.join(ROOT, "tests/fixtures/make_vault.py"), "--out", vault],
@@ -26,6 +26,7 @@ def main():
         base = f"http://127.0.0.1:{port}"
         env = dict(os.environ, OMRS_AGENT_FAUX_SCRIPT=os.path.join(ROOT, "tests/fixtures/agent_p4_faux.json"))
         env.pop("OMRS_SYSTEMD_SERVICE", None)
+        env.pop("OMRS_BOXDETECT_CONTROL", None)
         with tempfile.TemporaryFile(mode="w+") as log:
             proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "omrs_engine.py"), "--vault", vault,
                                      "serve", "-p", str(port)], cwd=ROOT, env=env, stdout=log, stderr=log)
@@ -78,8 +79,9 @@ def main():
                     check("修订卡显示新版本", page.locator(".ast-turn:last-of-type .ast-draft-card").count() >= 1
                           and "已保存第" in page.locator(".ast-turn:last-of-type").text_content())
                     page.locator('.ast-turn:last-of-type [data-action="assistant.openDraft"]').last.click()
-                    page.wait_for_selector(".ast-review-panel #ib-stage-drafts", timeout=8000)
-                    check("审核页显示修订正文", "修订答案" in page.locator("#ib-stage-drafts").text_content())
+                    panel = page.locator(".ast-review-panel[open] #ib-stage-drafts")
+                    expect(panel).to_contain_text("修订答案", timeout=8000)
+                    check("审核页显示修订正文", True)
                     check("手机无页面横向溢出", page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
                     browser.close()
             finally:

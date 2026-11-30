@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 
 from omrs.common import business_today
 from omrs.creation import create_question
+from omrs.feedback import process_feedback
 from tests.browser_runtime import launch_chromium, open_app
 from tests.fixtures.make_vault import post
 from tests.visual.run import start_server
@@ -26,10 +27,16 @@ def seed(vault, today):
         ("recent", "数学", "日期甲", 1, True), ("edge", "数学", "日期乙", 6, True),
         ("old", "数学", "日期丙", 7, True), ("occupied", "数学", "日期丁", 0, True),
         ("unmarked", "数学", "日期戊", 0, False), ("physics", "物理", "日期己", 0, True),
+        ("new", "数学", "日期新", 2, True),
     ]
     for name, subject, category, age, _ in cases:
         with patch("omrs.creation.datetime", **{"date.today.return_value": today - timedelta(days=age)}):
             questions[name] = create_question(vault, subject, category, 5, question_text="求 1+1。", answer_text="2")
+    with patch("omrs.feedback.business_today", return_value=today - timedelta(days=180)):
+        process_feedback(vault, [
+            {"question_id": questions[name]["question_id"], "sub_score": 2, "is_correct": False}
+            for name, _, _, _, _ in cases if name != "new"
+        ])
     return cases, questions
 
 
@@ -49,13 +56,18 @@ def library_flow(page, base, today, questions):
     mode = show_date_editor(page, "questions")
     page.locator("#qlb-f-subject").select_option("数学")
     page.locator('.qlb-lblf__btn[data-arg="日期复盘"]').click()
-    page.locator('[data-action="questions.seg"][data-arg="due|today"]').click()
+    page.locator('[data-action="questions.seg"][data-arg="due|due"]').click()
     page.locator("#qlb-sort").select_option("entry-desc")
     mode.select_option("7days")
     expect(rows).to_have_count(3)
     assert rows.evaluate_all("rows => rows.map(row => row.dataset.qRow)") == [uid("occupied"), uid("recent"), uid("edge")]
     expect(rows.last.locator("time")).to_have_text((today - timedelta(days=6)).isoformat())
-    print("  ok  题库：日期、科目、标记、到期交集与排序")
+    page.locator('[data-action="questions.seg"][data-arg="due|new"]').click()
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_have_attribute("data-q-row", uid("new"))
+    page.locator('[data-action="questions.seg"][data-arg="due|due"]').click()
+    expect(rows).to_have_count(3)
+    print("  ok  题库：日期、科目、标记与需复习或新题交集")
 
     rows.nth(1).get_by_role("checkbox").check()
     mode.select_option("custom")
@@ -95,10 +107,10 @@ def library_flow(page, base, today, questions):
     show_date_editor(page, "questions")
     page.clock.set_fixed_time(datetime.combine(today + timedelta(days=1), time(2), ZoneInfo("Asia/Shanghai")))
     page.locator('.qlb-views__btn[data-arg="最近录入复盘"]').click()
-    # 原视图也保存了「今日到期」，先移除这项，只查看相对录入日随业务日滚动的结果。
+    # 清除旧题限制后，相对录入日仍按新业务日滚动。
     page.locator('.qlb-chip[data-arg="due|"]').click()
-    expect(cards).to_have_count(2)
-    assert cards.evaluate_all("rows => rows.map(row => row.dataset.qRow)") == [uid("occupied"), uid("recent")]
+    expect(cards).to_have_count(3)
+    assert cards.evaluate_all("rows => rows.map(row => row.dataset.qRow)") == [uid("occupied"), uid("recent"), uid("new")]
     print("  ok  题库：画廊显示录入日，跨业务日应用保存的相对视图")
 
 
@@ -108,7 +120,8 @@ def schedule_flow(page, base, today, questions):
     mode = show_date_editor(page, "schedule")
     page.locator("#rec-subject-v2").select_option("数学")
     page.locator('.schd-lblf[data-arg="日期复盘"]').click()
-    page.locator("#rec-filter-due-v2").select_option("today")
+    due_filter = page.locator("#rec-filter-due-v2")
+    due_filter.select_option("due")
     page.locator("#rec-filter-sort-v2").select_option("entry-desc")
     mode.select_option("7days")
     rows = page.locator(".schd-cand")
@@ -130,19 +143,36 @@ def schedule_flow(page, base, today, questions):
     print("  ok  调度：可安排候选、日期组合、自定义、画廊与隐藏已选提示")
 
     mode.select_option("7days")
+    due_filter.select_option("new")
+    expect(rows).to_have_count(1)
+    batch = page.locator("#today-groups [data-card-key]")
+    expect(batch).to_have_count(1)
+    expect(batch.first).to_have_attribute("data-card-key", questions["new"]["question_id"])
+    due_filter.select_option("due")
     page.locator("#rec-target-count").fill("1")
+    page.locator("#rec-filter-entry-date").select_option("custom")
+    page.locator("#rec-filter-entry-date-from").fill(same_day)
+    page.locator("#rec-filter-entry-date-to").fill(same_day)
+    page.get_by_role("button", name="应用日期").click()
+    expect(batch).to_have_count(1)
+    expect(batch.first).to_have_attribute("data-card-key", questions["recent"]["question_id"])
     page.locator("#rec-suggest").click()
     expect(rows.first.get_by_role("checkbox")).to_be_checked()
-    expect(rows.last.get_by_role("checkbox")).not_to_be_checked()
+    expect(page.locator("#rec-selected-count-v2")).to_have_text("已选 2 题")
+    expect(page.locator("#rec-hidden-count")).to_contain_text("1 道已选题被筛选隐藏")
+
     with page.expect_response("**/api/confirm-schedule") as response:
-        page.locator("#rec-confirm").click()
+        page.locator("#today-generate").click()
     created = response.value.json()
     expect(page.locator("#sch-tab-plans")).to_have_attribute("aria-selected", "true")
     expect(page.locator("#sch-plan-detail")).to_contain_text("原计划 1 题")
     assert response.value.ok and created["session_type"] == "exp" and created["count"] == 1, created
     detail = page.request.get(f"{base}/api/session?{urlencode({'id': created['session_id']})}").json()
     assert [(entry["question_id"], entry["source"]) for entry in detail["entries"]] == [(questions["recent"]["question_id"], "due")]
-    print("  ok  调度：按当前排序替换选择并创建正式计划，核对稳定题目身份和来源")
+    page.locator("#sch-tab-arrange").click()
+    expect(page.locator("#rec-selected-count-v2")).to_have_text("已选 1 题")
+    expect(page.locator("#rec-hidden-count")).to_contain_text("1 道已选题被筛选隐藏")
+    print("  ok  调度：今日推荐走相同日期组合，生成计划并保留手选")
 
 
 def audit_layout(browser, base, today):

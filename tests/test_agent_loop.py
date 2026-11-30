@@ -12,6 +12,7 @@ sys.path.insert(0, ROOT)
 from omrs.agent.loop import AgentLoop, validate_args  # noqa: E402
 from omrs.agent.policy import PendingConfirm, confirm_token  # noqa: E402
 from omrs.agent.tools import Registry, ToolDef  # noqa: E402
+from omrs.agent.tools.read import recommendations_for_model  # noqa: E402
 from omrs.llm.openai_compat import ChatResult, parse_tool_calls  # noqa: E402
 
 LIMITS = {"rounds": 25, "calls": 40, "writes": 20}
@@ -104,6 +105,30 @@ class LoopTest(unittest.TestCase):
         self.assertEqual(out["reason"], "completed")
         self.assertEqual([m["role"] for m in msgs], ["user", "assistant", "tool", "assistant"])
         self.assertIn(("tool.end"), [e[0] for e in events])
+
+    def test_recommendations_keep_ordered_selection_in_model_json(self):
+        selection = [{"question_id": f"OP-{i:06}", "uid": f"合成题{i}", "source": "due"} for i in range(48)]
+        items = [{"uid": ref["uid"], "reason": {"code": "review", "text": "回忆低于目标" * 15},
+                  "recall": 0.4} for ref in selection]
+        payload = {"selection": selection, "today": {"plan": {"suggested_count": 10}, "items": items}}
+        registry = Registry([ToolDef("recommend", "read", "", {"type": "object"},
+                                     lambda _ctx, _args: {"result": payload}, model_result=recommendations_for_model)])
+        client = Stub([reply(calls=[("recommend", {})]), reply("完成")])
+        events, messages = [], [{"role": "user", "content": "推荐"}]
+        loop = AgentLoop(client, registry, Hooks(), lambda t, d: events.append((t, d)), LIMITS, result_cap=3000)
+        loop.run(messages, "sys", take_steering=lambda _n: [], abort=threading.Event(), on_message=lambda _m: None)
+        content = next(m["content"] for m in client.seen[1] if m["role"] == "tool")
+        compact = json.loads(content)
+        self.assertLessEqual(len(content), 3000)
+        self.assertEqual(compact["selection"], selection[:30])
+        self.assertEqual(compact["recommended_count"], 48)
+        self.assertTrue(compact["details"])
+        event = next(d for t, d in events if t == "tool.end")
+        self.assertEqual(event["result"], payload)
+        oversized = {"selection": [{"uid": "长" * 1000, "source": "due"}], "today": payload["today"]}
+        limited = recommendations_for_model(oversized, 300)
+        self.assertEqual(limited["selection"], [])
+        self.assertEqual(limited["recommended_count"], 1)
 
     def test_errors_go_back_to_model(self):
         hooks = Hooks()

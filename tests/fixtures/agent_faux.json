@@ -175,7 +175,7 @@
      "tps": 65
     },
     {
-     "text": "排好了，Session `{{r:create_review_session.session_id}}`，共 {{r:create_review_session.count}} 道：{{refs:get_recommendations.due.uid}}。\n\n做完告诉我每道题的对错和自评分，我来记反馈。",
+     "text": "排好了，Session `{{r:create_review_session.session_id}}`，共 {{r:create_review_session.count}} 道：{{refs:get_recommendations.selection.uid}}。\n\n做完告诉我每道题的对错和自评分，我来记反馈。",
      "ttft_ms": 500,
      "tps": 65
     }

@@ -16,10 +16,11 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from omrs.creation import create_question
 from omrs.data_repository import mastery_rows
-from omrs import schedule_banner, problems, problem_review
+from omrs import problems, problem_review
 from omrs.mcp.keys import create_key
 from omrs.sessions import create_session_from_selection, mark_session_completed
 from omrs.exporting import export_schedule_html
+from tests.browser_runtime import open_app
 
 spec=importlib.util.spec_from_file_location('visual_run',ROOT/'tests/visual/run.py')
 visual=importlib.util.module_from_spec(spec); spec.loader.exec_module(visual)
@@ -41,7 +42,6 @@ def main():
         q=mastery_rows(vault); qids=[r['question_id'] for r in q]
         baseline=mastery_rows(vault)
         old_session=create_session_from_selection(vault,[{'question_id':qid} for qid in qids])
-        schedule_banner.save_settings(vault,{'enabled':True,'svg':SVG,'expected_revision':0})
         proc,port=visual.start_server(str(ROOT),vault,str(evidence/'problem-server.log'))
         base=f'http://127.0.0.1:{port}'
         try:
@@ -144,10 +144,24 @@ def main():
                 page.screenshot(path=str(shots/'problems-mobile.png'),full_page=True)
                 page.evaluate("document.documentElement.dataset.theme='dark'")
                 page.screenshot(path=str(shots/'problems-dark.png'),full_page=True)
-                page.set_viewport_size({'width':1440,'height':1100});page.evaluate("document.documentElement.dataset.theme='light'");page.goto(base+'/#/settings');page.locator('#st-banner-editor textarea').wait_for();page.locator('#st-banner-card').scroll_into_view_if_needed()
-                page.locator('[data-banner-preview]').click();page.locator('.st-banner-preview').wait_for();page.screenshot(path=str(shots/'banner-settings.png'),full_page=True)
-                page.locator('[data-banner-save]').click();page.get_by_text('已保存，仅影响之后创建的计划。',exact=True).wait_for()
-                check('设置真实保存默认提醒',schedule_banner.settings(vault)['enabled'])
+                page.set_viewport_size({'width': 1440, 'height': 1100})
+                page.evaluate("document.documentElement.dataset.theme='light'")
+                open_app(page, base, 'settings?section=appearance')
+                page.locator('[data-banner-manage]').click()
+                page.locator('#sch-reminders').wait_for()
+                page.locator('[data-action="schedule.rcreate"][data-arg="import"]').click()
+                reminder = page.locator('#schedule-reminder-create')
+                reminder.locator('#reminderName').fill('复习作答流程')
+                reminder.locator('#reminderSvg').fill(SVG)
+                reminder.locator('[data-reminder-preview]').click()
+                reminder.locator('.rem-image').wait_for()
+                page.screenshot(path=str(shots/'banner-settings.png'), full_page=True)
+                reminder.locator('#reminderDefault').check()
+                reminder.locator('[data-dialog-ok]').click()
+                reminder.wait_for(state='detached')
+                catalog = page.request.get(base + '/api/schedule-reminders').json()
+                check('从设置进入提醒素材并真实保存默认提醒',
+                      catalog['default']['enabled'] and catalog['default']['reminder_id'] == catalog['items'][0]['id'])
                 bad=page.request.post(base+'/api/schedule-banner/preview',data={'svg':SVG.replace('<text ','<text onclick="x" ')})
                 check('HTTP拒绝危险SVG',bad.status==400)
                 key=create_key(vault,scopes=['omrs:read','problem:read','problem:write'])
@@ -183,7 +197,7 @@ def main():
                     path=evidence/('schedule-'+('off' if override else 'old')+'.html');path.write_bytes(data)
                     blank=context.new_page();blank.goto(path.as_uri());blank.wait_for_function('window.__OMRS_RESULT && !document.getElementById("btnPrint").disabled')
                     check(name+'无提醒零占位',blank.locator('.schedule-banner').count()==0)
-                    no_banner.append(blank.evaluate("[...document.querySelectorAll('.col')].map(c=>[...c.children].map(n=>({text:n.textContent.replace(/EXP-\d+/g,'EXP-IDENTITY'),height:n.getBoundingClientRect().height,top:n.offsetTop})))"));blank.close()
+                    no_banner.append(blank.evaluate(r"[...document.querySelectorAll('.col')].map(c=>[...c.children].map(n=>({text:n.textContent.replace(/EXP-\d+/g,'EXP-IDENTITY'),height:n.getBoundingClientRect().height,top:n.offsetTop})))"));blank.close()
                 check('关闭提醒恢复原有几何',no_banner[0]==no_banner[1])
                 check('无浏览器脚本错误',not errors,errors)
                 browser.close()

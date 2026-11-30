@@ -34,8 +34,8 @@ def gates(ref, dataset=None, *, upgrade_ref='17d6d84', out=None, train_dir=None)
         ('ui','contrast',[py,'tests/check_contrast.py']),
     ]
     for path in sorted((ROOT/'tests/e2e').glob('*.py')):
-        if path.stem == 'zuoyebang_paper':
-            continue  # 由主站脚本调用的辅助模块，没有独立验收入口。
+        if path.stem in {'board_empty', 'zuoyebang_mobile', 'zuoyebang_paper'}:
+            continue  # 由 E2E 脚本调用的辅助模块，没有独立验收入口。
         command = [py,str(path.relative_to(ROOT))]
         if path.stem == 'boxdetect':
             if not dataset:

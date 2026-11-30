@@ -212,7 +212,10 @@ class AgentLoop:
         wrote = bool(out["commits"] or out.get("wrote"))  # 不写 Ledger 的写入工具（建草稿）自己声明算一次写入
         if wrote:
             self.budget.writes += 1
-        content, chars = result_content(out["result"], getattr(tool, "result_cap", None) or self.result_cap)
+        cap = tool.result_cap or self.result_cap
+        content, chars = result_content(out["result"], cap)
+        if tool.model_result is not None:
+            content, _ = result_content(tool.model_result(out["result"], cap), cap)
         self.hooks.after_tool_call(call, tool, out)
         self.emit("tool.end", {"call_id": call["id"], "status": "done", "summary": out.get("summary", ""),
                                "result": out["result"] if chars <= 20000 else None, "result_chars": chars,
