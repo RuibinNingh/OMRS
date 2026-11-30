@@ -2,6 +2,7 @@
 
 > 由 `python3 tests/check_docs.py --write-log-index` 按文件名倒序生成，勿手改。新增任务只需在本目录新建 `YYYY-MM-DD_<topic>.md`。
 
+- [2026-11-30_adaptive-schedule-plan](2026-11-30_adaptive-schedule-plan.md)：双层调度规划
 - [2026-11-29_main-sync](2026-11-29_main-sync.md)：同步本地与远程主分支
 - [2026-11-29_instant-workspace](2026-11-29_instant-workspace.md)：即时练习工作台改版与生产发布
 - [2026-11-27_entry-date-filters](2026-11-27_entry-date-filters.md)：题库与复习调度录入日期筛选
