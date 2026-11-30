@@ -77,7 +77,8 @@ export const page = {
     zuoyebang = createZuoyebangService(root, { bus: ctx.bus });
     let saved = '';
     try { saved = localStorage.getItem(SECTION_KEY) || ''; } catch { /* 使用默认分区。 */ }
-    openSection(new URLSearchParams(window.location.hash.split('?')[1] || '').get('section') || saved);
+    const routeQuery = new URLSearchParams(window.location.hash.split('?')[1] || '');
+    openSection(routeQuery.get('section') || saved);
     appearance.sync();
     onKeys = event => {
       if (event.target.closest('.st-nav')) navKey(event);
@@ -92,7 +93,13 @@ export const page = {
     ai.load();
     agent.load();
     storage.load();
-    tuning.load();
+    tuning.load().then(() => {
+      if (routeQuery.get('section') === 'data' && routeQuery.get('focus') === 'weekday_capacity') {
+        const target = root?.querySelector('#st-tuning-weekday_capacity') || root?.querySelector('#st-tuning-card');
+        target?.scrollIntoView({ block: 'nearest' });
+        target?.focus();
+      }
+    });
     service.load();
     mcpKeys.load();
     zuoyebang.load();

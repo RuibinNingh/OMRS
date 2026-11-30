@@ -63,6 +63,8 @@ AI 地址、模型、三种用途模型、思考与知识点限制开关经 `/ap
 
 备份导出由 `/api/backup/export` 下载 ZIP。导入先确认上传，再向 `/api/backup/import` 取预览，第二次确认后才向 `/api/backup/restore` 发覆盖请求；取消不改变数据。恢复成功后刷新统计和存储摘要。下载、导入和任务错误在数据分区原地显示。
 
+调度页的容量提示可跳至数据与存储分区，学习参数读取结束后定位调度题量设置卡。
+
 ## 服务与运行
 
 运行状态取自 `/api/status`。重启前读取 `/api/auth/session` 的 `instance_id`；读不到则不请求重启。发出 `/api/restart` 后每 500ms 探测新实例，最长 90 秒；旧实例仍响应、连接暂断或探测超时都不会刷新。只有读到不同的 `instance_id` 才刷新页面。E2E 用 `page.route` 拦截重启请求，隔离实例移除 `OMRS_SYSTEMD_SERVICE`。

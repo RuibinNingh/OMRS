@@ -99,6 +99,8 @@ UI扫描使用`Path.read_text()`读取源码和AGENTS映射，读取后立即关
 
 任一违规即失败，没有存量基线；`--update-baseline` 会报错退出。新增组件须覆盖默认、悬停、按下、焦点、禁用、加载、空、错误、溢出、浅 / 深和舒适 / 紧凑状态，并在组件陈列页与 `tests/app/browser_tests.js` 增加对应验证，状态矩阵见 `AI/frontend/components.md`。
 
+复习调度的节奏条和回忆刻度用 `data-level` 映射静态样式。题位增减只过渡透明度，在 `prefers-reduced-motion` 生效时直接切换。步进器在粗指针环境使用 `--text-touch-input`。
+
 ## 6. 对比度（`tests/check_contrast.py`）
 
 脚本解析 `tokens.css` 的浅色与深色两套值，按 WCAG 2.x 计算 29 组 × 2 主题。

@@ -158,3 +158,6 @@
   .fbw-stage { padding: var(--sp-4); }
   .fbw-verdict__btn .ui-kbd, .fbw-panel__keys { display: none; }
 }
+
+.fbw-result__summary { color: var(--fg-1); font-weight: var(--weight-semibold); margin-block: var(--sp-2); }
+.fbw-result__delta small { color: var(--fg-3); font-size: var(--text-xs); }

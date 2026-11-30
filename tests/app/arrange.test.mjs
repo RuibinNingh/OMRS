@@ -24,7 +24,7 @@ test('local dates: today and future across Shanghai and negative UTC offsets', (
     process.env.TZ = zone;
     const now = businessToday();
     const date = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
-    const t = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const t = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 8);
     const items = [{ uid: 'today', due_date: date, difficulty: 5 }, { uid: 'slash', due_date: date.replaceAll('-', '/'), difficulty: 5 },
       { uid: 'future', due_date: `${t.getFullYear()}-${t.getMonth() + 1}-${t.getDate()}`, difficulty: 5 }, { uid: 'invalid', due_date: '2026-02-31', difficulty: 5 }];
     assert.deepEqual(pick(items, { due: 'today', sort: 'priority', mode: 'due' }), ['today', 'slash']);
@@ -68,19 +68,21 @@ test('reload keeps still-eligible selected items (as the new objects) and report
 test('reason, revive chip, chips and clearing, smart pick, estimates, empty states, view preference', () => {
   assert.equal(A.reason({ is_revived: true, dormant_days: 40 }, -30), '复燃 · 待复核');
   assert.deepEqual([A.reason({ _source: 'proficiency' }, 5), A.reason({ _source: 'proficiency' }, null), A.reason({}, null), A.reason({}, -2), A.reason({}, 0), A.reason({}, 3)],
-    ['提前巩固 · 5 天后到期', '提前巩固', '待安排复习', '已逾期 2 天', '今日到期', '3 天后到期']);
+    ['提前巩固 · 5 天后到期', '提前巩固', '待安排复习', '需复习', '需复习', '3 天后需复习']);
   assert.deepEqual(A.revive({ is_revived: true, kill_count: 2, dormant_days: 31, next_revive_date: '2026-09-01' }), { label: '复燃 · 第 1 档', title: '复核第 1 档 · 间隔 31 天 · 下次复核 2026-09-01 · 累计击杀 2 次' });
   assert.equal(A.revive({ is_revived: true, suspended: true }), null);
   assert.equal(A.revive({ is_revived: true }).label, '复燃 · 第 1 档');
-  const f = { ...A.emptyFilters(), mode: 'weak', subject: '物理', due: 'today', diffMin: '3', labels: ['易错'] };
-  assert.deepEqual(A.chips(f).map(c => c.label), ['科目 物理', '到期 今日到期', '难度 ≥ 3', '标记 易错']);
+  const f = { ...A.emptyFilters(), mode: 'weak', subject: '物理', due: 'due', diffMin: '3', labels: ['易错'] };
+  assert.deepEqual(A.chips(f).map(c => c.label), ['科目 物理', '复习时间 需复习', '难度 ≥ 3', '标记 易错']);
   assert.deepEqual(A.clearField(f, 'label:易错').labels, []);
   assert.equal(A.clearField(f, 'subject').subject, '');
   assert.deepEqual(A.resetFilters(f), { ...A.emptyFilters(), mode: 'weak' }, '清除筛选保留推荐方式');
   const list = [{ uid: 'a', difficulty: 4 }, { uid: 'b', difficulty: 8 }, { uid: 'c' }];
-  assert.deepEqual([...A.smartPick(list, '2').keys()], ['a', 'b']);
-  assert.equal(A.smartPick(list, '0'), null);
-  assert.equal(A.smartPick(list, '1.5'), null);
+  const selected = new Map([['z', { uid: 'z' }], ['a', { uid: 'a', old: true }]]);
+  const merged = A.mergeSelection(selected, list.slice(0, 2));
+  assert.deepEqual([...merged.keys()], ['z', 'a', 'b']);
+  assert.equal(merged.get('a'), list[0]);
+  assert.equal(selected.get('a').old, true);
   assert.equal(A.estimateMinutes(list), 6 + 12 + 8);
   assert.equal(A.hiddenSelected(new Map([['a', {}], ['z', {}]]), list), 1);
   assert.deepEqual(A.emptyState({ data: [] }, '', 2), { title: '目前没有可安排的新题。 还有 2 个计划待完成，可以接着复习。', action: 'plans' });

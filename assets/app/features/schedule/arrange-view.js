@@ -12,6 +12,8 @@ import { empty } from '../../ui/empty.js';
 import { status } from '../../ui/status.js';
 import { labelChip, labelChips } from '../../domain/labels/index.js';
 import { entryDateField, entryDateMeta } from '../../domain/entry-date-field.js';
+import { todayView } from './today-view.js';
+import { formatPercent } from '../../core/format.js';
 import { DUE_OPTIONS, SORT_OPTIONS, MODE_OPTIONS, reason, revive } from './arrange.js';
 
 const opts = (values, all) => [{ value: '', label: all }, ...values.map(v => ({ value: v, label: v }))];
@@ -37,32 +39,32 @@ function setup(a, env) {
     ${field('分类', 'category', select({ id: 'rec-filter-category-v2', options: opts(categories, '全部分类'), value: f.category }))}
     ${field('知识点', 'ktag', select({ id: 'rec-filter-ktag-v2', options: opts(ktags, '全部知识点'), value: f.ktag }))}
     ${field('状态', 'tag', select({ id: 'rec-filter-tag-v2', options: opts(['待攻克', '已击杀'], '全部状态'), value: f.tag }))}
-    ${field('到期范围', 'due', select({ id: 'rec-filter-due-v2', options: pairs(DUE_OPTIONS), value: f.due }))}
+    ${field('复习时间', 'due', select({ id: 'rec-filter-due-v2', options: pairs(DUE_OPTIONS), value: f.due }))}
     ${entryDateField({ id: 'rec-filter-entry-date', action: 'schedule.entryDate', filters: f, draft: a.dateDraft })}
     ${numberField('难度下限', 'diffMin', 'rec-filter-diff-min-v2', f.diffMin, 1, 10, '1')}
     ${numberField('难度上限', 'diffMax', 'rec-filter-diff-max-v2', f.diffMax, 1, 10, '10')}
-    ${numberField('熟练度下限 %', 'masteryMin', 'rec-filter-mastery-min-v2', f.masteryMin, 0, 100, '0')}
-    ${numberField('熟练度上限 %', 'masteryMax', 'rec-filter-mastery-max-v2', f.masteryMax, 0, 100, '100')}
+    ${numberField('回忆下限 %', 'masteryMin', 'rec-filter-mastery-min-v2', f.masteryMin, 0, 100, '0')}
+    ${numberField('回忆上限 %', 'masteryMax', 'rec-filter-mastery-max-v2', f.masteryMax, 0, 100, '100')}
     ${field('排序', 'sort', select({ id: 'rec-filter-sort-v2', options: pairs(SORT_OPTIONS), value: f.sort }))}
     ${field('标记匹配', 'labelMode', select({ id: 'rec-v2-label-mode', options: [{ value: 'any', label: '匹配任一标记' }, { value: 'all', label: '匹配全部标记' }], value: f.labelMode }))}
     <div class="schd-labels" aria-label="复习标记筛选"><span class="schd-field__cap">标记</span>${env.labels.length ? each(env.labels, l => l.name, l => html`<button type="button" class="schd-lblf" aria-pressed="${f.labels.includes(l.name) ? 'true' : 'false'}" data-action="schedule.label" data-arg="${l.name}">${labelChip(l.name)}</button>`) : html`<span class="schd-meta">还没有标记</span>`}</div>
   </div></details>
   <div id="rec-filter-chips" class="schd-chips">${env.chips.length ? html`${each(env.chips, c => c.key, c => button({ label: c.label, iconRight: 'x', size: 'sm', action: 'schedule.clearField', arg: c.key, title: `移除「${c.label}」` }))}${button({ label: '清除筛选', size: 'sm', variant: 'ghost', action: 'schedule.resetFilters' })}` : ''}</div>
-  <div class="schd-suggest"><label class="schd-check">建议题量 <input id="rec-target-count" class="schd-num" type="number" min="1" step="1" value="${a.target}" aria-label="建议题量" data-input="schedule.target"></label><button type="button" id="rec-suggest" class="ui-btn" data-action="schedule.smart"${env.suggestDisabled ? ' disabled' : ''}><span class="ui-btn__label">按建议选择</span></button><span class="schd-meta">替换当前选择；也可以自行勾选</span></div>
 </div>`;
 }
 
 function candidate(item, i, a, env) {
   const sel = a.selected.has(questionKey(item));
   const rv = revive(item);
+  const inToday = !env.today.error && env.today.data?.items.some(value => questionKey(value) === questionKey(item));
   return html`<div class="${cls('schd-cand', sel && 'is-selected')}" data-key="${item.uid}">
   <input type="checkbox" class="schd-cand__check" aria-label="选择 ${item.uid}"${sel ? ' checked' : ''} data-change="schedule.toggle" data-arg="${questionKey(item)}">
   <span class="schd-cand__n">${i + 1}</span>
-  <div class="schd-cand__main"><p class="schd-cand__title"><strong class="schd-cand__uid">${item.uid}</strong>${rv ? tag({ label: rv.label, tone: 'warning', title: rv.title }) : ''}</p>
+  <div class="schd-cand__main"><p class="schd-cand__title"><strong class="schd-cand__uid">${item.uid}</strong>${rv ? tag({ label: rv.label, tone: 'warning', title: rv.title }) : ''}${inToday ? tag({ label: '今日', tone: 'accent' }) : ''}</p>
     <p class="schd-meta">${item.subject} · ${item.category} · 难度 ${item.difficulty}${labelChips(item.labels || [])}</p>
     ${env.showEntryDate ? html`<p class="schd-meta">${entryDateMeta(item)}</p>` : ''}</div>
   ${env.gallery ? html`<div class="schd-cand__preview" data-preview-uid="${item.uid}" data-key="pv-${item.uid}" data-morph="skip"></div>` : ''}
-  <div class="schd-cand__info">${tag({ label: reason(item, env.dueDays(item)), tone: item._source === 'due' ? 'warning' : 'neutral' })}<span class="schd-meta">熟练度 ${Math.round((Number(item.mastery) || 0) * 100)}%</span></div>
+  <div class="schd-cand__info">${tag({ label: item.reason?.text || reason(item, env.dueDays(item)), tone: item._source === 'due' ? 'warning' : 'neutral' })}${item.recall != null ? html`<span class="schd-meta">回忆约 ${formatPercent(item.recall)}</span>` : ''}</div>
   ${button({ label: '预览', size: 'sm', action: 'schedule.preview', arg: item.uid })}
 </div>`;
 }
@@ -75,7 +77,8 @@ export function arrangeView(a, env) {
   const seg = v => html`<button type="button" id="rec-view-${v}" class="${cls('schd-seg', a.view === v && 'is-on')}" aria-pressed="${a.view === v ? 'true' : 'false'}" data-action="schedule.recView" data-arg="${v}">${v === 'list' ? '列表' : '画廊'}</button>`;
   const e = env.empty;
   return html`<section class="schd-arrange" id="recommend-panel-v2" role="tabpanel" aria-labelledby="sch-tab-arrange" data-key="arrange">
-  <div class="schd-heading"><div><h2 class="schd-heading__title">给这次复习，安排刚好的题量</h2><p class="schd-meta">先筛选，再选题。完成后可打印练习，随时回来录入结果。</p></div>${button({ label: '刷新推荐', icon: 'refresh', size: 'sm', action: 'schedule.reload' })}</div>
+  ${todayView(env.today, a.submitting, env.problem)}
+  <div class="schd-heading"><h2 class="schd-heading__title">全部候选</h2>${button({ label: '刷新推荐', icon: 'refresh', size: 'sm', action: 'schedule.reload' })}</div>
   ${setup(a, env)}
   <div id="rec-status-v2" class="schd-note" role="status" aria-live="polite">${statusLine}</div>
   <div class="schd-listbar"><span id="rec-summary-v2" class="schd-meta">${a.data ? `当前显示 ${env.shown.length} 题 · 可安排 ${a.data.length} 题` : '正在准备推荐…'}</span>
@@ -84,7 +87,7 @@ export function arrangeView(a, env) {
     ? each(env.shown, item => item.uid, (item, i) => candidate(item, i, a, env))
     : empty({ icon: 'calendar', title: e.title, compact: true, action: e.action === 'plans' ? { label: '查看已有计划', action: 'schedule.view', arg: 'plans', variant: 'default' } : e.action === 'reset' ? { label: '清除筛选', action: 'schedule.resetFilters', variant: 'default' } : undefined })}</div>
   <div id="rec-selection-bar-v2" class="schd-selbar">
-    <div class="schd-selbar__info"><strong id="rec-selected-count-v2">已选 ${a.selected.size} 题</strong><span id="rec-est-time-v2" class="schd-meta">${a.selected.size ? `约 ${env.minutes} 分钟 · 仅供参考` : '勾选题目，或按建议选择'}</span>
+    <div class="schd-selbar__info"><strong id="rec-selected-count-v2">已选 ${a.selected.size} 题</strong><span id="rec-est-time-v2" class="schd-meta">${a.selected.size ? `约 ${env.minutes} 分钟 · 仅供参考` : '勾选题目，或放入今日推荐'}</span>
       <div id="rec-hidden-count" class="schd-meta">${env.hidden ? html`${env.hidden} 道已选题被筛选隐藏，仍会加入计划。 ${button({ label: '查看全部已选', size: 'sm', variant: 'ghost', action: 'schedule.showHidden' })}` : ''}</div></div>
     <div class="schd-acts">${button({ label: '清空', size: 'sm', action: 'schedule.clearSelection' })}<button type="button" id="rec-confirm" class="ui-btn ui-btn--primary" data-action="schedule.confirm"${env.confirmDisabled ? ' disabled' : ''}><span class="ui-btn__label">${a.submitting ? '正在生成…' : '生成计划'}</span></button></div>
   </div>

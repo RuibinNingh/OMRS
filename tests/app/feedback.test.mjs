@@ -1,3 +1,4 @@
+import { resultBody } from '../../assets/app/features/feedback/view.js';
 // 反馈录入的纯逻辑（assets/app/features/feedback/state.js）与导入计划（importer.js）：不依赖 DOM 与旧全局。
 // 迁自 P4 之前的三个文件，断言逐条保留：
 //   tests/test_feedback_ui.js（Session 进度 / 部分提交）、tests/test_omr_import.js（/result 协议契约）、
@@ -354,4 +355,22 @@ test('跳过与跨端变化保留本地草稿，但下一题和提交只使用�
   const restored = S.mergeSessionRows(original, next);
   assert.equal(restored[0].note, '草稿 A');
   assert.equal(restored[2].note, '草稿 C');
+});
+
+test('反馈结果用后端下次见字段和档位，汇总忽略失败与沿用结果', () => {
+  const rows = [
+    { uid: 'killed', status: 'ok', label: '已击杀', stage: 2, next_review_days: 20, next_review_date: '2026-12-22' },
+    { uid: 'practice', status: 'ok', label: '磨合中', next_review_days: 5, next_review_date: '2026-12-07' },
+    { uid: 'wrong', status: 'ok', label: '真不会', next_review_days: 3, next_review_date: '2026-12-05' },
+    { uid: 'retry', status: 'ok', reused: true },
+    { uid: 'failed', status: 'error', msg: '格式不对' },
+  ];
+  const markup = resultBody({ rows, okCount: 4, total: 5 }).text;
+  assert.match(markup, /这批：击杀 1 · 磨合 1 · 重练 1 · 最早 12 月 5 日 再见/);
+  assert.match(markup, /下次见：约 20 天后（12 月 22 日） · 第 2 档/);
+  assert.match(markup, /下次见：约 3 天后重练（12 月 5 日）/);
+  assert.match(markup, /按当前节奏/);
+  assert.match(markup, /已录，沿用原反馈/);
+  assert.match(markup, /格式不对/);
+  assert.doesNotMatch(markup, /熟练度|复核第/);
 });

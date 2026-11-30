@@ -15,7 +15,7 @@
 
 即时练习由 `features/instant/tools.js` 管理阅读菜单和队列抽屉，菜单独占快捷键、离页清理浮层；本机保存排版偏好，队列筛选保留原序号。反馈回执、迟到响应、推荐标记截断及真实浏览器验证见 `AI/frontend/instant.md`。
 
-跨页复核文案集中在 `assets/app/domain/question/review-cycle.js`：题库、题目详情和复习调度共用档位、间隔、实际日期与累计成绩。`domain/items.js` 将缺可靠日期的复燃题视为今日待复核，其余无效日期保持未知。`tests/e2e/review_policy.py` 使用临时Vault与真实反馈接口覆盖一次击杀→到期推荐→升档→提前练习→降级→重新击杀及设置重算。
+跨页复核文案集中在 `assets/app/domain/question/review-cycle.js`：题库、题目详情和复习调度共用档位、间隔、实际日期与累计成绩。`domain/items.js` 将缺可靠日期的复燃题视为今日待复核，其余无效日期保持未知。`tests/e2e/adaptive_schedule.py` 使用临时Vault与真实反馈接口覆盖一次击杀→到期推荐→升档→提前练习→降级→重新击杀及设置重算。
 
 `domain/rich-markdown.js`为备注、问题说明和错因历史提供安全排版，题面与答案沿用基础规则；`domain/problem-markdown.js`映射PA附件。`domain/question/index.js`统一导出错因控制器，由反馈页与弹窗管理宿主、页签ID及草稿守卫，契约和测试见`AI/frontend/qview.md`。
 
@@ -137,6 +137,8 @@ assets/app/
 `tests/e2e/p8_test_modules.js` 只在浏览器测试中注入：它 import 当前 ES Module，把旧测试读的 `DATA`、`SESSIONS`、`QUESTION_CACHE` 等名字映射成只读 getter，并提供少量旧调用入口。适配器等待文档就绪后从主模块脚本地址取得资源根路径，沿用同一内容版本，确保测试读取的领域单例就是应用实际使用的实例。主页面不加载该文件；新增断言应直接检查 DOM、`window.__omrs` 或 import 实际模块。
 
 框选的 `tests/e2e/boxdetect.py` 用独立服务模块及明确 cwd 启动真实 ONNX，临时 Vault 从冻结快照取样，并通过 open_app 进入主工作台；切换实验后先等待实验身份更新，再核对答案评分。训练面板／控制浏览器测试验证新启动提示和既有积累／切换／回退。所有子进程同时清除两项生产控制环境，服务随机端口；原工具兼容与输出等价另由 `tests/boxdetect_compare.py` 验证。
+
+今日推荐和全部候选独立加载。题量响应仅采用最新请求。
 
 ## 7. 静态资源缓存
 

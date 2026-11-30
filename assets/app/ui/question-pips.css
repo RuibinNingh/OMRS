@@ -1,0 +1,23 @@
+.ui-question-pips { display: grid; gap: var(--sp-1); min-width: 0; }
+.ui-question-pips[aria-busy="true"] .ui-question-pips__list { opacity: .55; }
+.ui-question-pips__list, .ui-question-pips__legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); list-style: none; margin: 0; padding: 0; }
+.ui-question-pips__legend { gap: var(--sp-1) var(--sp-3); font-size: var(--text-xs); color: var(--fg-2); }
+.ui-question-pips__legend li { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.ui-question-pips__btn { display: grid; place-items: center; width: var(--sp-6); height: var(--sp-6); padding: 0; color: var(--fg-1); background: transparent; border: 1px solid transparent; border-radius: var(--r-sm); }
+button.ui-question-pips__btn { cursor: pointer; touch-action: manipulation; }
+.ui-question-pips__btn:is(:focus-visible, :active) { border-color: var(--fg-3); outline-offset: 1px; }
+.ui-question-pips__mark { display: block; position: relative; width: var(--sp-2); height: var(--sp-2); color: var(--fg-2); background: currentColor; border: 1px solid currentColor; }
+.ui-question-pips__mark[data-kind="new_fresh"] { color: var(--accent); border-radius: var(--r-pill); }
+.ui-question-pips__mark[data-kind="new_backlog"] { color: var(--info-fg); border-radius: var(--r-pill); background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.ui-question-pips__mark[data-kind="relearn"] { color: var(--warning-fg); transform: rotate(45deg); }
+.ui-question-pips__mark[data-kind="killed_review"] { color: var(--success-fg); background: transparent; }
+.ui-question-pips__mark[data-kind="killed_review"]::after { content: ""; position: absolute; inset: 0; border: solid currentColor; border-width: 0 1px 1px 0; transform: translateY(-25%) rotate(45deg) scale(.65); }
+.ui-question-pips__mark[data-kind="early"] { background: transparent; border-radius: var(--r-pill); }
+@media (prefers-reduced-motion: no-preference) {
+  .ui-question-pips__list, .ui-question-pips__list > li { transition: opacity var(--dur-2) var(--ease-out); }
+  @starting-style { .ui-question-pips__list > li { opacity: 0; } }
+  .ui-question-pips__list > li[data-leaving] { opacity: 0; pointer-events: none; }
+}
+@media (pointer: coarse) {
+  button.ui-question-pips__btn { width: var(--ctl-lg); height: var(--ctl-lg); }
+}

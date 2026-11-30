@@ -13,6 +13,8 @@ import { progress, spinner } from './ui/progress.js';
 import { kbd } from './ui/kbd.js';
 import { filedrop } from './ui/filedrop.js';
 import { select } from './ui/select.js';
+import { stepper } from './ui/stepper.js';
+import { questionPips } from './ui/question-pips.js';
 import { switchControl } from './ui/switch.js';
 import { icon } from './ui/icon.js';
 import { LONG, cell } from './gallery-sections.js';
@@ -70,6 +72,20 @@ export const SECTIONS_B = [
     cell('行内', stack(status({ text: '上次同步：3 分钟前' }), status({ tone: 'info', text: '有 2 道题的图片还在处理' }), status({ tone: 'success', text: '已保存' }), status({ tone: 'warning', text: '题库里有 3 道题缺少答案' }), status({ tone: 'danger', text: '连接失败，稍后重试' }))),
     cell('色块', stack(status({ tone: 'info', text: '新版本已就绪，刷新后生效', block: true }), status({ tone: 'success', text: '导出完成', block: true }), status({ tone: 'warning', text: '远端离线，改动保存在本机', block: true }), status({ tone: 'danger', text: '无法读取这张图片', block: true }))),
     cell('状态点 · 长文本', stack(row(dot('success', '在线'), dot('warning', '同步中'), dot('danger', '离线'), dot('info', '新'), dot()), status({ tone: 'warning', text: LONG, block: true }))),
+  ] },
+  { id: 'stepper', title: '步进器 Stepper', desc: '整数输入和加减按钮共用范围。方向键逐题调整，PageUp 和 PageDown 每次调整五题。', cells: [
+    cell('默认', stepper({ id: 'gs-base', label: '今日题量', value: 10 })),
+    cell('聚焦', stepper({ id: 'gs-focus', label: '今日题量', value: 10, focused: true })),
+    cell('禁用', stepper({ id: 'gs-off', label: '今日题量', value: 10, disabled: true })),
+    cell('错误', stepper({ id: 'gs-error', label: '今日题量', value: 61, error: '请输入 0–60 之间的整数' })),
+    cell('最小值', stepper({ id: 'gs-min', label: '今日题量', value: 0 })),
+    cell('最大值', stepper({ id: 'gs-max', label: '今日题量', value: 60 })),
+  ] },
+  { id: 'question-pips', title: '题位条', desc: '一道题一个形状，颜色和轮廓同时区分题目类别。', cells: [
+    cell('六种形状', questionPips(['new_fresh', 'new_backlog', 'relearn', 'review', 'killed_review', 'early'].map(kind => ({ kind })), {
+      composition: { new_fresh: 1, new_backlog: 1, relearn: 1, review: 1, killed_review: 1, early: 1 },
+    })),
+    cell('更新中', questionPips(Array.from({ length: 16 }, () => ({ kind: 'review' })), { busy: true })),
   ] },
   { id: 'progress', title: '进度 Progress', desc: '原生 progress：确定进度、不定进度、三种粗细；小范围等待用 spinner。', cells: [
     cell('确定进度 0 · 35 · 100', stack(progress({ value: 0 }), progress({ value: 35 }), progress({ value: 100, tone: 'success' }))),

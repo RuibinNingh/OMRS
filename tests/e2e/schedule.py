@@ -29,9 +29,10 @@ AUDIT = """(minTarget) => {
   const txt = e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
   const sizes = [...new Set(shown.filter(txt).map(e => parseFloat(getComputedStyle(e).fontSize)))].sort((a, b) => a - b);
   const hit = e => ['BUTTON', 'SELECT', 'INPUT', 'SUMMARY'].includes(e.tagName) || e.hasAttribute('data-action');
-  const small = shown.filter(hit).filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height < minTarget && e.type !== 'checkbox'; })
+  const small = shown.filter(hit).filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height < minTarget && e.type !== 'checkbox' && !e.classList.contains('ui-segmented__input'); })
     .map(e => `${e.tagName}.${e.className}:${Math.round(e.getBoundingClientRect().height)}`);
-  const over = shown.filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === 'visible').length;
+  const over = shown.filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === 'visible')
+    .map(e => `${e.tagName}.${e.className}:${e.clientWidth}/${e.scrollWidth}`);
   return { sizes, small, inline: root.querySelectorAll('[style]').length, handlers: root.querySelectorAll('[onclick]').length, over,
            overflow: document.documentElement.scrollWidth > innerWidth + 1 };
 }"""
@@ -231,6 +232,8 @@ def run_arrange(page, base, port, results):
     n = ev("REC_DATA_V2.length")
     check("安排复习原生渲染：候选行数 = 可安排题数，摘要一致", ev("document.querySelectorAll('.schd-cand').length") == n
           and ev("document.getElementById('rec-summary-v2').textContent") == f"当前显示 {n} 题 · 可安排 {n} 题", n)
+    page.fill("#rec-target-count", "10")
+    page.wait_for_function("() => document.querySelectorAll('#today-groups [data-card-key]').length === 10")
     page.click("#rec-suggest")
     sel = ev("document.getElementById('rec-selected-count-v2').textContent")
     subject = ev("document.querySelector('#rec-subject-v2 option:nth-child(2)').value")

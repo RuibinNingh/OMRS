@@ -1,3 +1,5 @@
+import { stepper, stepperKey, stepperValue } from '/assets/app/ui/stepper.js';
+import { questionPips } from '/assets/app/ui/question-pips.js';
 // ui 组件的浏览器单测（依赖真实 DOM：对话框焦点、toast 队列、菜单键盘、拖放……）。
 // tests/app/run_browser.py 用 playwright 打开 tests/app/browser.html 执行；结果写到 window.__results。
 import { html, raw } from '/assets/app/core/html.js';
@@ -414,6 +416,42 @@ test('table：每格带 data-label；空表 colspan 覆盖全部列；选中行 
   assert(wrap.querySelector('td.is-num'), '数字列带 is-num');
   const emptyWrap = mount(table({ columns: cols, rows: [], empty: '没有数据' }));
   eq(emptyWrap.querySelector('.ui-table__empty td').colSpan, 2);
+});
+
+test('步进器标签、键盘、最小值、最大值、禁用、错误和焦点', () => {
+  const markup = (value, options = {}) => stepper({ id: 'spec-stepper', label: '今日题量', value, ...options });
+  let el = mount(markup(10));
+  let input = el.querySelector('input');
+  eq(el.querySelector('label').htmlFor, input.id);
+  eq(input.inputMode, 'numeric');
+  let ignored = false;
+  eq(stepperKey({ key: 'PageUp', target: input, preventDefault() { ignored = true; } }), 5);
+  eq(ignored, true);
+  eq(stepperKey({ key: 'ArrowDown', target: input, preventDefault() {} }), -1);
+  eq(stepperKey({ key: 'PageDown', target: el.querySelector('button') }), 0);
+  eq(stepperValue('', 0, 60), null);
+  eq(stepperValue('3.5', 0, 60), null);
+  eq(stepperValue('0', 0, 60), 0);
+  eq(mount(markup(0)).querySelectorAll('button')[0].disabled, true);
+  eq(mount(markup(60)).querySelectorAll('button')[1].disabled, true);
+  eq(mount(markup(2, { disabled: true })).querySelectorAll(':disabled').length, 3);
+  el = mount(markup(61, { error: '请输入 0–60 之间的整数', focused: true }));
+  input = el.querySelector('input');
+  eq(input.getAttribute('aria-invalid'), 'true');
+  eq(el.querySelector('#' + input.getAttribute('aria-describedby')).getAttribute('role'), 'status');
+  eq(input.classList.contains('is-focus'), true);
+});
+
+test('题位条按题目顺序渲染按钮和类别图例，加载时保留原有位置', () => {
+  const el = mount(questionPips([
+    { key: 'a', kind: 'killed_review', id: 'card-a', label: '数学 · 击杀复核' },
+    { key: 'b', kind: 'new_fresh', id: 'card-b', label: '数学 · 新错题' },
+  ], { id: 'demo-pips', action: 'demo.pick', busy: true, composition: { new_fresh: 1, killed_review: 1 } }));
+  eq(el.getAttribute('aria-busy'), 'true');
+  eq(el.querySelectorAll('button').length, 2);
+  eq(el.querySelector('button').getAttribute('aria-controls'), 'card-a');
+  eq(el.querySelector('button [data-kind]').dataset.kind, 'killed_review');
+  eq(el.querySelectorAll('.ui-question-pips__legend li').length, 2);
 });
 
 test('badge / status / progress / kbd / empty / tag / card / stat：结构与读屏属性', () => {

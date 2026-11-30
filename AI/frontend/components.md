@@ -65,6 +65,10 @@ assets/app/
 
 图标表（`ui/icon.js`）另有 `stop`、`arrow-up`、`arrow-down`、`undo`、`message`、`paperclip`，供助手页使用；侧栏入口的 `#i-sparkle` 在 `omrs_dashboard.html` 的内联雪碧图里。
 
+`stepper.js` 提供受控整数步进器，原生数值框的标签、范围、错误关联、禁用和边界按钮由调用方状态派生。键盘行为通过 `stepperKey` 取增量，由调用方保存合法值并更新。手机使用数字键盘和触控输入字号。
+
+`question-pips.js` 以当前批次顺序渲染题位。调用方可传入各类型图例及目标题卡，组件用形状配合颜色，加载期间保留题位。应用按系统减少动态效果偏好直接切换题位。
+
 ## 4. 弹层与通知
 
 - `dialog` / `drawer` 用 `<dialog>.showModal()` 进入浏览器顶层，背景自动 inert。`dialog` 面板是可收缩的 flex 列，受限高度时由正文区承担滚动；`overlay.js` 管理 Esc 与遮罩关闭（按下和松开都落在遮罩上才算）、Enter 确认（textarea、按钮、链接里的 Enter 除外）、关闭动画、焦点还给触发元素、`html.ui-scroll-lock` 锁定背景滚动、嵌套时只关闭最上层。

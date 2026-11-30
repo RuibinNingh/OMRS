@@ -159,6 +159,11 @@ def run_desktop(page, base, port, sid, results):
     dlg = wait(page, "() => document.querySelector('dialog[open]')?.textContent.includes('本次处理结果')")
     rows = ev("document.querySelectorAll('dialog[open] .fbw-result__row.is-ok').length")
     check("⌘/Ctrl+Enter 提交：结果进 ui/dialog 弹窗，逐题写入成功", fb.value.status == 200 and dlg and rows == ready, f"ready={ready} rows={rows}")
+    follow_ups = page.locator("dialog[open] .fbw-result__delta").all_text_contents()
+    check("批次结果显示下次见及下次复习日期",
+          len(follow_ups) == ready and all("下次见" in detail for detail in follow_ups)
+          and all(row.get("next_review_date") for row in fb.value.json()["results"])
+          and "最早" in page.locator(".fbw-result__summary").inner_text(), follow_ups)
     page.locator("dialog[open] [data-dialog-ok]").click()
     status = wait(page, "() => document.querySelector('.fbw-panel__submit')?.textContent.includes('本次已提交')")
     server = len(next(s for s in http(port, "/api/sessions")["sessions"] if s["session_id"] == sid).get("feedback_uids") or [])

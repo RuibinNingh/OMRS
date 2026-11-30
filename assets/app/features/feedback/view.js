@@ -14,7 +14,7 @@ import { labelChip, labelChips, listLabels } from '../../domain/labels/index.js'
 import {
   fbSessionProgress,
 } from './state.js';
-import { formatPercent } from '../../core/format.js';
+import { nextReviewSummary, nextReviewText } from '../../domain/question/next-review.js';
 import { entryFeedbackState, feedbackStateLabel, progressText } from '../../domain/sessions.js';
 import { questionItem } from '../../domain/question/ref.js';
 
@@ -240,13 +240,14 @@ function statusBar(s) {
 /** 提交结果明细（弹进 ui/dialog 的 body）。 */
 export function resultBody(result) {
   if (!result || !result.rows?.length) return html`<div class="fbw-result__empty">这次没有返回任何处理结果。</div>`;
-  const pct = v => formatPercent(Number(v) || 0);
+  const summary = nextReviewSummary(result.rows);
   return html`<div class="fbw-result">
     <p class="fbw-result__meta">${result.okCount}/${result.total} 条写入成功${result.total - result.okCount > 0 ? html` · ${result.total - result.okCount} 条失败` : ''}${result.sessionId ? html` · Session ${result.sessionId}` : ''}${result.at ? html` · ${result.at}` : ''}</p>
+    ${summary ? html`<p class="fbw-result__summary">${summary}</p>` : ''}
     <ul class="fbw-result__list">${each(result.rows, (r, i) => `${r.uid}:${i}`, r => {
       const ok = r.status === 'ok';
-      const detail = r.reused && r.old_mastery == null ? '已录，沿用原反馈' : ok ? `${pct(r.old_mastery)} → ${pct(r.new_mastery)}${r.revive_stage ? ` · 复核第 ${r.revive_stage} 档` : ''}${r.new_due_date ? ` · 下次复习 ${r.new_due_date}` : ''}` : (r.msg || '失败');
-      return html`<li class="${cls('fbw-result__row', ok ? 'is-ok' : 'is-err')}"><span class="fbw-result__uid">${r.uid}</span>${r.label ? html`<span class="fbw-result__label">${r.label}</span>` : ''}<span class="fbw-result__delta">${detail}</span></li>`;
+      const detail = ok ? nextReviewText(r) : (r.msg || '失败');
+      return html`<li class="${cls('fbw-result__row', ok ? 'is-ok' : 'is-err')}"><span class="fbw-result__uid">${r.uid}</span>${r.label ? html`<span class="fbw-result__label">${r.label}</span>` : ''}<span class="fbw-result__delta">${detail}${ok && r.next_review_date ? html` <small>按当前节奏</small>` : ''}</span></li>`;
     })}</ul>
   </div>`;
 }
