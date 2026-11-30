@@ -2,7 +2,7 @@
 import { get, post } from '../../core/api.js';
 import { configSavedStatus } from '../../core/config-status.js';
 import { reloadData } from '../../domain/data.js';
-import { TUNING_FIELDS, readTuning, tuningMatches, recalculationText, validIntervals } from './tuning-state.js';
+import { TUNING_FIELDS, readTuning, tuningMatches, recalculationText, validField, validWeights } from './tuning-state.js';
 
 export function createTuning(root, { read = get, write = post, reload = reloadData } = {}) {
   const el = id => root.querySelector(`#${id}`);
@@ -20,6 +20,7 @@ export function createTuning(root, { read = get, write = post, reload = reloadDa
     if (!alive) return;
     for (const field of TUNING_FIELDS) if (el(`st-tuning-${field.key}`)) el(`st-tuning-${field.key}`).disabled = busy || !ready;
     if (el('st-tuning-save')) el('st-tuning-save').disabled = busy || !ready;
+    if (el('st-tuning-default-weights')) el('st-tuning-default-weights').disabled = busy || !ready || !validWeights(cfg?.tuning_defaults?.memory_weights);
     if (el('st-tuning-check')) el('st-tuning-check').disabled = busy;
     el('st-tuning-card')?.setAttribute('aria-busy', String(busy));
   };
@@ -33,7 +34,7 @@ export function createTuning(root, { read = get, write = post, reload = reloadDa
     if (!alive) return result;
     if (!result.ok) { status(`无法读取学习参数：${result.error?.message || '未知错误'}`, 'danger'); return result; }
     cfg = result.data;
-    ready = TUNING_FIELDS.every(field => field.kind === 'intervals' ? validIntervals(cfg?.tuning_effective?.[field.key]) : typeof cfg?.tuning_effective?.[field.key] === 'number');
+    ready = TUNING_FIELDS.every(field => validField(field, cfg?.tuning_effective?.[field.key]));
     if (!ready) { status('学习参数不完整，请核验当前状态后重试', 'danger'); controls(); return result; }
     for (const field of TUNING_FIELDS) if (el(`st-tuning-${field.key}`)) el(`st-tuning-${field.key}`).value = cfg.tuning_effective[field.key];
     if (cfg.recalculation) display(cfg);
@@ -69,7 +70,7 @@ export function createTuning(root, { read = get, write = post, reload = reloadDa
     catch (error) { status(error.message, 'danger'); return; }
     pending = { tuning, before: cfg?.tuning_effective, revision: cfg?.revision ?? 0 };
     busy = true; controls();
-    status('重算全部历史…完成后新参数、统计与复习计划将一同生效。', 'busy');
+    status('正在保存调度参数并同步学习状态…', 'busy');
     try {
       const result = await write('/api/config', { tuning }, { timeout: 600000 });
       if (!alive) return;
@@ -88,5 +89,12 @@ export function createTuning(root, { read = get, write = post, reload = reloadDa
       }
     } finally { busy = false; controls(); }
   }
-  return { load, save, check, dispose() { alive = false; } };
+  function restoreWeights() {
+    const weights = cfg?.tuning_defaults?.memory_weights;
+    if (!ready || busy || !validWeights(weights)) return;
+    const input = el('st-tuning-memory_weights');
+    if (input) input.value = weights.join(', ');
+    status('已填入默认记忆参数。保存调度参数后生效。');
+  }
+  return { load, save, check, restoreWeights, dispose() { alive = false; } };
 }

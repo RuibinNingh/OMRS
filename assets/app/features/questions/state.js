@@ -1,3 +1,4 @@
+import { reviewNeeded } from '../../domain/items.js';
 import { reviewCycle } from '../../domain/question/review-cycle.js';
 import { ENTRY_DATE_DEFAULTS, ENTRY_DATE_SORTS, entryDateChip, entryDateRange, normalizeEntryDate } from '../../domain/entry-date.js';
 /**
@@ -22,21 +23,21 @@ export const FIELD_IDS = Object.freeze({
   'q-label-mode': 'labelMode', 'q-sort': 'sort',
   'q-filter-entry-date': 'entryDateMode', 'q-filter-entry-date-from': 'entryDateFrom', 'q-filter-entry-date-to': 'entryDateTo',
 });
-export const RANGES = Object.freeze({ diff: { lo: 'diffMin', hi: 'diffMax', min: 1, max: 10, step: 1 }, mastery: { lo: 'masteryMin', hi: 'masteryMax', min: 0, max: 100, step: 5 } });
+export const RANGES = Object.freeze({ diff: { lo: 'diffMin', hi: 'diffMax', min: 1, max: 10, step: 1 }, recall: { lo: 'masteryMin', hi: 'masteryMax', min: 0, max: 100, step: 5 } });
 
-export const SORTS = [['mastery-asc', '熟练度 ↑'], ['mastery-desc', '熟练度 ↓'], ['due-asc', '到期日 ↑'], ['due-desc', '到期日 ↓'],
+export const SORTS = [['mastery-asc', '回忆 ↑'], ['mastery-desc', '回忆 ↓'], ['due-asc', '到期日 ↑'], ['due-desc', '到期日 ↓'],
   ['diff-desc', '难度 ↓'], ['diff-asc', '难度 ↑'], ['date-desc', '最近复习优先'], ['created-asc', '创建日期 ↑'], ['created-desc', '创建日期 ↓'],
   ...ENTRY_DATE_SORTS];
-export const DUE_OPTIONS = [['', '全部'], ['overdue', '逾期'], ['today', '今日'], ['3days', '3 天'], ['7days', '7 天'], ['future', '未到期']];
+export const DUE_OPTIONS = [['', '全部'], ['due', '需复习'], ['3days', '3 天内'], ['7days', '7 天内'], ['after', '之后'], ['new', '新题']];
 export const TAG_OPTIONS = [['', '全部'], ['待攻克', '待攻克'], ['已击杀', '已击杀'], ['易错', '易错坑']];
 export const SUSPENDED_OPTIONS = [['', '活动'], ['suspended', '仅停用'], ['all', '全部']];
-export const DUE_LABELS = { overdue: '逾期', today: '今日到期', '3days': '3 天内到期', '7days': '7 天内到期', future: '未到期' };
+export const DUE_LABELS = Object.fromEntries(DUE_OPTIONS);
 export const SUSPENDED_LABELS = { suspended: '仅停用题目', all: '含停用题目' };
 
-export const COLUMN_ORDER = ['select', 'main', 'labels', 'mastery', 'due', 'status', 'difficulty', 'decayed', 'attempts', 'last_review', 'ef', 'actions'];
+export const COLUMN_ORDER = ['select', 'main', 'labels', 'mastery', 'due', 'status', 'difficulty', 'stability', 'attempts', 'last_review', 'actions'];
 export const DEFAULT_COLUMNS = ['select', 'main', 'labels', 'mastery', 'due', 'status', 'actions'];
 export const FIXED_COLUMNS = ['select', 'main', 'actions'];
-export const COLUMN_LABELS = { select: '选择', main: 'UID / 题目', labels: '标记', mastery: '熟练度', due: '到期', status: '状态', difficulty: '难度', decayed: '衰减后', attempts: '次数', last_review: '上次复习', ef: 'EF', actions: '操作' };
+export const COLUMN_LABELS = { select: '选择', main: 'UID / 题目', labels: '标记', mastery: '回忆', due: '到期', status: '状态', difficulty: '难度', stability: '稳定度', attempts: '次数', last_review: '上次复习', actions: '操作' };
 export const OPTIONAL_COLUMNS = COLUMN_ORDER.filter(key => !FIXED_COLUMNS.includes(key));
 
 export const PREF_KEYS = Object.freeze({ view: 'omrs-q-view', density: 'omrs-qb-density', galleryDetail: 'omrs-qb-gallery-detail', streak: 'omrs-qb-streak', galleryCols: 'omrs-qb-gallery-cols', columns: 'omrs-qb-columns' });
@@ -119,7 +120,7 @@ export function activeFilters(filters) {
   const dMin = num(f.difficultyMin, 1), dMax = num(f.difficultyMax, 10) || 10;
   if (dMin > 1 || dMax < 10) out.push({ kind: 'diff', label: `难度 ${dMin}–${dMax}` });
   const mMin = f.masteryMin == null ? 0 : f.masteryMin, mMax = f.masteryMax == null ? 1 : f.masteryMax;
-  if (mMin > 0 || mMax < 1) out.push({ kind: 'mastery', label: `熟练度 ${Math.round(mMin * 100)}–${Math.round(mMax * 100)}%` });
+  if (mMin > 0 || mMax < 1) out.push({ kind: 'mastery', label: `回忆 ${Math.round(mMin * 100)}–${Math.round(mMax * 100)}%` });
   if (f.dueFilter) out.push({ kind: 'due', label: `到期：${DUE_LABELS[f.dueFilter] || f.dueFilter}` });
   if (f.entryDateLabel) out.push({ kind: 'entryDate', label: f.entryDateLabel });
   if (f.tag) out.push({ kind: 'tag', label: `状态：${f.tag === '易错' ? '易错坑' : f.tag}` });
@@ -157,7 +158,7 @@ export function rangeValues(kind, lo, hi, moved) {
 export function applyQuick(filters, current, key) {
   const next = resetFilters(filters, true);
   if (current === key) return { filters: next, quick: '' };
-  if (key === 'overdue') next.due = 'overdue';
+  if (key === 'due') next.due = 'due';
   else if (key === 'attack') next.tag = '待攻克';
   else if (key === 'suspended') next.suspended = 'suspended';
   else if (key === 'leech') next.sort = 'mastery-asc';
@@ -168,11 +169,11 @@ export const postFilter = (items, quick) => (quick === 'leech' ? items.filter(it
 /** 改了搜索 / 排序 / 下拉之后快捷筛选失效；顽固题是后置过滤，与这些条件可以叠加，保留。 */
 export const quickAfterEdit = quick => (quick === 'leech' ? 'leech' : '');
 
-export function countsOf(all, dueDays) {
+export function countsOf(all, targetRecall) {
   const active = all.filter(item => !item.suspended);
   return {
     total: all.length,
-    overdue: active.filter(item => { const d = dueDays(item); return d != null && d < 0; }).length,
+    due: active.filter(item => reviewNeeded(item, targetRecall)).length,
     attack: active.filter(item => String(item.tag || '').includes('待攻克')).length,
     leech: active.filter(item => item.is_leech).length,
     suspended: all.length - active.length,
@@ -186,7 +187,7 @@ export function filtersFromFields(fields, labels) {
     const key = FIELD_IDS[id];
     if (!key) return;
     if (['diffMin', 'diffMax', 'masteryMin', 'masteryMax'].includes(key)) {
-      const r = key.startsWith('diff') ? RANGES.diff : RANGES.mastery;
+      const r = key.startsWith('diff') ? RANGES.diff : RANGES.recall;
       f[key] = clamp(num(value, FILTER_DEFAULTS[key]), r.min, r.max);
     } else if (key === 'labelMode') f.labelMode = value === 'all' ? 'all' : 'any';
     else if (key === 'sort') f.sort = SORTS.some(([v]) => v === value) ? value : FILTER_DEFAULTS.sort;
@@ -247,8 +248,7 @@ export const cursorOrFirst = (uids, cursor) => (uids.includes(cursor) ? cursor :
 // ── 列表展示用的纯函数 ──
 export function dueInfo(days) {
   if (days == null) return { text: '—', tone: 'none' };
-  if (days < 0) return { text: `逾期 ${-days} 天`, tone: 'overdue' };
-  if (days === 0) return { text: '今日到期', tone: 'today' };
+  if (days <= 0) return { text: '需复习', tone: 'today' };
   return { text: `${days} 天后`, tone: days <= 3 ? 'soon' : days <= 7 ? 'week' : 'later' };
 }
 export function statusOf(item) {
@@ -258,15 +258,14 @@ export function statusOf(item) {
 }
 /** 复核档位与日期统一来自后端；停用题不显示周期。 */
 export { reviewCycle as reviveOf } from '../../domain/question/review-cycle.js';
-export const masteryPct = item => Math.round(clamp(num(item.mastery, 0), 0, 1) * 100);
+export const masteryPct = item => Math.round(clamp(num(item.recall, 0), 0, 1) * 100);
 export const masteryTone = pct => (pct > 80 ? 'success' : pct > 40 ? 'warning' : 'danger');
 /** 画廊卡只在「异常」时亮标：停用 / 复燃 / 逾期 / 今日 / 顽固；显示元数据时另给「N 天后」。 */
 export function galleryFlags(item, days, detail) {
   const flags = [];
   if (item.suspended) flags.push({ text: '停用', tone: 'muted' });
   else if (reviewCycle(item)) { const cycle = reviewCycle(item); flags.push({ text: cycle.label, tone: item.is_revived ? 'info' : 'muted', title: cycle.title }); }
-  else if (days != null && days < 0) flags.push({ text: `逾期 ${-days} 天`, tone: 'danger' });
-  else if (days === 0) flags.push({ text: '今日', tone: 'warning' });
+  else if (days != null && days <= 0) flags.push({ text: '需复习', tone: 'warning' });
   else if (detail && days != null) flags.push({ text: `${days} 天后`, tone: 'muted' });
   if (item.is_leech) flags.push({ text: '顽固', tone: 'warning' });
   return flags;

@@ -173,9 +173,12 @@ def run_legacy_entries(page, base, results):
         page.click('#panel-instant .inst-bar [data-action="instant.load"]')
     wait(page, CARD)
     page.locator('[data-action="instant.settings"]').click()
-    check("标记筛选：按钮按下、取到的题都带该标记",
+    batch = rec_resp.value.json()["today"]["items"]
+    actual = ev("INSTANT_QUEUE.map(item => item.question_id)")
+    check("标记筛选后的即时练习按今日推荐执行顺序生成",
           ev(f"document.querySelector('.inst-lblf[data-arg=\"{name}\"]').getAttribute('aria-pressed')") == "true"
-          and (lambda got: len(got) > 0 and all(name in (it.get("labels") or []) for it in got))((rec_resp.value.json().get("due") or []) + (rec_resp.value.json().get("proficiency") or [])), name)
+          and bool(batch) and all(name in (item.get("labels") or []) for item in batch)
+          and actual == [item["question_id"] for item in batch], name)
     page.evaluate("""async () => { await fetch('/api/label/save', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: 'E2E新标记', color: '#2f6fde' }) }); await (await import(new URL('domain/labels/index.js', document.querySelector('script[type=\"module\"][src*=\"/app/main.js\"]').src).href)).loadLabels(); return 0; }""")
     check("标记定义变了：经 bus 的 labels 事件重绘筛选芯片", wait(page, "() => !!document.querySelector('.inst-lblf[data-arg=\"E2E新标记\"]')"))
@@ -262,8 +265,8 @@ def run_retry_and_label_match(browser, base, vault, results):
         page.locator(".inst-q.is-submitted").wait_for()
         result = retry.value.json()["results"][0]
         with connect(vault) as db:
-            row = db.execute("SELECT attempts,mastery,kill_count,revive_stage FROM mastery_projection WHERE question_id=?", (result["question_id"],)).fetchone()
-        results.append(("丢响应后重试复用原回执，Attempts仅一次且只击杀一次", bool(result.get("reused")) and tuple(row) == (1, 1.0, 1, 1), str(dict(row))))
+            row = db.execute("SELECT attempts,stability,kill_count,revive_stage FROM mastery_projection WHERE question_id=?", (result["question_id"],)).fetchone()
+        results.append(("丢响应后重试复用原回执，Attempts仅一次且只击杀一次", bool(result.get("reused")) and tuple(row) == (1, 20.561, 1, 2), str(dict(row))))
         results.append(("重试后页面恢复服务端原判定和8分", page.locator(".inst-verdict__btn--ok").get_attribute("aria-pressed") == "true" and page.locator(".inst-score__value").inner_text() == "8", ""))
         first_round = committed[0][0]["practice_round_id"]
         page.locator('.inst-bar [data-action="instant.load"]').click()
@@ -279,6 +282,20 @@ def run_retry_and_label_match(browser, base, vault, results):
         ctx.close()
 
 
+def seed_weak_subject(vault):
+    from datetime import timedelta
+    from unittest.mock import patch
+
+    from omrs.common import business_today
+    from omrs.creation import create_question
+    from omrs.feedback import process_feedback
+
+    uids = [create_question(vault, "即时练习专项", "专项", 4,
+                            question_text=f"跨日回忆题 {i}", answer_text="答案")["uid"] for i in range(3)]
+    with patch("omrs.feedback.business_today", return_value=business_today() - timedelta(days=160)):
+        process_feedback(vault, [{"uid": uid, "sub_score": 2, "is_correct": False} for uid in uids])
+
+
 def main():
     try:
         from playwright.sync_api import sync_playwright
@@ -289,6 +306,7 @@ def main():
     vault = os.path.join(work, "vault")
     subprocess.run([sys.executable, os.path.join(ROOT, "tests", "fixtures", "make_vault.py"), "--out", vault],
                    check=True, capture_output=True)
+    seed_weak_subject(vault)
     proc, port = visual.start_server(ROOT, vault, os.path.join(work, "server.log"))
     base = f"http://127.0.0.1:{port}"
     results = []

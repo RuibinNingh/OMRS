@@ -7,6 +7,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from omrs import content_history, drafts, ledger, projections
+from omrs.analytics import get_analytics
+from omrs.feedback import process_feedback
 from omrs.creation import create_question
 from omrs.mcp import queries
 from omrs.mcp.common import RequestError
@@ -132,9 +134,7 @@ class AnalyticsReportTests(unittest.TestCase):
         self.vault = self.work.name
 
     def test_subject_category_and_date_filter_before_aggregation(self):
-        from omrs.analytics import get_analytics
         from omrs.common import load_csv, save_csv, history_path, HISTORY_HEADERS
-        from omrs.feedback import process_feedback
         first = create_question(self.vault, '数学', '同名', 5, question_text='数学题')['uid']
         second = create_question(self.vault, '物理', '同名', 5, question_text='物理题')['uid']
         process_feedback(self.vault, [{'uid': first, 'sub_score': 3, 'is_correct': False, 'source': 'manual'}], '')
@@ -154,8 +154,20 @@ class AnalyticsReportTests(unittest.TestCase):
         self.assertEqual(get_analytics(self.vault, subject='不存在')['overview']['total'], 0)
         self.assertEqual(get_analytics(self.vault, category='不存在')['categories'], [])
 
+    def test_report_uses_recall_distributions_and_omits_ef_metrics(self):
+        with tempfile.TemporaryDirectory() as vault:
+            question = create_question(vault, "数学", "代数", 5)
+            process_feedback(vault, [{"question_id": question["question_id"], "sub_score": 8, "is_correct": True}])
+            view = get_analytics(vault)
+            for key in ("recall_histogram", "stability_histogram", "difficulty_histogram"):
+                self.assertEqual(sum(view["distributions"][key].values()), 1)
+            for key in ("ef_dist", "interval_dist", "repetition_dist"):
+                self.assertNotIn(key, view["distributions"])
+            self.assertNotIn("avg_ef", view["overview"])
+            self.assertNotIn("avg_ef", view["subjects"][0])
+            self.assertNotIn("ef", view["items"][0])
+
     def test_empty_analytics_and_bad_dates(self):
-        from omrs.analytics import get_analytics
         self.assertEqual(get_analytics(self.vault)['overview']['total_reviews'], 0)
         with self.assertRaises(ValueError):
             get_analytics(self.vault, since='2026-01-03', until='2026-01-01')

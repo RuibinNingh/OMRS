@@ -174,8 +174,8 @@ export function boardSortItems(items, choice) {
   const list = [...(items || [])];
   const n = value => (Number.isFinite(Number(value)) ? Number(value) : 0);
   if (choice === 'reverse') return list.reverse();
-  if (choice === 'mastery') return list.sort((a, b) => n(a.mastery) - n(b.mastery));
-  if (choice === 'due') return list.sort((a, b) => String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')));
+  if (choice === 'mastery') return list.sort((a, b) => n(a.recall) - n(b.recall));
+  if (choice === 'due') return list.sort((a, b) => String(a.next_review_date || '9999').localeCompare(String(b.next_review_date || '9999')));
   if (choice === 'added') return list.sort((a, b) => String(a.added_at || '').localeCompare(String(b.added_at || '')));
   const key = item => `${item.subject || ''}\u0000${item.category || ''}\u0000${item.uid || ''}`;
   return list.sort((a, b) => key(a).localeCompare(key(b), 'zh-CN'));

@@ -44,7 +44,7 @@ function counts(s, env) {
   const c = env.counts;
   const quick = (key, label, value, tone) => html`<button type="button" class="qlb-quick" data-action="questions.quick" data-arg="${key}" aria-pressed="${pressed(s.quick === key)}"${value && tone ? html` data-tone="${tone}"` : ''} title="点击筛选，再点取消">${label}<b>${value}</b></button>`;
   return html`<div class="qlb-counts" data-key="counts">
-  ${quick('overdue', '逾期', c.overdue, 'danger')}${quick('attack', '待攻克', c.attack)}${quick('leech', '顽固题', c.leech, 'warning')}${quick('suspended', '停用', c.suspended)}
+  ${quick('due', '需复习', c.due, 'warning')}${quick('attack', '待攻克', c.attack)}${quick('leech', '顽固题', c.leech, 'warning')}${quick('suspended', '停用', c.suspended)}
   <span class="qlb-total" role="status">共 <b>${c.total}</b> 题 · 显示 <b>${env.rows.length}</b>${env.sel.count ? html` · 已选 <b>${env.sel.count}</b>` : ''}</span>
 </div>`;
 }
@@ -94,8 +94,8 @@ function drawer(s, env) {
     : html`<p class="qlb-hint" data-key="nolabels">还没有标记 · 在题目上点「＋ 标记」即可创建</p>`}
   </div>
   ${dual('diff', '难度', live, '')}
-  ${dual('mastery', '熟练度', live, '%')}
-  ${segs('due', '到期', DUE_OPTIONS, f.due)}
+  ${dual('recall', '回忆', live, '%')}
+  ${segs('due', '复习时间', DUE_OPTIONS, f.due)}
   ${entryDateField({ id: 'qlb-f-entry-date', action: 'questions.entryDate', filters: f, draft: s.dateDraft })}
   ${segs('tag', '状态', TAG_OPTIONS, f.tag)}
   ${segs('suspended', '题目', SUSPENDED_OPTIONS, f.suspended)}

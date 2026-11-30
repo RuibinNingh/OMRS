@@ -40,6 +40,7 @@ class InstantFeedbackTests(unittest.TestCase):
         self.assertEqual((second["stage"], second["next_review_days"]), (2, 16))
         self.assertEqual(second["next_review_date"], first["next_review_date"])
         self.assertIsNone(second["pre_recall"])
+        self.assertEqual(second["post_recall"], recall(1, 20.561))
         with connect(self.vault) as db:
             row = db.execute("SELECT kill_count,revive_stage FROM mastery_projection WHERE question_id=?",
                              (self.question["question_id"],)).fetchone()

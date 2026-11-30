@@ -5,18 +5,12 @@ import * as S from '../../assets/app/features/instant/state.js';
 import { practiceRequestId } from '../../assets/app/features/instant/index.js';
 import { facets, practiceFilters } from '../../assets/app/domain/items.js';
 
-const item = (uid, extra = {}) => ({ uid, mastery: 0.2, ...extra });
-
-test('mergeRecommendations：到期在前、熟练度在后，按 uid 去重，截到题数', () => {
-  const rows = S.mergeRecommendations({ due: [item('a'), item('b')], proficiency: [item('b'), item('c'), item('d')] }, 3);
-  assert.deepEqual(rows.map(r => `${r.uid}:${r._source}`), ['a:due', 'b:due', 'c:proficiency']);
-  assert.equal(S.mergeRecommendations({ due: [item('x'), {}, null] }, 10).length, 1);
-});
+const item = (uid, extra = {}) => ({ uid, recall: 0.2, ...extra });
 
 test('buildParams：题数夹在 1–50；科目 / 分类 / 知识点 / 多个标记都进查询串', () => {
   const p = S.buildParams({ count: 99, subject: '数学', category: '', ktag: '三角', labels: ['易错', '必考'] });
-  assert.equal(p.get('due_count'), '50');
-  assert.equal(p.get('prof_count'), '50');
+  assert.equal(p.get('count'), '50');
+  assert.equal(p.get('prof_count'), '0');
   assert.equal(p.get('subject'), '数学');
   assert.equal(p.has('category'), false);
   assert.equal(p.get('knowledge_tag'), '三角');

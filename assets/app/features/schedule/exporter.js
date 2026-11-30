@@ -2,7 +2,7 @@ import { questionKey } from '../../domain/question/ref.js';
 import { historyOptions } from './export-options.js';
 /**
  * 复习调度 ·「全题库导出」工作区的状态与纯函数（原 assets/export.js 的选题器，规则与文案原样），node 单测全覆盖。
- * 筛选语义与题库共用（旧 getFilterState('pick') + filterItems：默认排除停用题，按熟练度升序）；已选是有序 uid 列表，
+ * 筛选语义与题库共用（旧 getFilterState('pick') + filterItems：默认排除停用题，按回忆升序）；已选是有序 uid 列表，
  * 题目从题库消失时自动剔除。导出参数在共用面板设置，屏幕版始终附带答案。
  */
 export const emptyExportFilters = () => ({ text: '', subject: '', category: '', tag: '', ktag: '', labels: [], labelMode: 'any',
@@ -10,7 +10,7 @@ export const emptyExportFilters = () => ({ text: '', subject: '', category: '', 
 
 export const exporter = { filters: emptyExportFilters(), selection: [], view: 'flat', busy: false, status: null };
 
-export const EXPORT_SORTS = [['mastery-asc', '熟练度 ↑'], ['mastery-desc', '熟练度 ↓'], ['diff-desc', '难度 ↓'], ['diff-asc', '难度 ↑'], ['date-desc', '最近复习优先']];
+export const EXPORT_SORTS = [['mastery-asc', '回忆 ↑'], ['mastery-desc', '回忆 ↓'], ['diff-desc', '难度 ↓'], ['diff-asc', '难度 ↑'], ['date-desc', '最近复习优先']];
 
 const n = (v, fallback) => { const x = Number(v); return v === '' || v == null || !Number.isFinite(x) ? fallback : x; };
 const pct = v => (v === '' || v == null ? null : Math.max(0, Math.min(100, n(v, 0))) / 100);

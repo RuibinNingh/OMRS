@@ -4,9 +4,12 @@ import { createTuning } from '../../assets/app/features/settings/tuning.js';
 import { TUNING_FIELDS, readTuning } from '../../assets/app/features/settings/tuning-state.js';
 
 function harness() {
-  const values = Object.fromEntries(TUNING_FIELDS.map(field => [field.key, field.kind === 'intervals' ? [7, 21, 60, 120, 180] : field.max === 1 ? 0.5 : Math.max(1, field.min)]));
-  const cfg = { tuning_effective: values, revision: 4, recalculation: { status: 'unchanged', revision: 4 } };
-  const fields = Object.fromEntries([...TUNING_FIELDS.map(field => `st-tuning-${field.key}`), 'st-tuning-status', 'st-tuning-save', 'st-tuning-check', 'st-tuning-card']
+  const values = Object.fromEntries(TUNING_FIELDS.map(field => [field.key, field.min]));
+  Object.assign(values, { memory_weights: Array(19).fill(0.5), kill_stage_thresholds_days: [14, 45, 90, 150],
+    high_score_threshold: 7, easy_score_threshold: 10, weekday_capacity: 10, weekend_capacity_default: 25,
+    target_recall_max: 0.92, subject_decay: 0.85, kappa_max: 2.5 });
+  const cfg = { tuning_effective: values, tuning_defaults: { ...values }, revision: 4, recalculation: { status: 'unchanged', revision: 4 } };
+  const fields = Object.fromEntries([...TUNING_FIELDS.map(field => `st-tuning-${field.key}`), 'st-tuning-default-weights', 'st-tuning-status', 'st-tuning-save', 'st-tuning-check', 'st-tuning-card']
     .map(id => [id, { value: '', disabled: true, textContent: '', dataset: {}, setAttribute(name, value) { this[name] = value; } }]));
   const root = { querySelector: selector => fields[selector.slice(1)] || null };
   return { cfg, fields, root, field: key => fields[`st-tuning-${key}`], status: fields['st-tuning-status'] };
@@ -21,7 +24,7 @@ test('实际调参控制器冻结完整参数、等待重算且拒绝重复提�
     reload: async () => { reloads++; } });
   await ctl.load(); h.field('high_score_threshold').value = '8';
   const pending = ctl.save();
-  assert.match(h.status.textContent, /重算全部历史/);
+  assert.match(h.status.textContent, /正在保存调度参数/);
   assert.equal(h.fields['st-tuning-save'].disabled, true);
   assert.equal(h.field('high_score_threshold').disabled, true);
   await ctl.save(); assert.equal(writes, 1);
@@ -41,12 +44,12 @@ test('参数拒绝与非法输入保留编辑，不刷新为旧配置，也不�
   const ctl = createTuning(h.root, { read: async () => ({ ok: true, data: h.cfg }),
     write: async () => { writes++; return { ok: false, status: 409, error: { message: '配置已更新' } }; }, reload: async () => assert.fail('不应刷新统计') });
   await ctl.load(); h.field('leech_fail_threshold').value = '1.5'; await ctl.save();
-  assert.equal(writes, 0); assert.match(h.status.textContent, /顽固题连错次数必须是整数/);
+  assert.equal(writes, 0); assert.match(h.status.textContent, /请检查「顽固题连错次数」/);
   assert.equal(h.field('leech_fail_threshold').value, '1.5');
   h.field('leech_fail_threshold').value = '3'; await ctl.save();
   assert.equal(writes, 1); assert.match(h.status.textContent, /参数未保存：配置已更新。输入已保留/);
   assert.equal(h.field('leech_fail_threshold').value, '3');
-  assert.throws(() => readTuning(key => key === 'proficiency_factor' ? '0' : h.cfg.tuning_effective[key]), /必须大于0/);
+  assert.throws(() => readTuning(key => key === 'subject_decay' ? '0' : h.cfg.tuning_effective[key]), /请检查「同科题优先度递减系数」/);
 });
 
 test('网络中断后核验有效参数和发布版本，确认完成才显示成功', async () => {
@@ -94,22 +97,33 @@ test('后续配置覆盖与第三方镜像冲突明确显示，仍保留本次�
   assert.equal(h.field('high_score_threshold').value, '8');
 });
 
-test('五档间隔支持中文逗号，拒绝空项和非递增输入，控制器发送数组并核验数组值', async () => {
+test('四个档位阈值支持中文逗号，拒绝空项和非递增输入，控制器发送数组并核验数组值', async () => {
   const h = harness(); let sent;
   const ctl = createTuning(h.root, { read: async () => ({ ok: true, data: h.cfg }),
-    write: async (path, body) => { sent = body.tuning; return { ok: true, data: done({ ...body.tuning, revive_intervals_days: [...body.tuning.revive_intervals_days] }) }; },
+    write: async (path, body) => { sent = body.tuning; return { ok: true, data: done({ ...body.tuning, kill_stage_thresholds_days: [...body.tuning.kill_stage_thresholds_days] }) }; },
     reload: async () => {} });
   await ctl.load();
-  for (const value of ['7,21,,120,180', '7,21,60,60,180', '7,21,60,120', '0,21,60,120,180', '7,21,60,120,Infinity']) {
-    h.field('revive_intervals_days').value = value;
+  for (const value of ['7,,120,180', '7,60,60,180', '7,21,60', '0,21,120,180', '7,21,120,Infinity']) {
+    h.field('kill_stage_thresholds_days').value = value;
     await ctl.save();
     assert.equal(sent, undefined);
-    assert.match(h.status.textContent, /五个严格递增的正整数/);
-    assert.equal(h.field('revive_intervals_days').value, value);
+    assert.match(h.status.textContent, /请检查「击杀档位稳定度阈值（天）」/);
+    assert.equal(h.field('kill_stage_thresholds_days').value, value);
   }
-  h.field('revive_intervals_days').value = '3，10，30，60，120';
+  h.field('kill_stage_thresholds_days').value = '3，10，30，60';
   await ctl.save();
-  assert.deepEqual(sent.revive_intervals_days, [3, 10, 30, 60, 120]);
+  assert.deepEqual(sent.kill_stage_thresholds_days, [3, 10, 30, 60]);
   assert.match(h.status.textContent, /历史重算完成/);
   assert.doesNotMatch(h.status.textContent, /覆盖/);
+});
+
+test('恢复默认从服务器读取记忆参数并验证 19 项，填入后需要保存', async () => {
+  const h = harness();
+  const ctl = createTuning(h.root, { read: async () => ({ ok: true, data: h.cfg }),
+    write: async () => assert.fail('填入默认值不发送请求'), reload: async () => {} });
+  await ctl.load();
+  assert.throws(() => readTuning(key => key === 'memory_weights' ? '1,2,3' : h.cfg.tuning_effective[key]), /请检查「记忆参数」/);
+  h.field('memory_weights').value = '1,2,3';
+  ctl.restoreWeights();
+  assert.deepEqual(readTuning(key => h.field(key).value).memory_weights, h.cfg.tuning_defaults.memory_weights);
 });

@@ -105,3 +105,8 @@
   .dat-heat__grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
   .dat-alerts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.dat-load__due { fill: var(--chart-load-due); }
+.dat-load__cap { fill: var(--chart-load-cap); }
+.dat-load__legend span::before { content: ""; display: inline-block; inline-size: var(--sp-2); block-size: var(--sp-2); margin-inline-end: var(--sp-1); background: var(--chart-load-due); }
+.dat-load__legend span + span::before { background: var(--chart-load-cap); }

@@ -215,10 +215,13 @@ def _public_state(vault, include_config=False):
         summary = json.loads(saved[0]) if saved else {"status": "not_recorded"}
         status = {"revision": active["revision"] if active else 0,
                 "mirror_pending": bool(active["mirror_pending"]) if active else False,
-                "tuning_effective": {**LEGACY_TUNING, **effective}, "policy_hash": policy_hash(effective),
+                "tuning_effective": effective, "tuning_defaults": normalized_tuning({}),
+                "policy_hash": policy_hash(effective),
                 "recalculation": summary}
         if not include_config:
             return status
+        if "tuning" in config:
+            config["tuning"] = {key: value for key, value in config["tuning"].items() if key not in DEPRECATED_TUNING}
         for name in ("ai_api_key", "agent_api_key"):
             config[name + "_configured"] = bool(config.pop(name, None))
         config.pop("pin_hash", None)

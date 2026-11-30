@@ -242,7 +242,8 @@ def predict_feedback(vault, items, session_id=""):
         preview = review_result_fields(display, today, plan)
         out.append({"uid": row["uid"], "question_id": qid, "is_correct": bool(item["is_correct"]),
                     "sub_score": int(item["sub_score"]), "state": preview["label"],
-                    "pre_recall": preview["pre_recall"], "next_review_days": preview["next_review_days"],
+                    "pre_recall": preview["pre_recall"], "post_recall": preview["post_recall"],
+                    "next_review_days": preview["next_review_days"],
                     "next_review_date": preview["next_review_date"],
                     "mastery_before": round(preview["old_mastery"], 3), "mastery_after": round(preview["new_mastery"], 3)})
     return out
@@ -279,7 +280,8 @@ def record_feedback(ctx, args):
         raise ValueError("；".join(f"{r['uid']}：{r.get('msg')}" for r in bad))
     items = [{"uid": r["uid"], "mastery_before": round(r.get("old_mastery", 0), 3),
               "mastery_after": round(r.get("new_mastery", 0), 3), "state": r.get("label", ""),
-              "pre_recall": r.get("pre_recall"), "next_review_days": r.get("next_review_days"),
+              "pre_recall": r.get("pre_recall"), "post_recall": r.get("post_recall"),
+              "next_review_days": r.get("next_review_days"),
               "next_review_date": r.get("next_review_date", ""),
               "due": r.get("next_review_date", r.get("new_due_date", ""))}
              for r in results if r.get("status") == "ok"]

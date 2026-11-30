@@ -12,7 +12,7 @@ import { status } from '../../ui/status.js';
 import { skeleton } from '../../ui/skeleton.js';
 import { labelChip } from '../../domain/labels/index.js';
 import { pct, accTone } from './state.js';
-import { trendSvg, radarSvg, scatterSvg } from './charts.js';
+import { trendSvg, radarSvg, scatterSvg, loadForecastSvg } from './charts.js';
 import { questionsView } from './questions-view.js';
 
 const tone = (value, text = pct(value)) => html`<span class="dat-tone" data-tone="${accTone(value)}">${text}</span>`;
@@ -65,43 +65,42 @@ function charts(env) {
   ${card('subjects', '科目维度', html`${subjects.length >= 3 ? radarSvg(subjects) : html`<p class="dat-card__sub">科目少于 3 个，不画雷达图。</p>`}${table({ rowKey: 'subject', stack: true, empty: '暂无数据', rows: a.subjects || [], columns: [
     { key: 'subject', label: '科目', render: r => html`<b>${r.subject}</b>` }, { key: 'total', label: '题数', num: true }, { key: 'killed', label: '击杀', num: true },
     { key: 'attacking', label: '待攻克', num: true }, { key: 'leech', label: '顽固', num: true, render: r => (r.leech ? html`<span class="dat-tone" data-tone="danger">${r.leech}</span>` : '0') },
-    { key: 'avg_mastery', label: '平均熟练', num: true, render: r => tone(r.avg_mastery) }, { key: 'avg_ef', label: 'EF', num: true },
+    { key: 'avg_recall', label: '平均回忆', num: true, render: r => tone(r.avg_recall) },
     { key: 'accuracy', label: '正确率', num: true, render: r => tone(r.accuracy) }] })}`, { sub: '最薄弱在前' })}
   ${card('categories', '分类维度', table({ rowKey: 'key', stack: true, empty: '暂无数据', rows: (a.categories || []).slice(0, 15).map(c => ({ ...c, key: `${c.subject}/${c.category}` })), columns: [
     { key: 'category', label: '分类' }, { key: 'subject', label: '科目' }, { key: 'total', label: '题数', num: true },
-    { key: 'avg_mastery', label: '平均熟练', num: true, render: r => tone(r.avg_mastery) }, { key: 'reviews', label: '复习', num: true },
+    { key: 'avg_recall', label: '平均回忆', num: true, render: r => tone(r.avg_recall) }, { key: 'reviews', label: '复习', num: true },
     { key: 'accuracy', label: '正确率', num: true, render: r => tone(r.accuracy) }, { key: 'leech', label: '顽固', num: true, render: r => String(r.leech || 0) }] }), { sub: '最薄弱的 15 个' })}
-  ${card('scatter', '难度与熟练度', env.scatter.length
-    ? html`${scatterSvg(env.scatter)}<p class="dat-legend"><span data-tone="danger">低</span><span data-tone="warning">中</span><span data-tone="success">高</span><span>圆越大题目越多，颜色是该格的平均熟练度</span></p>`
-    : none('还没有题目', '录入题目后，这里按难度和熟练度把题目聚成气泡。'))}
-  ${card('mastery', '熟练度分布', barList(b.mastery))}
-  ${card('decayed', '熟练度分布（衰减后）', barList(b.decayed))}
-  ${card('ef', 'EF 分布', barList(b.ef), { sub: '越低越不稳定' })}
+  ${card('scatter', '难度与回忆', env.scatter.length
+    ? html`${scatterSvg(env.scatter)}<p class="dat-legend"><span data-tone="danger">低</span><span data-tone="warning">中</span><span data-tone="success">高</span><span>圆越大题目越多，颜色是该格的平均回忆</span></p>`
+    : none('还没有题目', '录入题目后，这里按难度和回忆把题目聚成气泡。'))}
+  ${card('recall', '回忆分布', barList(b.recall))}
+  ${card('stability', '稳定度分布', barList(b.stability))}
   ${card('difficulty', '难度分布', barList(b.difficulty))}
-  ${card('repetition', '连续答对次数分布', barList(b.repetition))}
-  ${card('interval', '复习间隔分布', barList(b.interval))}
   ${card('score', '各主观分正确率', barList(b.score, '反馈'))}
   ${card('weekly', '按周正确率', table({ rowKey: 'week', stack: true, empty: '暂无数据', rows: a.accuracy?.weekly || [], columns: [
     { key: 'week', label: '周' }, { key: 'reviews', label: '复习', num: true }, { key: 'correct', label: '答对', num: true },
     { key: 'accuracy', label: '正确率', num: true, render: r => tone(r.accuracy) }] }), { sub: '近 12 周' })}
   ${card('weekday', '按星期复习量', barList(b.weekday, '练习'))}
   ${card('hour', '按时段复习量', html`<div class="dat-heat" role="img" aria-label="按小时的复习次数"><ol class="dat-heat__grid">${each(env.hours, h => h.label, h => html`<li class="dat-heat__cell" data-level="${h.level}" title="${h.label}:00 — ${h.count} 次"></li>`)}</ol><div class="dat-heat__axis" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div></div>`, { sub: '每格一小时，颜色越深复习越多' })}
-  ${card('forecast', '未来 7 天到期预测', barList(b.forecast))}
+  ${card('forecast', '未来 14 天负荷', a.forecast?.days?.length
+    ? html`${loadForecastSvg(a.forecast.days)}<p class="dat-legend dat-load__legend"><span>需复习</span><span>预计练习量</span></p>`
+    : none('暂无负荷预测', '录入或完成练习后可查看未来题量。'), { wide: true })}
   ${card('label-acc', '按标记正确率与平均分', table({ rowKey: 'label', stack: true, empty: '还没有带标记的反馈', rows: a.accuracy?.by_label || [], columns: [
     { key: 'label', label: '标记', render: r => labelChip(r.label) }, { key: 'questions', label: '题数', num: true }, { key: 'reviews', label: '复习', num: true },
     { key: 'correct', label: '答对', num: true }, { key: 'accuracy', label: '正确率', num: true, render: r => tone(r.accuracy) },
     { key: 'avg_score', label: '平均分', num: true, render: r => (r.avg_score == null ? '—' : String(r.avg_score)) }] }), { wide: true })}
-  ${card('alerts', '复习预警', html`<dl class="dat-alerts">${each(env.alerts, r => r.key, r => html`<div class="dat-alert" data-tone="${r.tone}"><dt>${r.label}</dt><dd>${r.value}</dd></div>`)}</dl>`, { wide: true })}
+  ${card('alerts', '复习预警', html`<dl class="dat-alerts">${each(env.alerts.rows, r => r.key, r => html`<div class="dat-alert" data-tone="${r.tone}"><dt>${r.label}</dt><dd>${r.value}</dd>${r.detail ? html`<small>${r.detail}</small>` : ''}</div>`)}</dl>${env.alerts.warnings.length ? html`<ul>${env.alerts.warnings.map(w => html`<li>${w.text}</li>`)}</ul>` : ''}`, { wide: true })}
   ${card('leeches', '顽固题', table({ rowKey: 'uid', stack: true, empty: '没有顽固题：最近没有连续答错的题', rows: a.weak_spots?.leeches || [], columns: [
     { key: 'uid', label: 'UID', render: uidCell }, { key: 'subject', label: '科目' }, { key: 'category', label: '分类' },
     { key: 'wrong_streak', label: '连错', num: true, render: r => html`<span class="dat-tone" data-tone="danger">${r.wrong_streak}</span>` },
-    { key: 'mastery', label: '熟练度', num: true, render: r => tone(r.mastery) }, { key: 'ef', label: 'EF', num: true }, { key: 'attempts', label: '复习', num: true },
+    { key: 'recall', label: '回忆', num: true, render: r => tone(r.recall) }, { key: 'attempts', label: '复习', num: true },
     { key: 'act', label: '操作', render: actions }] }), { wide: true, sub: '最近连续答错' })}
   ${card('struggling', '屡练不熟', table({ rowKey: 'uid', stack: true, empty: '没有屡练不熟的题', rows: a.weak_spots?.struggling || [], columns: [
     { key: 'uid', label: 'UID', render: uidCell }, { key: 'subject', label: '科目' }, { key: 'category', label: '分类' },
-    { key: 'mastery', label: '熟练度', num: true, render: r => tone(r.mastery) }, { key: 'attempts', label: '复习', num: true },
+    { key: 'recall', label: '回忆', num: true, render: r => tone(r.recall) }, { key: 'attempts', label: '复习', num: true },
     { key: 'fail_count', label: '答错', num: true, render: r => (r.fail_count ? html`<span class="dat-tone" data-tone="danger">${r.fail_count}</span>` : '0') },
-    { key: 'act', label: '操作', render: actions }] }), { wide: true, sub: '复习 ≥3 次且熟练度 <40%' })}
+    { key: 'act', label: '操作', render: actions }] }), { wide: true, sub: '复习 ≥3 次且回忆 <40%' })}
 </div>`;
 }
 

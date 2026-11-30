@@ -45,15 +45,15 @@ export function folderStats(items, daysUntilDue) {
     const parts = partsOf(item);
     if (parts.length < 2) continue;
     const due = daysUntilDue(item);
-    const killed = number(item.mastery) >= 1 || String(item.tag || '').includes('已击杀');
+    const killed = String(item.tag || '').includes('已击杀');
     let path = '';
     for (const part of parts.slice(0, -1)) {
       path = path ? `${path}/${part}` : part;
-      const row = stats.get(path) || { count: 0, masterySum: 0, killed: 0, due: 0, leech: 0 };
+      const row = stats.get(path) || { count: 0, reviewed: 0, recallSum: 0, killed: 0, due: 0, leech: 0 };
       row.count += 1;
-      row.masterySum += number(item.decayed_mastery, number(item.mastery));
+      if (item.recall != null) { row.recallSum += number(item.recall); row.reviewed += 1; }
       if (killed) row.killed += 1;
-      if (!killed && due != null && due <= 0) row.due += 1;
+      if (due != null && due <= 0) row.due += 1;
       if (item.is_leech) row.leech += 1;
       stats.set(path, row);
     }

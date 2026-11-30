@@ -1,6 +1,6 @@
 /**
  * 每个工具怎么给人看：标题、参数摘要、结果预览、内联确认卡、确认对话框正文。名字给模型，这里的字给人。
- * 结果形状以 omrs/agent/tools/*.py 的返回为准；确认对话框的「现在 / 修改后 / 预计熟练度」来自服务端 tool.waiting 的 preview。
+ * 结果形状以 omrs/agent/tools/*.py 的返回为准；确认对话框的「现在 / 修改后 / 预计回忆」来自服务端 tool.waiting 的 preview。
  * 条形图一律用 SVG 属性画（模板不写 style=，check_ui R6）。
  */
 import { html, raw } from '../../core/html.js';
@@ -32,7 +32,7 @@ const streak = recs => raw(`<svg class="ast-streak" viewBox="0 0 ${Math.max(1, r
 export const LVL = { read: ['只读', 'eye'], prepare: ['准备', 'tag'], rev: ['可撤销', 'undo'], confirm: ['需确认', 'lock'], none: ['不提供', 'x'] };
 export const lvl = (k, text) => html`<span class="ast-lvl ast-lvl--${k}">${icon(LVL[k][1])}${text || LVL[k][0]}</span>`;
 const ovCell = (k, v, s) => html`<div class="ast-ov__c"><div class="ast-ov__k">${k}</div><div class="ast-ov__v">${v}${s ? html`<small>${s}</small>` : ''}</div></div>`;
-const liRec = x => html`<li class="ast-list__i">${ref(x.uid)}<span class="ast-list__why">${x.why}</span>${mBar(x.mastery)}</li>`;
+const liRec = x => html`<li class="ast-list__i">${ref(x.uid)}<span class="ast-list__why">${x.reason?.text || x.why}</span>${mBar(x.recall)}</li>`;
 const note = text => html`<p class="ast-note">${text}</p>`;
 const box = (text, after = false) => html`<div class="ast-diff__box${after ? ' is-after' : ''}${text ? '' : ' is-empty'}">${text ? md(text) : html`<span class="ast-diff__none">（空）</span>`}</div>`;
 const diff = (a, b, h1 = '之前', h2 = '之后') => html`<div class="ast-diff"><div><h4>${h1}</h4>${box(a)}</div><div><h4>${h2}</h4>${box(b, true)}</div></div>`;
@@ -42,14 +42,13 @@ const sessRef = id => html`<button type="button" class="ast-ref" data-action="as
 const T = {
   get_overview: {
     title: '看概况', icon: 'chart', args: a => a.subject || '全部科目',
-    preview: r => html`<div class="ast-ov">${ovCell('题目', r.total, `停用 ${r.suspended}`)}${ovCell('待复习', r.overdue + r.due_today, `逾期 ${r.overdue}`)}${ovCell('顽固', r.leech, '连错 ≥3')}${ovCell('已击杀', r.killed, '')}</div>
+    preview: r => html`<div class="ast-ov">${ovCell('题目', r.total, `停用 ${r.suspended}`)}${ovCell('旧题积压', r.plan?.backlog?.old ?? '—', `新题 ${r.plan?.backlog?.new ?? '—'}`)}${ovCell('顽固', r.leech, '连错 ≥3')}${ovCell('已击杀', r.killed, '')}</div>
       <div class="ast-weak">${(r.weakest || []).map(w => html`<span>${w.path}</span>${bar(w.avg, w.avg < 0.35)}<b>${pct(w.avg)}</b>`)}</div>
-      ${note('按分类平均熟练度从低到高，未练过的新题不计入。')}`,
+      ${note('按分类平均回忆从低到高，未练过的新题不计入。')}`,
   },
   get_recommendations: {
     title: '取推荐', icon: 'target', args: a => `${a.count || 8} 道以内${a.subject ? '，' + a.subject : ''}`,
-    preview: r => html`<div class="ast-cols"><div><h5>到期列表 ${r.due.length}</h5><ul class="ast-list">${r.due.map(liRec)}</ul></div><div><h5>熟练度列表 ${r.proficiency.length}</h5><ul class="ast-list">${r.proficiency.map(liRec)}</ul></div></div>
-      ${note('两个列表互斥分配，进行中的 Session 里的题已排除。')}`,
+    preview: r => html`${r.today?.items?.length ? html`<ul class="ast-list">${r.today.items.map(liRec)}</ul>` : note('这批没有可推荐的题。')}`,
   },
   create_practice_card: {
     title: '临时练习卡', icon: 'play', args: a => `${a.title || '练习'} · ${(a.items || []).length} 题`,
@@ -61,8 +60,8 @@ const T = {
   search_questions: {
     title: '搜题', icon: 'search',
     args: a => [a.keywords?.length && `「${a.keywords.join(' ')}」`, a.subject, a.category, a.knowledge_point, a.label, a.status,
-      a.mastery_max != null && `熟练度 < ${Math.round(a.mastery_max * 100)}%`, a.mastery_min != null && `熟练度 ≥ ${Math.round(a.mastery_min * 100)}%`].filter(Boolean).join('，') || '全部',
-    preview: r => html`${r.total ? html`<ul class="ast-list">${r.items.map(it => html`<li class="ast-list__i">${ref(it.uid)}<span class="ast-list__why ast-snip">${md(it.snippet)}</span>${mBar(it.mastery)}</li>`)}</ul>` : note('没有命中。')}
+      a.mastery_max != null && `回忆 < ${Math.round(a.mastery_max * 100)}%`, a.mastery_min != null && `回忆 ≥ ${Math.round(a.mastery_min * 100)}%`].filter(Boolean).join('，') || '全部',
+    preview: r => html`${r.total ? html`<ul class="ast-list">${r.items.map(it => html`<li class="ast-list__i">${ref(it.uid)}<span class="ast-list__why ast-snip">${md(it.snippet)}</span>${mBar(it.recall)}</li>`)}</ul>` : note('没有命中。')}
       ${r.pages > 1 ? note(`第 ${r.page} / ${r.pages} 页，共 ${r.total} 题。`) : ''}${r.image_only ? note(`筛选范围内另有 ${r.image_only} 道纯图片题，正文没有文字，关键词搜不到。`) : ''}`,
   },
   get_question: {
@@ -70,7 +69,7 @@ const T = {
     preview: r => html`<div class="ast-snip">${md(r.sections['题目'])}</div>
       <dl class="ast-kv"><dt>错因</dt><dd>${r.sections['错因'] ? md(r.sections['错因']) : '（空）'}</dd>
       <dt>最近记录</dt><dd>${r.records.length ? html`${streak(r.records)} ${r.records.map(x => `${x.correct ? '对' : '错'} ${x.score} 分`).join('，')}` : '还没有练过'}</dd>
-      <dt>熟练度</dt><dd>${pct(r.mastery)}，${r.due}</dd></dl>`,
+      <dt>回忆</dt><dd>${pct(r.recall)}，${r.due}</dd></dl>`,
   },
   get_session: {
     title: '查 Session', icon: 'calendar', args: a => a.session_id,
@@ -95,7 +94,7 @@ const T = {
   },
   create_review_session: {
     title: '建复习 Session', icon: 'calendar', level: 'confirm',
-    args: a => { const items = a.items || []; const due = items.filter(i => i.source !== 'proficiency').length; return `${items.length} 道，到期 ${due} + 熟练度 ${items.length - due}`; },
+    args: a => { const items = a.items || []; const due = items.filter(i => i.source !== 'proficiency').length; return `${items.length} 道，到期 ${due} + 回忆 ${items.length - due}`; },
     preview: r => html`<div class="ast-dlg-row">${sessRef(r.session_id)}<span>${r.count} 道，状态 ${r.status}</span></div><div class="ast-chips">${(r.items || []).map(ref)}</div>`,
   },
   list_labels: { title: '读取标记', icon: 'tag', args: () => '现有定义与引用题数' },
@@ -203,11 +202,11 @@ const T = {
       title: `允许助手记录 ${(a.items || []).length} 条反馈？`, ok: '允许并记录',
       hint: '反馈只按你明说的对错和分数记录。允许后写入 1 条记录，来源标为 AI，可以撤销。',
       body: html`<div class="ast-quote"><small>你的原话${st.userAt ? '，' + hhmm(st.userAt) : ''}</small>${a.user_statement}</div>
-        <div class="ast-table"><table class="ast-fb"><thead><tr><th>题目</th><th>结果</th><th>自评分</th><th>熟练度（预计）</th><th>状态</th></tr></thead>
-        <tbody>${(p.items || []).map(i => html`<tr><td>${ref(i.uid)}</td><td class="${i.is_correct ? 'ok' : 'no'}">${i.is_correct ? '答对' : '答错'}</td><td>${i.sub_score}</td><td>${pct(i.mastery_before)} <span class="ast-arrow">→</span> ${pct(i.mastery_after)}</td><td>${i.state}</td></tr>`)}</tbody></table></div>
+        <div class="ast-table"><table class="ast-fb"><thead><tr><th>题目</th><th>结果</th><th>自评分</th><th>下次复习（预计）</th><th>状态</th></tr></thead>
+        <tbody>${(p.items || []).map(i => html`<tr><td>${ref(i.uid)}</td><td class="${i.is_correct ? 'ok' : 'no'}">${i.is_correct ? '答对' : '答错'}</td><td>${i.sub_score}</td><td>${i.next_review_date || '—'}</td><td>${i.state}</td></tr>`)}</tbody></table></div>
         ${p.session_id ? note(`记入 ${p.session_id}，记完还剩 ${p.session_left} 道待反馈。`) : note('不属于任何 Session，按即时练习记录。')}`,
     }),
-    preview: r => html`<div class="ast-table"><table class="ast-fb"><thead><tr><th>题目</th><th>熟练度</th><th>状态</th></tr></thead><tbody>${r.items.map(x => html`<tr><td>${ref(x.uid)}</td><td>${pct(x.mastery_before)} <span class="ast-arrow">→</span> ${pct(x.mastery_after)}</td><td>${x.state}</td></tr>`)}</tbody></table></div>
+    preview: r => html`<div class="ast-table"><table class="ast-fb"><thead><tr><th>题目</th><th>下次复习</th><th>状态</th></tr></thead><tbody>${r.items.map(x => html`<tr><td>${ref(x.uid)}</td><td>${x.next_review_date || '—'}</td><td>${x.state}</td></tr>`)}</tbody></table></div>
       ${r.session_id ? note(`${r.session_id} 还剩 ${r.session_pending} 道待反馈。`) : ''}`,
   },
 };

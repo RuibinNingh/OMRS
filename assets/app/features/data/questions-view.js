@@ -20,9 +20,9 @@ export function questionsView(s, list) {
   ${table({ rowKey: 'uid', stack: true, rows: list.rows, empty: '没有符合条件的题目，可切换状态或清空搜索。', columns: [
     { key: 'uid', label: '题目', render: row => html`<b class="dat-uid">${row.uid}</b><span class="dat-question__meta">${row.subject} / ${row.category || '未分类'}</span>` },
     { key: 'status', label: '当前状态', render: row => { const status = statusOf(row); return html`<span class="dat-tone" data-tone="${status.tone}">${status.label}</span>`; } },
-    { key: 'mastery', label: '熟练度', num: true, render: row => pct(row.mastery) },
+    { key: 'recall', label: '回忆', num: true, render: row => pct(row.recall) },
     { key: 'kill_count', label: '累计击杀', num: true, render: row => `${Number(row.kill_count) || 0} 次` },
-    { key: 'cycle', label: '排期 / 复核', render: row => { const cycle = reviewCycle(row); return html`<span${cycle ? html` title="${cycle.title}"` : ''}>${cycle?.label || '下次复习'}</span><span class="dat-question__meta">${row.due_date || '待安排'}</span>`; } },
+    { key: 'cycle', label: '排期 / 复核', render: row => { const cycle = reviewCycle(row); return html`<span${cycle ? html` title="${cycle.title}"` : ''}>${cycle?.label || '下次复习'}</span><span class="dat-question__meta">${row.next_review_date || '待安排'}</span>`; } },
     { key: 'actions', label: '操作', render: row => html`<span class="dat-acts">${button({ label: '查看', size: 'sm', action: 'data.detail', arg: row.uid })}${button({ label: '加入展示板', size: 'sm', variant: 'ghost', action: 'data.board', arg: row.uid })}</span>` },
   ] })}
   <div class="dat-pager"><span class="dat-card__sub" role="status">共 ${list.total} 题 · 第 ${list.page} / ${list.pages} 页</span>

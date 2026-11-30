@@ -2,7 +2,7 @@
 
     python3 tests/e2e/data.py        # 全部通过退出码 0；没有 playwright 退出码 2
 
-自建 fixture Vault（full 档）与隔离实例，不碰真实数据。覆盖：首屏（十二格概览与 /api/analytics 一致、图表卡齐全、标题无 emoji、
+自建 fixture Vault（full 档）与隔离实例，不碰真实数据。覆盖：首屏（十一格概览与 /api/analytics 一致、图表卡齐全、标题无 emoji、
 旧 loadAnalytics / renderDataCharts 全局已不存在）；「刷新」与统计快照变化时重拉；导出复盘报告（下载 .md、失败原因显示在页首）；
 屡练不熟「查看」开题目弹窗、「加入展示板」开选板浮层；首次加载失败与「重试」；手机（概览两列、表格降级为卡片、无横向溢出）；
 桌面 / 手机 × 浅 / 深审计（字号 ≤6 种且不小于 12px、可点目标桌面 ≥28 / 手机 ≥40、除 KaTeX 外无行内样式、无横向溢出）。
@@ -37,7 +37,7 @@ AUDIT = """(minTarget) => {
            handlers: root.querySelectorAll('[onclick]').length, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
 }"""
 READY = "() => document.querySelector('#panel-data [data-dat-ready]')"
-CARDS = ["question-status", "cycles", "trend", "labels", "subjects", "categories", "scatter", "mastery", "decayed", "ef", "difficulty", "repetition", "interval",
+CARDS = ["question-status", "cycles", "trend", "labels", "subjects", "categories", "scatter", "recall", "stability", "difficulty",
          "score", "weekly", "weekday", "hour", "forecast", "label-acc", "alerts", "leeches", "struggling"]
 
 
@@ -80,10 +80,15 @@ def seed_progress(vault):
     today = business_today()
     uids = [create_question(vault, "数学" if i % 2 else "物理", "复盘专项", 5,
                             question_text=f"复盘专项第 {i + 1} 题", answer_text="合成答案")["uid"] for i in range(14)]
-    with patch("omrs.feedback.business_today", return_value=today - datetime.timedelta(days=8)):
+    with patch("omrs.feedback.business_today", return_value=today - datetime.timedelta(days=140)):
         process_feedback(vault, [{"uid": uid, "sub_score": 9, "is_correct": True} for uid in uids])
     process_feedback(vault, [{"uid": uid, "sub_score": 9, "is_correct": True} for uid in uids[:12]])
     process_feedback(vault, [{"uid": uids[-1], "sub_score": 2, "is_correct": False}])
+    struggling = create_question(vault, "物理", "跨日复习", 5, question_text="跨日复习合成题", answer_text="合成答案")["uid"]
+    for days in (270, 240, 180):
+        with patch("omrs.feedback.business_today", return_value=today - datetime.timedelta(days=days)):
+            process_feedback(vault, [{"uid": struggling, "sub_score": 2, "is_correct": False}])
+
 
 
 def run_main(page, base, port, results):
@@ -94,10 +99,13 @@ def run_main(page, base, port, results):
     analytics = http(port, "/api/analytics")
     ov = analytics["overview"]
     vals = ev("[...document.querySelectorAll('.dat-kpi__value')].map(e => e.textContent)")
-    check("十二格概览与接口一致，含题数、击杀和覆盖率", len(vals) == 12 and vals[:3] == [str(ov[key]) for key in ("total", "killed", "attacking")]
+    check("十一格概览与接口一致，含题数、击杀和覆盖率", len(vals) == 11 and vals[:3] == [str(ov[key]) for key in ("total", "killed", "attacking")]
           and vals[3] == f"{round((ov['total'] - ov['never_reviewed']) / ov['total'] * 100)}%" and vals[4] == str(ov["total_reviews"]), vals)
     keys = ev("[...document.querySelectorAll('#panel-data .dat-card')].map(e => e.dataset.key)")
-    check("22 张图表卡齐全，新增明细和复核成绩", keys == CARDS, keys)
+    check("图表卡按新回忆口径齐全", keys == CARDS, keys)
+    forecast = analytics["forecast"]["days"]
+    chart = page.locator('[data-key="forecast"]')
+    check("14 天负荷逐日并列需复习量和预计练习量", len(forecast) == chart.locator(".dat-load__due").count() == chart.locator(".dat-load__cap").count() == 14)
     expected = [sum(i["is_killed"] and not i["is_revived"] for i in analytics["items"]),
                 sum(i["is_revived"] for i in analytics["items"]), sum(i["kill_count"] for i in analytics["items"]),
                 sum(i["kill_count"] > 0 for i in analytics["items"])]

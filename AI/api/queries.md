@@ -288,7 +288,9 @@ Windows 路径分支以独立 `lstat` 的真实文件身份与打开后的 `fsta
 |---|---|---|
 | `allow_external` | bool | 是否允许外部访问（绑定 0.0.0.0） |
 | `lan_pin_exempt_cidrs` | string[] | 直连免 PIN 的私有局域网网段；默认 `[]`，代理访问不豁免 |
-| `tuning` | object | 算法可调参数（若已设置），键见 algorithm.md §9；通过 `save_config()` 保存后立即失效缓存 |
+| `tuning` | object | 已保存的算法参数覆盖，见 `AI/algorithm.md` |
+| `tuning_effective` | object | 完整生效参数 |
+| `tuning_defaults` | object | 完整默认参数，可用于设置页恢复默认 |
 | `ai_base_url` | string | AI 接口基础地址（OpenAI 兼容，如 `https://api.openai.com/v1`），可空 |
 | `ai_api_key_configured` | bool | AI 接口密钥是否已保存；不回显密钥本身 |
 | `pin_configured` / `idle_minutes` | bool / int | 远端 PIN 状态与空闲分钟数，不返回 PIN 哈希 |

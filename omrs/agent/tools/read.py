@@ -139,10 +139,10 @@ def _due_range_ok(days, value):
 SORT_FIELDS = {
     "uid": "uid", "path": "path", "file_path": "file_path", "subject": "subject", "category": "category",
     "current_tag": "tag", "tag": "tag",
-    "difficulty": "difficulty", "mastery": "mastery", "decayed_mastery": "decayed_mastery",
-    "ef": "ef", "attempts": "attempts", "practice_count": "attempts", "review_count": "attempts",
+    "difficulty": "difficulty", "recall": "recall", "stability": "stability",
+    "mastery": "recall", "decayed_mastery": "recall", "attempts": "attempts", "practice_count": "attempts", "review_count": "attempts",
     "last_review": "last_review", "last_review_at": "last_review",
-    "due": "due_date", "due_date": "due_date", "entry_date": "entry_date", "created_at": "created_at",
+    "due": "next_review_date", "due_date": "next_review_date", "next_review_date": "next_review_date", "entry_date": "entry_date", "created_at": "created_at",
     "status": "status", "suspended": "suspended", "archived": "archived", "fail_count": "fail_count",
     "errors": "fail_count", "wrong_streak": "wrong_streak", "consecutive_errors": "wrong_streak",
     "high_correct_streak": "high_correct_streak", "repetition": "repetition",
@@ -150,7 +150,7 @@ SORT_FIELDS = {
     "is_killed": "is_killed", "is_revived": "is_revived", "revived": "is_revived", "dormant_days": "dormant_days", "next_revive_date": "next_revive_date",
 }
 NUMERIC_SORT_FIELDS = {
-    "difficulty", "mastery", "decayed_mastery", "ef", "attempts", "suspended", "archived", "fail_count",
+    "difficulty", "recall", "stability", "mastery", "decayed_mastery", "attempts", "suspended", "archived", "fail_count",
     "wrong_streak", "high_correct_streak", "repetition", "interval", "kill_count", "is_killed", "is_leech", "is_revived",
     "dormant_days",
 }
@@ -243,14 +243,14 @@ def _sort_hits(hits, specs):
 
 
 def _status_ok(item, status, days):
-    killed = is_killed_state(item.get("mastery", 0), item.get("tag", ""))
+    killed = is_killed_state(0, item.get("tag", ""))
     return {
         "due": days is not None and days <= 0 and not item.get("suspended"),
         "overdue": days is not None and days < 0 and not item.get("suspended"),
         "leech": bool(item.get("is_leech")) and not item.get("suspended"),
         "killed": killed,
         "suspended": bool(item.get("suspended")),
-        "new": int(item.get("attempts") or 0) == 0 and not item.get("suspended"),
+        "new": item.get("recall") is None and not item.get("suspended"),
         "active": not item.get("suspended"),
     }[status]
 
@@ -349,12 +349,12 @@ def search_questions(ctx, args):
                      "difficulty": item.get("difficulty"), "mastery": m, "decayed_mastery": item.get("decayed_mastery"),
                      "recall": item.get("recall"), "stability": item.get("stability"),
                      "next_review_date": item.get("next_review_date", ""),
-                     "ef": item.get("ef"), "attempts": item.get("attempts"), "last_review": item.get("last_review", ""),
+                     "attempts": item.get("attempts"), "last_review": item.get("last_review", ""),
                      "due": due_text, "due_date": item.get("due_date", ""), "entry_date": item.get("entry_date", ""),
                      "created_at": item.get("created_at", ""), "suspended": bool(item.get("suspended")),
                      "archived": item.get("archived"), "tag": item.get("tag", ""),
                      "status": "suspended" if item.get("suspended") else (item.get("tag") or "active"),
-                     "current_tag": item.get("tag", ""), "is_killed": is_killed_state(item.get("mastery", 0), item.get("tag", "")),
+                     "current_tag": item.get("tag", ""), "is_killed": is_killed_state(0, item.get("tag", "")),
                      "is_leech": bool(item.get("is_leech")), "is_revived": bool(item.get("is_revived")),
                      "wrong_streak": item.get("wrong_streak", 0), "fail_count": item.get("fail_count", 0),
                      "high_correct_streak": item.get("high_correct_streak", 0), "repetition": item.get("repetition", 0),
@@ -387,7 +387,7 @@ def get_question(ctx, args):
     note = cached[2]
     return {"result": {"uid": uid, "question_id": row["question_id"], "difficulty": int(row.get("difficulty") or 5),
                        "recall": item.get("recall"), "stability": item.get("stability"),
-                       "memory_difficulty": item.get("difficulty") if item.get("recall") is not None else None,
+                       "memory_difficulty": item.get("memory_difficulty"),
                        "next_review_date": item.get("next_review_date", ""),
                        "note": note if len(note) <= cap else note[:cap] + f"…（共 {len(note)} 字，已截断）",
                        "path": f"{item['subject']} / {item['category']}", "sections": out,

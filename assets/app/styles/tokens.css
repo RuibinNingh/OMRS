@@ -40,6 +40,8 @@
   --family-system:#9ca3af;
 
   /* 图表 */
+  --chart-load-due:var(--warning-fg);
+  --chart-load-cap:var(--info-fg);
   --chart-surface:rgba(255,255,255,0.66);
   --chart-line:rgba(26,28,31,0.10);
 

@@ -4,9 +4,9 @@ import { filterAll, filterPractice, dueDays, parseReviewDate } from '../../asset
 
 test('shared filters preserve suspended, labels, mastery bounds and server order in practice', () => {
   const rows = [
-    { uid: 'a', subject: '数学', difficulty: 5, mastery: 0, labels: ['重点'] },
-    { uid: 'b', subject: '数学', difficulty: 5, mastery: .5, labels: ['重点', '难题'], suspended: true },
-    { uid: 'c', subject: '英语', difficulty: 7, mastery: .8, labels: ['难题'] },
+    { uid: 'a', subject: '数学', difficulty: 5, recall: 0, labels: ['重点'] },
+    { uid: 'b', subject: '数学', difficulty: 5, recall: .5, labels: ['重点', '难题'], suspended: true },
+    { uid: 'c', subject: '英语', difficulty: 7, recall: .8, labels: ['难题'] },
   ];
   assert.deepEqual(filterAll(rows, { labels: ['重点', '难题'], labelMode: 'all', suspended: 'all', difficultyMin: 0, difficultyMax: 10 }).map(x => x.uid), ['b']);
   assert.deepEqual(filterAll(rows, { masteryMin: 0, masteryMax: 0, difficultyMin: 0, difficultyMax: 10 }).map(x => x.uid), ['a']);

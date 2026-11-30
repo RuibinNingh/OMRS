@@ -2,7 +2,7 @@
  * 即时练习：状态与纯逻辑（不碰 DOM、不碰旧全局，由 tests/app/instant.test.mjs 在 node 里覆盖）。
  * 状态是模块单例：离开页面再回来，队列、判定与筛选都还在（与迁移前一致）。
  *
- * 流程：/api/recommend 取到期与熟练度两个列表 → 按全站筛选语义过滤 → 合并去重、截到题数 → 逐题翻答案、判对错、打分
+ * 流程：/api/recommend 读取今日推荐的已筛选批次 → 按服务端顺序 → 逐题翻答案、判对错、打分
  * → 「提交」把已判定未提交的题发给 /api/feedback（session_id 为 IMM-时间戳，不建调度 Session）。
  * 已提交的题锁定：不能再改判定，也不会被下一次提交重复发送。
  */
@@ -44,27 +44,13 @@ export function clampCount(value) {
 
 export function buildParams(filters) {
   const count = String(clampCount(filters.count));
-  const params = new URLSearchParams({ due_count: count, prof_count: count });
+  const params = new URLSearchParams({ count, due_count: '0', prof_count: '0' });
   if (filters.subject) params.set('subject', filters.subject);
   if (filters.category) params.set('category', filters.category);
   if (filters.ktag) params.set('knowledge_tag', filters.ktag);
   (filters.labels || []).forEach(label => params.append('label', label));
   params.set('label_mode', filters.labelMode === 'all' ? 'all' : 'any');
   return params;
-}
-
-/** 到期列表在前、熟练度列表在后，按 uid 去重，截到 count 道。 */
-export function mergeRecommendations({ due = [], proficiency = [] } = {}, count = COUNT_DEFAULT) {
-  const rows = [];
-  const seen = new Set();
-  const add = (items, source) => (items || []).forEach(item => {
-    if (!item?.uid || seen.has(item.uid)) return;
-    seen.add(item.uid);
-    rows.push({ ...item, _source: source });
-  });
-  add(due, 'due');
-  add(proficiency, 'proficiency');
-  return rows.slice(0, clampCount(count));
 }
 
 /** 预设：先清空科目 / 分类 / 知识点（标记与题数不动），再套上预设里给出的字段。 */

@@ -41,16 +41,17 @@ function createController(root, ctx) {
 
   function env() {
     const all = allItems();
+    const targetRecall = ctx.store.get().data?.review_alert?.plan?.target_recall;
     const itemFilters = S.toItemFilters(s.filters);
-    const rows = S.postFilter(filterAll(all, itemFilters), s.quick);
+    const rows = S.postFilter(filterAll(all, { ...itemFilters, targetRecall }), s.quick);
     const uids = rows.map(item => item.uid);
     const liveFilters = S.withLive(s.filters, s.live);
-    const liveCount = s.live ? S.postFilter(filterAll(all, S.toItemFilters(liveFilters)), s.quick).length : rows.length;
+    const liveCount = s.live ? S.postFilter(filterAll(all, { ...S.toItemFilters(liveFilters), targetRecall }), s.quick).length : rows.length;
     const views = S.readViews(storage());
     const names = Object.keys(views);
     return {
       rows, uids, keys: rows.map(questionKey), total: all.length, prefs: s.prefs, columns: S.columnList(s.prefs.columns), selected: s.selected, cursor: s.cursor,
-      sel: S.selectionOf(s.selected, rows.map(questionKey)), counts: S.countsOf(all, dueDays), active: S.activeFilters(itemFilters),
+      sel: S.selectionOf(s.selected, rows.map(questionKey)), counts: S.countsOf(all, targetRecall), active: S.activeFilters(itemFilters),
       filterCount: S.filterCount(itemFilters), liveFilters, liveCount, facets: facets(all), labels: listLabels(), showEntryDate: showsEntryDate(s.filters),
       views: names, viewName: names.length ? S.currentViewName(views, s.filters) : '', mdMode: mdLineBreakMode(),
       dueDays, detailOf: cachedDetail,

@@ -1,3 +1,4 @@
+import { nextReviewSummary, nextReviewText } from '../../domain/question/next-review.js';
 /**
  * 即时练习：视图模板（只产出 html``，由 index.js 用 morph 差量写入 #panel-instant）。
  * 约定：会出现 / 消失的块都带 data-key，morph 按 key 对齐，不会因为某块缺席而把后面的节点整排重建；
@@ -18,7 +19,7 @@ import { counts, currentItem, isJudged, nextOpenIndex, queueEntries, QUEUE_FILTE
 import { formatPercent } from '../../core/format.js';
 
 const pct = value => formatPercent(Number(value) || 0);
-const SOURCE = { due: ['到期', 'warning'], proficiency: ['熟练度', 'info'] };
+const SOURCE = { due: ['到期', 'warning'], proficiency: ['巩固', 'info'] };
 
 export function dueText(days) {
   if (days == null) return ['未排期', ''];
@@ -105,7 +106,7 @@ function cardHead(s, item, env) {
     </div>
     <div class="inst-card__meta">
       ${item.subject ? tag({ label: item.subject }) : ''}${item.category ? tag({ label: item.category }) : ''}
-      ${tag({ label: `难度 ${item.difficulty ?? '?'}` })}${tag({ label: `熟练度 ${pct(item.mastery)}` })}${tag({ label: due, tone: dueTone })}
+      ${tag({ label: `难度 ${item.difficulty ?? '?'}` })}${tag({ label: `回忆 ${pct(item.recall)}` })}${tag({ label: due, tone: dueTone })}
     </div>
   </header>`;
 }
@@ -152,7 +153,7 @@ function mainArea(s, env) {
     return html`<div class="inst-state" data-key="empty">${empty({ icon: 'filter', title: '当前筛选下没有可练的题', hint: '放宽科目、分类、知识点或标记后再试。', action: { label: '清空筛选并重新取题', action: 'instant.clear' }, bordered: true })}</div>`;
   }
   if (!s.queue.length) {
-    return html`<div class="inst-state" data-key="idle">${empty({ icon: 'play', title: '还没开始练习', hint: '按推荐算法从到期题和低熟练度题里取题；判定结果只写练习记录，不会建调度 Session。', action: { label: '开始练习', action: 'instant.load', icon: 'play' }, bordered: true })}</div>`;
+    return html`<div class="inst-state" data-key="idle">${empty({ icon: 'play', title: '还没开始练习', hint: '按今日推荐的执行顺序取题；判定结果只写练习记录，不会建调度 Session。', action: { label: '开始练习', action: 'instant.load', icon: 'play' }, bordered: true })}</div>`;
   }
   return card(s, env);
 }
@@ -165,7 +166,7 @@ function queueItem(s, item, i, env) {
   const [due, dueCls] = dueText(env.dueDays(item));
   return html`<li class="inst-q-item" data-key="${item.uid}"><button type="button" class="${cls('inst-q', `is-${state}`)}" data-action="instant.go" data-arg="${i}"${i === s.index ? html` aria-current="step"` : ''} title="${item.uid} · ${mark[1]}">
     <span class="inst-q__n">${i + 1}</span>
-    <span class="inst-q__main"><span class="inst-q__uid">${item.uid}</span><span class="inst-q__meta">熟练度 ${pct(item.mastery)} · <span class="${cls('inst-q__due', dueCls)}">${due}</span></span></span>
+    <span class="inst-q__main"><span class="inst-q__uid">${item.uid}</span><span class="inst-q__meta">回忆 ${pct(item.recall)} · <span class="${cls('inst-q__due', dueCls)}">${due}</span></span></span>
     <span class="inst-q__mark" aria-label="${mark[1]}">${mark[0] ? icon(mark[0]) : ''}</span>
   </button></li>`;
 }
@@ -186,9 +187,10 @@ function results(s) {
   if (!s.lastSubmit.length) return '';
   return html`<section class="inst-res" data-key="res" aria-label="本次提交结果">
     <h3 class="inst-rail__cap">本次提交</h3>
+    ${nextReviewSummary(s.lastSubmit) ? html`<p class="inst-res__meta">${nextReviewSummary(s.lastSubmit)}</p>` : ''}
     <ul class="inst-res__list">${each(s.lastSubmit, (r, i) => `${r.uid}:${i}`, (r, i) => {
       const ok = r.status === 'ok';
-      return html`<li class="${cls('inst-res__row', ok ? 'is-ok' : 'is-err')}" data-key="${r.uid}:${i}"><span class="inst-res__uid">${r.uid}</span>${r.label ? tag({ label: r.label, tone: RESULT_TONE[r.label] || 'warning' }) : ''}<span class="inst-res__delta">${ok ? (r.reused ? '已记录，未重复计分' : `${pct(r.old_mastery)} → ${pct(r.new_mastery)}`) : (r.msg || '失败')}</span></li>`;
+      return html`<li class="${cls('inst-res__row', ok ? 'is-ok' : 'is-err')}" data-key="${r.uid}:${i}"><span class="inst-res__uid">${r.uid}</span>${r.label ? tag({ label: r.label, tone: RESULT_TONE[r.label] || 'warning' }) : ''}<span class="inst-res__delta">${ok ? nextReviewText(r) : (r.msg || '失败')}${ok && r.next_review_date ? html` <small>按当前节奏</small>` : ''}</span></li>`;
     })}</ul>
   </section>`;
 }

@@ -5,7 +5,7 @@ import { progressSummary, questionRows, statusOf } from '../../assets/app/featur
 import { questionsView } from '../../assets/app/features/data/questions-view.js';
 
 const items = [
-  { uid: 'A', subject: '数学', category: '代数', labels: ['重点'], mastery: 1, is_killed: true, revive_stage: 2, kill_count: 3, attempts: 5, last_review: '2026-11-01' },
+  { uid: 'A', subject: '数学', category: '代数', labels: ['重点'], recall: 1, is_killed: true, revive_stage: 2, kill_count: 3, attempts: 5, last_review: '2026-11-01' },
   { uid: 'B', subject: '物理', category: '力学', is_killed: true, is_revived: true, revive_stage: 1, kill_count: 1, attempts: 1, last_review: '2026-10-01' },
   { uid: 'C', subject: '数学', category: '几何', is_killed: false, kill_count: 2, attempts: 7, is_leech: true },
   { uid: 'D', subject: '数学', category: '代数', attempts: 0 },
@@ -20,8 +20,8 @@ test('击杀成绩保留降级题历史，停用题排除，档位之和等于�
   assert.ok(progressSummary().stages.every(row => row.pct === 0));
 });
 
-test('已击杀兼容旧快照；复燃是击杀子集，不凭衰减熟练度推断', () => {
-  const legacy = [{ uid: 'X', mastery: 1, decayed_mastery: 0.1 }, { uid: 'Y', tag: '#状态/已击杀', mastery: 0.9, is_revived: true }];
+test('已击杀兼容旧快照；复燃是击杀子集，不凭衰减回忆推断', () => {
+  const legacy = [{ uid: 'X', recall: 0.1, is_killed: true }, { uid: 'Y', tag: '#状态/已击杀', recall: 0.9, is_revived: true }];
   assert.equal(questionRows(legacy).total, 2);
   assert.deepEqual(progressSummary(legacy).stages.map(row => row.value), [2, 0, 0, 0, 0]);
   assert.equal(statusOf(legacy[0]).label, '已击杀 · 休眠中');

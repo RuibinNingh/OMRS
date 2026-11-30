@@ -26,12 +26,13 @@ def review_result_fields(display, today, plan):
     stage = (memory_model.kill_stage(stability, plan.tuning["kill_stage_thresholds_days"])
              if display["tag"] == "#状态/已击杀" else 0)
     pre_recall = display["pre_recall"]
+    post_recall = memory_model.recall(1, stability)
     return {
-        "label": display["label"], "tag": display["tag"], "pre_recall": pre_recall,
+        "label": display["label"], "tag": display["tag"], "pre_recall": pre_recall, "post_recall": post_recall,
         "stability": display["stability"], "stage": stage,
         "next_review_days": days, "next_review_date": next_date,
         "old_mastery": pre_recall if pre_recall is not None else 0,
-        "new_mastery": memory_model.recall(1, stability),
+        "new_mastery": post_recall,
         "new_interval": days, "new_due_date": next_date, "revive_stage": stage,
     }
 

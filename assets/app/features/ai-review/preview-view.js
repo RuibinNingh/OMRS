@@ -42,8 +42,8 @@ export function relatedPreview(item) {
     ${p.user_statement ? html`<blockquote>${p.user_statement}</blockquote>` : ''}
     ${p.session_id ? html`<p>复习计划：${p.session_id}${p.session_left != null ? `；提交后剩余 ${p.session_left} 道待反馈` : ''}</p>` : ''}
     ${rows.length ? html`<section class="arv-related"><h3>涉及 ${rows.length} 道题目</h3>${rows.map(row => html`<section class="arv-change"><h4>${row.uid || row.question_id || row.label || '关联题目'}</h4>
-      ${row.subject || row.category ? html`<p>${row.subject || ''} / ${row.category || ''}${row.source ? ` · ${row.source === 'proficiency' ? '熟练度' : '到期推荐'}` : ''}</p>` : ''}
+      ${row.subject || row.category ? html`<p>${row.subject || ''} / ${row.category || ''}${row.source ? ` · ${row.source === 'proficiency' ? '巩固' : '到期推荐'}` : ''}</p>` : ''}
       ${row.before || row.after ? html`<div class="arv-diff"><div><h4>当前标记</h4><p>${list(row.before)}</p></div><div class="arv-after"><h4>修改后标记</h4><p>${list(row.after)}</p></div></div>` : ''}
       ${row.is_correct != null ? html`<p>${row.is_correct ? '答对' : '答错'} · 自评分 ${row.sub_score}</p>` : ''}
-      ${row.mastery_before != null ? html`<p>预计熟练度：${Math.round(row.mastery_before * 100)}% → ${Math.round(row.mastery_after * 100)}%${row.state ? ` · ${row.state}` : ''}</p>` : ''}</section>`)}</section>` : ''}`;
+      ${row.pre_recall != null && row.post_recall != null ? html`<p>预计回忆：${Math.round(row.pre_recall * 100)}% → ${Math.round(row.post_recall * 100)}%${row.state ? ` · ${row.state}` : ''}</p>` : ''}</section>`)}</section>` : ''}`;
 }

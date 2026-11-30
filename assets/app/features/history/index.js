@@ -216,7 +216,7 @@ function createController(root, ctx) {
       const reason = await prompt(kind === 'retract' ? '撤销原因' : '恢复原因');
       if (reason === null) return null;
       if (kind === 'retract' && !await confirm(`撤销整个 Session「${sid}」？`, {
-        hint: '该 Session 下的反馈也会撤销，题目熟练度与复习日期会重新计算。', okText: '撤销 Session', danger: true,
+        hint: '该 Session 下的反馈也会撤销，题目回忆与复习日期会重新计算。', okText: '撤销 Session', danger: true,
       })) return null;
       return { path: `/api/history/session/${kind}`, payload: { session_id: sid, reason } };
     });

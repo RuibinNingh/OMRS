@@ -198,6 +198,15 @@ class ToolsTest(unittest.TestCase):
         self.assertIn("![[a.png]]", new)
         self.assertEqual(old, "旧题面\n![[a.png]]")
 
+    def test_feedback_preview_exposes_recall_and_next_review_without_new_facts(self):
+        quantities = len(read_commits(self.vault))
+        item = write.predict_feedback(self.vault, [{"uid": "函数1", "sub_score": 8, "is_correct": True}])[0]
+        self.assertIsNone(item["pre_recall"])
+        self.assertGreater(item["post_recall"], .9)
+        self.assertEqual(item["next_review_days"], 16)
+        self.assertTrue(datetime.date.fromisoformat(item["next_review_date"]))
+        self.assertEqual(len(read_commits(self.vault)), quantities)
+
     def test_create_session_feedback_and_new_question_revert(self):
         out, _ = self.agent("run_c", write.create_review_session, {"items": [{"uid": "函数1", "source": "due"}, {"uid": "函数2", "source": "due"}]})
         sid = out["result"]["session_id"]

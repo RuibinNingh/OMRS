@@ -277,15 +277,15 @@ test('加题对话框：筛选条件与旧 boardAddFilterState 同义；已在�
   assert.equal(f.text, 'sin');
   assert.equal(f.knowledgeTag, '诱导公式');
   assert.deepEqual([f.labelMode, f.suspended, f.sort], ['any', '', 'mastery-asc']);
-  const visible = [{ uid: 'a', mastery: .5 }, { uid: 'b' }, { uid: 'c' }];
+  const visible = [{ uid: 'a', recall: .5 }, { uid: 'b' }, { uid: 'c' }];
   const rows = S.addRows(visible, new Set(['a']), new Set(['c']));
   assert.deepEqual(rows.map(r => [r.uid, r.in, r.on]), [['a', true, true], ['b', false, false], ['c', false, true]]);
-  assert.equal(rows[0].mastery, 50);
+  assert.equal(rows[0].recall, 50);
   assert.deepEqual([...S.addSelectAll(visible, new Set(['a']), new Set())].sort(), ['b', 'c']);
 });
 
 test('排序菜单：boardSortItems 返回新数组，未知选项按科目 / 分类 / UID', () => {
-  const items = [{ uid: 'z', subject: '物理', mastery: .9, due_date: '', added_at: '2' }, { uid: 'a', subject: '数学', mastery: .1, due_date: '2026-01-01', added_at: '1' }];
+  const items = [{ uid: 'z', subject: '物理', recall: .9, next_review_date: '', added_at: '2' }, { uid: 'a', subject: '数学', recall: .1, next_review_date: '2026-01-01', added_at: '1' }];
   assert.deepEqual(boardSortItems(items, 'mastery').map(i => i.uid), ['a', 'z']);
   assert.deepEqual(boardSortItems(items, 'due').map(i => i.uid), ['a', 'z']);
   assert.deepEqual(boardSortItems(items, 'added').map(i => i.uid), ['a', 'z']);

@@ -154,6 +154,7 @@ export const page = {
     backupExport: () => storage?.backupExport(),
     saveTuning: () => tuning?.save(),
     checkTuning: () => tuning?.check(),
+    restoreWeights: () => tuning?.restoreWeights(),
     backupPick: () => root?.querySelector('#opt-import-file')?.click(),
     backupImport: ({ event }) => storage?.backupImport(event),
     scanImages: () => storage?.scanImages(),

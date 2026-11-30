@@ -86,7 +86,7 @@ function createController(root, ctx) {
     s.deleting.add(id);
     paint();
     try {
-      const ok = await confirm(`删除调度「${id}」？`, { hint: '删除后该计划将从已有计划中移除，题目可重新安排复习。若已录入反馈，这些反馈也会一并撤销，并重新计算熟练度和复习日期。题目正文保留，可在历史记录中恢复该 Session。', okText: '删除调度', danger: true });
+      const ok = await confirm(`删除调度「${id}」？`, { hint: '删除后该计划将从已有计划中移除，题目可重新安排复习。若已录入反馈，这些反馈也会一并撤销，并重新计算回忆和复习日期。题目正文保留，可在历史记录中恢复该 Session。', okText: '删除调度', danger: true });
       if (!ok) return;
       const res = await deleteSession(id);
       if (!res.ok) { toast(`删除失败：${res.error}`, { kind: 'error' }); return; }

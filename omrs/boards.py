@@ -497,7 +497,7 @@ def print_hash_for_content(content: str) -> str:
 
 
 class _Resolver:
-    """一次性读取题目与熟练度 SQL 投影，稳定身份缺失不得回退。"""
+    """读取题目投影和复习状态，按稳定身份解析展示板引用。"""
 
     def __init__(self, vault: str):
         self.vault = vault
@@ -531,6 +531,8 @@ class _Resolver:
                     "file_path": row.get("File_Path", ""),
                 }
         self._hash_cache = {}
+        self._review_plan = None
+        self._review_by_id = {}
 
     def record(self, item: dict):
         if item.get("question_id"):
@@ -554,6 +556,20 @@ class _Resolver:
         self._hash_cache[file_path] = value
         return value
 
+    def _review_fields(self, question_id, row):
+        from .planner_repository import load_plan
+        from .scheduling import resolve_review_fields
+
+        if self._review_plan is None:
+            self._review_plan = load_plan(self.vault)
+            self._review_by_id = {item["question_id"]: item for item in self._review_plan.items}
+        plan = self._review_plan
+        if question_id in self._review_by_id:
+            item = self._review_by_id[question_id]
+            return item["recall"], item["next_review_date"]
+        fields = resolve_review_fields(row, plan.tuning, plan.today, plan.state["kappa"], plan.state["target_recall"])
+        return fields["Recall"], fields["Due_Date"]
+
     def detail(self, item: dict, printed_index: dict) -> dict:
         record = self.record(item)
         printed = printed_index.get(item.get("question_id"))
@@ -565,8 +581,10 @@ class _Resolver:
                 "subject": "",
                 "category": "",
                 "difficulty": "",
+                "recall": None,
                 "mastery": 0.0,
                 "due_date": "",
+                "next_review_date": "",
                 "labels": [],
                 "printed": bool(printed),
                 "printed_page": printed.get("page") if printed else None,
@@ -577,10 +595,7 @@ class _Resolver:
         question_id = record.get("question_id") or item.get("question_id", "")
         printed = printed_index.get(question_id)
         changed = bool(printed and printed.get("hash") and self.print_hash(record) != printed["hash"])
-        try:
-            mastery = float(row.get("Mastery", 0) or 0)
-        except (TypeError, ValueError):
-            mastery = 0.0
+        recall, next_review = self._review_fields(question_id, row)
         return {
             **item,
             "question_id": question_id,
@@ -591,8 +606,10 @@ class _Resolver:
             "subject": record.get("subject") or row.get("Subject", ""),
             "category": record.get("category") or row.get("Category", ""),
             "difficulty": record.get("difficulty", row.get("Metadata_Difficulty", row.get("Difficulty", ""))),
-            "mastery": mastery,
-            "due_date": row.get("Due_Date", ""),
+            "recall": recall,
+            "mastery": recall if recall is not None else 0,
+            "due_date": next_review,
+            "next_review_date": next_review,
             "labels": labels,
             "printed": bool(printed),
             "printed_page": printed.get("page") if printed else None,

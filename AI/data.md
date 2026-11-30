@@ -274,7 +274,7 @@ Markdown `# 历史` 不作为算法输入，也不会由反馈流程追加。`/a
 | `draft_train_default` | bool | 新聊天图片的训练开关初值，默认 false；不覆盖已有图 |
 | `draft_force_crop` | bool | 新建有来源图的全文字草稿也生成强制训练任务，默认 false；不影响入库 |
 | `draft_discard_keep_days` | int | 丢弃草稿保留天数，默认 7；清理仍检查共享引用 |
-| `tuning` | object | 算法可调参数覆盖，含五档正整数数组 `revive_intervals_days`；旧连对／复燃计算参数兼容读取但无效，保存时清理；校验见 `AI/algorithm.md` §9 |
+| `tuning` | object | 算法可调参数覆盖，包括记忆权重、评分阈值、练习量、目标回忆范围和复核档位阈值。废弃键在保存时清理，校验见 `AI/algorithm.md` |
 | `ai_base_url` | string | AI 接口基础地址（OpenAI 兼容，如 `https://api.openai.com/v1`） |
 | `ai_api_key` | string | AI 接口密钥（Bearer），仅存本机 |
 | `ai_model` | string | 默认 AI 模型名；需支持图片输入，如 `gpt-4o` |
@@ -290,7 +290,7 @@ Markdown `# 历史` 不作为算法输入，也不会由反馈流程追加。`/a
 | `inbox_auto_on_upload` | bool | 上传后自动排队处理，默认 `false` |
 | `inbox_discard_keep_days` | int | 丢弃原图保留天数，默认 `7` |
 
-SQLite `active_config` 是完整运行时事实源，`config.json` 是镜像和手改后重启的入口。`save_config()` 按顶层键合并并验证完整候选，返回发布`revision`、`mirror_pending`、完整`tuning_effective`及实际`recalculation`结果。算法参数变化在同一事务内流式重算全部历史、发布投影与 policy hash、脱敏审计、活动配置及`storage_meta`重算摘要；失败保留旧值。重算摘要含状态、题量、有效反馈量、耗时、policy hash和投影版本，不含秘密。读取配置版本与摘要使用同一SQL读事务，跨进程不能读到混合版本。后续修正和 `state.restore` 也采用当前参数。AI、收件箱与算法保存即生效；改变监听地址仍需重启。
+SQLite `active_config` 是完整运行时事实源，`config.json` 是镜像和手改后重启的入口。`save_config()` 按顶层键合并并验证完整候选，返回发布`revision`、`mirror_pending`、完整 `tuning_effective`、`tuning_defaults` 与实际 `recalculation` 结果。算法参数变化在同一事务内流式重算全部历史、发布投影与 policy hash、脱敏审计、活动配置及`storage_meta`重算摘要；失败保留旧值。重算摘要含状态、题量、有效反馈量、耗时、policy hash和投影版本，不含秘密。读取配置版本与摘要使用同一SQL读事务，跨进程不能读到混合版本。后续修正和 `state.restore` 也采用当前参数。AI、收件箱与算法保存即生效；改变监听地址仍需重启。
 
 镜像在短`BEGIN IMMEDIATE`写事务中复查活动版本，使用0600临时文件、fsync和原子替换，只有最新版本能写回；旧发布者返回`superseded:true`及最新状态。Windows目录刷盘复用生命周期平台适配，不新增依赖。镜像失败时数据库已生效，返回 `mirror_pending:true`；监听前先补镜像，正常手改通过同一发布路径导入。待同步时发现第三方不同编辑会保留原文件和`.active-conflict.json`，接口返回`mirror_conflict:true`，启动前报冲突；镜像缺失直接从活动配置修复。配置审计只存变更键名和算法参数，不存 API 密钥。
 

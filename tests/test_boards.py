@@ -30,6 +30,8 @@ from omrs.boards import (
 )
 from omrs.creation import create_question
 from omrs.exporting import export_board_html
+from omrs.feedback import process_feedback
+from omrs.stats import get_stats
 from omrs.question_ops import delete_question, move_question, save_question_markdown, suspend_question, get_question_raw
 
 
@@ -57,6 +59,20 @@ class BoardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as vault:
             board = create_board(vault, "对半板")
             self.assertEqual(board["print"]["note_ratio"], 0.5)
+
+    def test_board_details_share_the_current_recommendation_recall(self):
+        with tempfile.TemporaryDirectory() as vault:
+            question = create_question(vault, "数学", "代数", 8, question_text="合成题")
+            board = create_board(vault, "回忆状态", [question["uid"]])
+            self.assertIsNone(get_board(vault, board["id"])["items"][0]["recall"])
+            result = process_feedback(vault, [{"question_id": question["question_id"], "sub_score": 8,
+                                               "is_correct": True}])[0]
+            detail = get_board(vault, board["id"])["items"][0]
+            stats = get_stats(vault)["items"][0]
+            self.assertEqual(detail["recall"], stats["recall"])
+            self.assertEqual(detail["next_review_date"], result["next_review_date"])
+            self.assertEqual(detail["difficulty"], 8)
+            self.assertNotIn("ef", detail)
 
     def test_locked_layout_change_clears_printed_state(self):
         with tempfile.TemporaryDirectory() as vault:

@@ -1,6 +1,6 @@
 /** 攻克状态的只读派生；当前击杀题数、累计击杀成绩和复核档位分别统计。 */
 const number = value => Number(value) || 0;
-export const killed = item => !!item.is_killed || number(item.mastery) >= 1 || String(item.tag || '').includes('已击杀');
+export const killed = item => !!item.is_killed || String(item.tag || '').includes('已击杀');
 export const FILTERS = [
   { key: 'all', label: '全部题目', match: () => true },
   { key: 'killed', label: '已击杀', match: killed },
@@ -21,7 +21,7 @@ export function progressSummary(items = []) {
     everKilled: active.filter(item => number(item.kill_count) > 0).length,
     stages: Array.from({ length: 5 }, (_, i) => {
       const stage = i + 1;
-      const count = mastered.filter(item => Math.max(1, Math.min(5, number(item.revive_stage))) === stage).length;
+      const count = mastered.filter(item => Math.max(1, Math.min(5, number((item.stage ?? item.revive_stage)))) === stage).length;
       return { key: String(stage), label: `第 ${stage} 档`, value: count, display: `${count} 题`,
         pct: mastered.length ? count / mastered.length * 100 : 0, tone: 'success' };
     }),

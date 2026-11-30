@@ -1,50 +1,67 @@
 /** 学习参数表单的范围与重算回执。数值由服务端有效配置提供。 */
+const integer = (key, label, min, max) => ({ key, label, min, max, step: 1 });
+const decimal = (key, label, min, max, exclusiveMin = false) => ({ key, label, min, max, exclusiveMin, step: 'any' });
+export const BASIC_COUNT = 6;
 export const TUNING_FIELDS = [
-  { key: 'high_score_threshold', label: '高分阈值', min: 0, max: 10, step: 1, hint: '主观分达到此值视为高分' },
-  { key: 'revive_intervals_days', label: '五档复核间隔（天）', kind: 'intervals', hint: '用逗号分隔五个递增正整数，如 7,21,60,120,180；一次高分答对即可击杀' },
-  { key: 'ef_cold_attempts', label: '冷启动复习次数', min: 0, step: 1, hint: '达到此次数前保持难度系数' },
-  { key: 'leech_fail_threshold', label: '顽固题连错次数', min: 1, step: 1, hint: '连续答错达到此次数视为顽固题' },
-  { key: 'decay_mastery_factor', label: '熟练度衰减系数', min: 0, exclusiveMin: true, step: 'any' },
-  { key: 'decay_base', label: '衰减基础天数', min: 0, exclusiveMin: true, step: 'any' },
-  { key: 'ef_up', label: '答对难度系数增量', min: 0, step: 'any' },
-  { key: 'ef_down', label: '答错难度系数减量', min: 0, step: 'any' },
-  { key: 'priority_days_divisor', label: '优先级天数基准', min: 0, exclusiveMin: true, step: 'any' },
-  { key: 'priority_days_weight', label: '优先级天数权重', min: 0, step: 'any' },
-  { key: 'attack_bonus', label: '待攻克优先级加成', min: 0, step: 'any' },
-  { key: 'attack_mastery_threshold', label: '待攻克熟练度阈值', min: 0, step: 'any' },
-  { key: 'proficiency_factor', label: '熟练答对折中系数', min: 0, exclusiveMin: true, max: 1, step: 'any' },
-  { key: 'leech_priority_bonus', label: '顽固题优先级加成', min: 0, step: 'any' },
-  { key: 'label_bonus_cap', label: '标记优先级加成上限', min: 0, step: 'any' },
-  { key: 'revive_priority_bonus', label: '复燃题优先级加成', min: 0, step: 'any' },
-  { key: 'kill_demote_factor', label: '复燃答错降级系数', min: 0, max: 1, step: 'any' },
+  integer('weekday_capacity', '工作日题量', 0, 100),
+  integer('weekend_capacity_default', '周末默认题量', 0, 100),
+  decimal('target_recall_min', '目标回忆下限', 0.5, 0.97),
+  decimal('target_recall_max', '目标回忆上限', 0.5, 0.97),
+  decimal('new_share_min', '新题占比下限', 0, 1),
+  decimal('new_share_max', '新题占比上限', 0, 1),
+  { key: 'memory_weights', label: '记忆参数', kind: 'weights', hint: '用逗号分隔 19 个数，可恢复默认。保存后重算历史。' },
+  integer('high_score_threshold', '高分阈值', 1, 10),
+  integer('easy_score_threshold', '很熟阈值', 2, 11),
+  integer('capacity_window_days', '练习量统计天数', 14, 84),
+  integer('new_backlog_clear_days', '新题消化目标天数', 7, 180),
+  integer('fresh_days', '新错题天数', 1, 30),
+  decimal('relearn_cap', '重练题占比上限', 0, 1),
+  decimal('subject_decay', '同科题优先度递减系数', 0, 1, true),
+  integer('leech_fail_threshold', '顽固题连错次数', 1),
+  decimal('leech_value_factor', '顽固题优先度折扣', 0, 1),
+  decimal('label_bonus_cap', '标记优先度加成上限', 0),
+  integer('calibration_window', '记忆校准反馈样本数', 30, 1000),
+  decimal('kappa_min', '校准系数下限', 0.1, 1),
+  decimal('kappa_max', '校准系数上限', 1, 5, true),
+  { key: 'kill_stage_thresholds_days', label: '击杀档位稳定度阈值（天）', kind: 'intervals', hint: '用逗号分隔四个严格递增的正整数。' },
 ];
+
+export const validIntervals = values => Array.isArray(values) && values.length === 4 && values.every((value, index) =>
+  Number.isSafeInteger(value) && value > 0 && (!index || value > values[index - 1]));
+
+export const validWeights = values => Array.isArray(values) && values.length === 19 && values.every((value, index) =>
+  Number.isFinite(value) && (index === 7 ? value >= 0 && value <= 1 : value > 0));
+
+export const validField = (field, value) => {
+  if (field.kind === 'intervals') return validIntervals(value);
+  if (field.kind === 'weights') return validWeights(value);
+  return Number.isFinite(value) && (field.step !== 1 || Number.isInteger(value))
+    && (field.exclusiveMin ? value > field.min : value >= field.min) && (field.max == null || value <= field.max);
+};
 
 export function readTuning(valueOf) {
   const tuning = {};
   for (const field of TUNING_FIELDS) {
     const raw = String(valueOf(field.key) ?? '').trim();
-    if (field.kind === 'intervals') {
-      const values = raw.split(/[,，]/).map(part => part.trim() ? Number(part) : NaN);
-      if (!validIntervals(values)) throw new Error('复核间隔必须是五个严格递增的正整数');
-      tuning[field.key] = values;
-      continue;
-    }
-    const value = Number(raw);
-    if (!raw || !Number.isFinite(value)) throw new Error(`${field.label}必须是有效数字`);
-    if (field.step === 1 && !Number.isInteger(value)) throw new Error(`${field.label}必须是整数`);
-    if (value < field.min || (field.exclusiveMin && value === field.min)) throw new Error(`${field.label}必须${field.exclusiveMin ? '大于' : '不小于'}${field.min}`);
-    if (field.max !== undefined && value > field.max) throw new Error(`${field.label}不能大于${field.max}`);
+    const value = field.kind ? raw.split(/[,，]/).map(part => part.trim() ? Number(part) : NaN) : raw ? Number(raw) : NaN;
+    if (!validField(field, value)) throw new Error(`请检查「${field.label}」的格式和范围`);
     tuning[field.key] = value;
   }
+  if (tuning.high_score_threshold >= tuning.easy_score_threshold) throw new Error('高分阈值必须小于很熟阈值');
+  if (tuning.target_recall_min >= tuning.target_recall_max) throw new Error('目标回忆下限必须小于上限');
+  if (tuning.new_share_min > tuning.new_share_max) throw new Error('新题占比下限不能超过上限');
+  if (tuning.kappa_min >= 1) throw new Error('校准系数下限必须小于 1');
   return tuning;
 }
 
-export const validIntervals = values => Array.isArray(values) && values.length === 5 && values.every((value, index) =>
-  Number.isSafeInteger(value) && value > 0 && (!index || value > values[index - 1]));
-
-export const tuningMatches = (effective, requested) => TUNING_FIELDS.every(field => field.kind === 'intervals'
-  ? validIntervals(effective?.[field.key]) && validIntervals(requested?.[field.key]) && effective[field.key].every((value, i) => value === requested[field.key][i])
-  : typeof effective?.[field.key] === 'number' && effective[field.key] === requested?.[field.key]);
+export function tuningMatches(effective, requested) {
+  return TUNING_FIELDS.every(field => {
+    const current = effective?.[field.key], intended = requested?.[field.key];
+    return validField(field, current) && (field.kind
+      ? validField(field, intended) && current.every((value, i) => value === intended[i])
+      : current === intended);
+  });
+}
 
 export function recalculationText(data) {
   const result = data?.recalculation;

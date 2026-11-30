@@ -15,7 +15,7 @@ export const SUGS = {
   plan: { label: '排今天的复习，8 道以内', icon: 'calendar', text: '帮我把今天要复习的题排出来，8 道以内。' },
   weak: { label: '最近哪块最弱？', icon: 'chart', text: '最近哪块最弱？' },
   period: { label: '找「周期」相关的题', icon: 'search', text: '找一下和「周期」有关的题' },
-  label: { label: '低熟练度的题标「考前必看」', icon: 'tag', text: '把熟练度低于 30% 的题都标上「考前必看」' },
+  label: { label: '低回忆的题标「考前必看」', icon: 'tag', text: '把回忆低于 30% 的题都标上「考前必看」' },
 };
 
 const STATUS = {

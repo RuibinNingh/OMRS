@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from omrs import config_repository as repository
-from omrs.common import (MASTERY_HEADERS, config_path, load_config, mastery_path,
+from omrs.common import (DEFAULT_TUNING, MASTERY_HEADERS, config_path, load_config, mastery_path,
                          save_config, save_csv)
 from omrs.data_repository import history_rows, mastery_rows
 from omrs.feedback import process_feedback
@@ -199,6 +199,10 @@ class ConfigPublicationTests(unittest.TestCase):
         self.assertNotIn("ai_api_key", public)
         self.assertTrue(public["ai_api_key_configured"])
         self.assertEqual(public["tuning_effective"], result["tuning_effective"])
+        self.assertEqual(public["tuning_defaults"], DEFAULT_TUNING)
+        self.assertEqual(result["tuning_defaults"], DEFAULT_TUNING)
+        self.assertEqual(set(public["tuning_effective"]), set(DEFAULT_TUNING))
+        self.assertNotIn("revive_intervals_days", public["tuning_effective"])
         self.assertEqual(public["policy_hash"], public["recalculation"]["policy_hash"])
         with connect(self.vault) as db:
             saved = json.loads(db.execute("SELECT value FROM storage_meta WHERE key='config.recalculation'").fetchone()[0])

@@ -3,9 +3,9 @@ import { questionKey } from '../../domain/question/ref.js';
 import { ENTRY_DATE_DEFAULTS, ENTRY_DATE_SORTS, entryDateChip, entryDateRange } from '../../domain/entry-date.js';
 /**
  * 复习调度 ·「安排复习」工作区的状态与纯函数（原 assets/recommend_v2.js，规则与文案原样），node 单测全覆盖。
- * - 候选来自 /api/recommend（到期 due + 熟练度 proficiency，带 _source）；筛选语义与题库、导出共用（domain/items 的 filterAll，
+ * - 候选来自 /api/recommend（到期 due + 回忆 proficiency，带 _source）；筛选语义与题库、导出共用（domain/items 的 filterAll，
  *   即旧 core.js 的 filterItems），推荐排序下恢复服务端顺序，再按推荐方式排：均衡 = 各来源内按科目轮选、到期优先 = 先到期、
- *   薄弱优先 = 先熟练度来源。
+ *   薄弱优先 = 先回忆来源。
  * - 选择是 uid → 候选 的 Map，筛选变化不清空；重拉时去掉已不可安排的题并报数量。
  */
 export const FIELDS = [
@@ -31,7 +31,7 @@ export function writeView(storage, view) { try { storage?.setItem(VIEW_KEY, view
 
 const num = (value, fallback) => (value === '' || value == null ? fallback : Number(value));
 
-/** 页面筛选 → 共享 filterItems 的条件（熟练度仍是 0–100 的百分数，filterCandidates 里再换算）。 */
+/** 页面筛选 → 共享 filterItems 的条件（回忆仍是 0–100 的百分数，filterCandidates 里再换算）。 */
 export function sharedFilters(f, today) {
   return { text: String(f.text || '').trim().toLowerCase(), subject: f.subject, category: f.category, tag: f.tag, knowledgeTag: f.ktag,
     labels: [...(f.labels || [])], labelMode: f.labelMode || 'any', difficultyMin: num(f.diffMin, 1), difficultyMax: num(f.diffMax, 10),
@@ -104,7 +104,7 @@ export function mergeLoaded(raw, selected) {
   return { data, selected: next, removed };
 }
 
-/** 选题理由：复燃 → 熟练度来源 → 到期天数。 */
+/** 选题理由：复燃 → 回忆来源 → 到期天数。 */
 export function reason(item, days) {
   if (item.is_revived) return item.next_revive_date ? `复燃 · 第 ${Number(item.revive_stage) || 1} 档复核到期` : '复燃 · 待复核';
   if (item._source === 'proficiency') return `提前巩固${days == null ? '' : ` · ${days} 天后到期`}`;

@@ -4,9 +4,9 @@ import { fallbackTree, folderStats, treeSummary, matches, formatSize, treePaths 
 import { view } from '../../assets/app/features/catalog/view.js';
 
 const items = [
-  { uid: '隐圆模型1', path: '错题/数学/隐圆模型/隐圆模型1.md', mastery: .2, decayed_mastery: .18, due_date: 'past' },
-  { uid: '隐圆模型2', path: '错题/数学/隐圆模型/隐圆模型2.md', mastery: .9, decayed_mastery: .88 },
-  { uid: '动能定理1', path: '错题/物理/动能定理/动能定理1.md', mastery: .5, decayed_mastery: .45, is_leech: true },
+  { uid: '隐圆模型1', path: '错题/数学/隐圆模型/隐圆模型1.md', recall: .18, due_date: 'past' },
+  { uid: '隐圆模型2', path: '错题/数学/隐圆模型/隐圆模型2.md', recall: .88 },
+  { uid: '动能定理1', path: '错题/物理/动能定理/动能定理1.md', recall: .45, is_leech: true },
 ];
 const due = item => item.due_date === 'past' ? -1 : 9;
 const tree = fallbackTree(items);
@@ -21,16 +21,16 @@ test('后备树按题目路径建立层级并排序', () => {
   assert.equal(tree.file_count, 3);
 });
 
-test('文件夹统计叠加待复习、顽固题和衰减熟练度', () => {
+test('文件夹统计叠加待复习、顽固题和衰减回忆', () => {
   const stats = folderStats(items, due);
-  assert.deepEqual(stats.get('错题/数学/隐圆模型'), { count: 2, masterySum: 1.06, killed: 0, due: 1, leech: 0 });
+  assert.deepEqual(stats.get('错题/数学/隐圆模型'), { count: 2, reviewed: 2, recallSum: 1.06, killed: 0, due: 1, leech: 0 });
   assert.equal(stats.get('错题/物理').leech, 1);
   assert.equal(stats.get('错题').count, 3);
 });
 
-test('已击杀题不进入待复习计数', () => {
-  const rows = folderStats([{ path: '错题/数学/A.md', mastery: 1, due_date: 'past' }], due);
-  assert.equal(rows.get('错题/数学').due, 0);
+test('已击杀题需要复核时计入待复习', () => {
+  const rows = folderStats([{ path: '错题/数学/A.md', recall: 0.5, tag: '已击杀', due_date: 'past' }], due);
+  assert.equal(rows.get('错题/数学').due, 1);
   assert.equal(rows.get('错题/数学').killed, 1);
 });
 
@@ -76,9 +76,9 @@ test('折叠后孙节点不渲染；搜索自动展开命中分支', () => {
 });
 
 test('文件名和路径经过转义，模板没有行内事件与样式', () => {
-  const unsafe = fallbackTree([{ uid: "A'B", path: '错题/数学/<题>.md', mastery: .5 }]);
+  const unsafe = fallbackTree([{ uid: "A'B", path: '错题/数学/<题>.md', recall: .5 }]);
   const s = { ...state(), tree: unsafe, open: new Set(treePaths(unsafe)), stats: new Map() };
-  const markup = String(view(s, [{ uid: "A'B", path: '错题/数学/<题>.md', mastery: .5 }], due));
+  const markup = String(view(s, [{ uid: "A'B", path: '错题/数学/<题>.md', recall: .5 }], due));
   assert.match(markup, /&lt;题&gt;\.md/);
   assert.doesNotMatch(markup, /<题>| on\w+=| style=/);
 });

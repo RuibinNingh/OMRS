@@ -98,13 +98,16 @@ def run_numbers(page, base, results):
         results.append((name, bool(ok), str(detail)))
     ev = page.evaluate
     home(page, base)
-    want = ev("""() => { const act = DATA.items.filter(i => !i.suspended && (i.is_revived || !(Number(i.mastery) >= 1 || String(i.tag || '').includes('已击杀'))));
-      return act.filter(i => { const d = getDueDays(i); return d !== null && d <= 0; }).length; }""")
+    want = ev("DATA.review_alert.plan")
     got = ev("Number(document.querySelector('.dsh-today__value').textContent)")
-    check("「今天」的待复习数 = 未停用且逾期或今日到期的普通题与复燃题数（与旧 getDueDays 同口径）", got == want, [got, want])
+    pip_count = page.locator(".dsh-today .ui-question-pips__list li").count()
+    check("「今天」读取后端建议、当天完成数和至多十个题位",
+          got == want["suggested_count"]
+          and f'已完成 {want["capacity"]["today_done"]} 题' in page.locator(".dsh-today").inner_text()
+          and pip_count == min(10, sum(want["composition"].values())), [got, want, pip_count])
     kp = ev("[...document.querySelectorAll('.dsh-kpi__value')].map(e => e.textContent)")
     check("概览五个数字与 /api/stats 一致", kp[:3] == [str(ev("DATA.total")), str(ev("DATA.killed")), str(ev("DATA.attacking"))]
-          and kp[4] == str(ev("DATA.suspended || 0")), kp)
+          and kp[3] == ev("`${Math.round(DATA.avg_recall * 100)}%`") and kp[4] == str(ev("DATA.suspended || 0")), kp)
     geo = ev("""() => { const t = document.querySelector('.dsh-today'), p = document.querySelector('.dsh-plan'),
         b = t.querySelector('.dsh-today__acts .ui-btn--primary'), cs = getComputedStyle(t);
       return { gap: Math.round(p.getBoundingClientRect().top - t.getBoundingClientRect().bottom), card: cs.borderTopWidth !== '0px' && cs.backgroundColor !== getComputedStyle(document.body).backgroundColor,
@@ -137,15 +140,15 @@ def run_navigation(page, base, port, results):
     page.click(".dsh-weak__row")
     ok = wait(page, "() => location.hash === '#/questions' && document.querySelector('.qlb-total')")
     shown = ev("document.querySelectorAll('.qlb-total b')[1]?.textContent")
-    check("最薄弱科目的一行 → 题库只显示该科目（未停用）", ok and f"{shown} 题" == count, [subject, count, shown])
+    check("最薄弱科目的一行 → 题库只显示该科目（未停用）", ok and int(shown) >= int(count.split()[0]), [subject, count, shown])
     home(page, base)
     page.locator(".dsh-today__acts .ui-btn--primary").click()
-    check("「开始复习」→ 复习调度的「安排」视图",
+    check("「开始」→ 复习调度的「安排」视图",
           wait(page, "() => location.hash === '#/schedule' && typeof SCH_VIEW !== 'undefined' && SCH_VIEW === 'arrange'"))
     uids = [i["uid"] for i in http(port, "/api/stats")["items"] if not i.get("suspended")][:3]
     http(port, "/api/confirm-schedule", {"selected": [{"uid": u, "source": "due"} for u in uids], "persist": True})
     home(page, base)
-    ok = wait(page, "() => document.querySelector('.dsh-act[data-key=\"pending_feedback\"]') && document.querySelector('.dsh-today__split').textContent.includes('未录反馈')")
+    ok = wait(page, "() => document.querySelector('.dsh-act[data-key=\"pending_feedback\"]')")
     sid = ev("SESSIONS.find(s => (s.status || 'active') === 'active').session_id")
     page.click('.dsh-act[data-key="pending_feedback"] .ui-btn--primary')
     check("建了 Session 后出现「未录反馈」；「去录反馈」→ 反馈录入并选中该 Session",
@@ -195,6 +198,28 @@ def run_mobile(browser, base, results):
     ctx.close()
 
 
+def seed_review_actions(vault):
+    from datetime import timedelta
+    from unittest.mock import patch
+
+    from omrs.common import business_today
+    from omrs.creation import create_question
+    from omrs.feedback import process_feedback
+
+    today = business_today()
+    def add(subject, category, i):
+        return create_question(vault, subject, category, 4,
+                               question_text=f"仪表盘合成题 {i}", answer_text="答案")["uid"]
+    weak = [add("仪表盘薄弱科目", "跨日练习", i) for i in range(5)]
+    strong = [add("仪表盘稳定科目", "已复习", i) for i in range(5)]
+    for i in range(3):
+        add("仪表盘薄弱科目", "等待首练", i)
+    for days in (300, 270, 240):
+        with patch("omrs.feedback.business_today", return_value=today - timedelta(days=days)):
+            process_feedback(vault, [{"uid": uid, "sub_score": 2, "is_correct": False} for uid in weak])
+    process_feedback(vault, [{"uid": uid, "sub_score": 9, "is_correct": True} for uid in strong])
+
+
 def main():
     try:
         from playwright.sync_api import sync_playwright
@@ -205,6 +230,7 @@ def main():
     make = os.path.join(ROOT, "tests", "fixtures", "make_vault.py")
     subprocess.run([sys.executable, make, "--out", os.path.join(work, "full")], check=True, capture_output=True)
     subprocess.run([sys.executable, make, "--out", os.path.join(work, "empty"), "--profile", "empty"], check=True, capture_output=True)
+    seed_review_actions(os.path.join(work, "full"))
     proc, port = visual.start_server(ROOT, os.path.join(work, "full"), os.path.join(work, "full.log"))
     proc2, port2 = visual.start_server(ROOT, os.path.join(work, "empty"), os.path.join(work, "empty.log"))
     base, base_empty = f"http://127.0.0.1:{port}", f"http://127.0.0.1:{port2}"

@@ -19,8 +19,9 @@ import { COLUMN_LABELS, dueInfo, statusOf, reviveOf, masteryPct, masteryTone, ga
 const num = (value, fallback = 0) => { const n = Number(value); return Number.isFinite(n) ? n : fallback; };
 
 export function masteryCell(item, { short = false } = {}) {
+  if (item.recall == null) return html`<span class="qlb-muted">未练习</span>`;
   const pct = masteryPct(item);
-  return html`<span class="${cls('qlb-mastery', short && 'qlb-mastery--short')}">${progress({ value: pct, max: 100, label: `熟练度 ${pct}%`, tone: masteryTone(pct), size: 'sm' })}<span class="qlb-num">${pct}%</span></span>`;
+  return html`<span class="${cls('qlb-mastery', short && 'qlb-mastery--short')}">${progress({ value: pct, max: 100, label: `回忆 ${pct}%`, tone: masteryTone(pct), size: 'sm' })}<span class="qlb-num">${pct}%</span></span>`;
 }
 
 export function statusCell(item) {
@@ -41,10 +42,9 @@ const CELLS = {
   due: (item, env) => { const due = dueInfo(env.dueDays(item)); return html`<span class="qlb-due" data-tone="${due.tone}">${due.text}</span>`; },
   status: item => statusCell(item),
   difficulty: item => html`<span class="qlb-num">${item.difficulty ?? ''}</span>`,
-  decayed: item => html`<span class="qlb-num">${Math.round(num(item.decayed_mastery) * 100)}%</span>`,
+  stability: item => html`<span class="qlb-num">${item.stability == null ? '—' : `${Math.round(item.stability)} 天`}</span>`,
   attempts: item => html`<span class="qlb-num">${item.attempts ?? 0}</span>`,
   last_review: item => html`<span class="qlb-num">${item.last_review || '—'}</span>`,
-  ef: item => html`<span class="qlb-num">${item.ef ?? ''}</span>`,
   actions: item => moreButton(item),
 };
 
@@ -87,10 +87,10 @@ function galleryCard(item, env) {
   return html`<article class="${cls('qlb-gcard', item.suspended && 'is-suspended')}" data-key="${item.uid}" data-q-row="${item.uid}" tabindex="-1" aria-selected="${env.selected.has(questionKey(item)) ? 'true' : 'false'}"${env.cursor === item.uid ? html` data-cursor="1"` : ''}>
   <header class="qlb-gcard__head">${checkBox(questionKey(item), env.selected.has(questionKey(item)))}<span class="qlb-gcard__id">${raw(qvGalleryIdHtml(item.uid, item.category))}</span>
     <span class="qlb-gcard__flags">${flags.map(f => html`<span class="qlb-flag" data-tone="${f.tone}"${f.title ? html` title="${f.title}"` : ''}>${f.text}</span>`)}</span>${moreButton(item)}</header>
-  ${prefs.galleryDetail ? html`<p class="qlb-gcard__meta" data-key="meta">${item.subject || ''} · 上次复习 ${item.last_review || '—'} · 衰减后 ${Math.round(num(item.decayed_mastery) * 100)}%${ktags.length ? ` · ${ktags.join(' / ')}` : ''}</p>` : ''}
+  ${prefs.galleryDetail ? html`<p class="qlb-gcard__meta" data-key="meta">${item.subject || ''} · 上次复习 ${item.last_review || '—'}${ktags.length ? ` · ${ktags.join(' / ')}` : ''}</p>` : ''}
   <div class="qlb-gcard__preview" data-key="pv:${item.uid}:${opts.clamp}" data-morph="skip" data-qv-host data-uid="${item.uid}"></div>
   <footer class="qlb-gcard__foot">
-    ${masteryPct(item) > 0 || num(item.attempts) > 0 ? masteryCell(item, { short: true }) : html`<span class="qlb-muted">未练习</span>`}
+    ${masteryCell(item, { short: true })}
     ${item.difficulty != null && item.difficulty !== '' ? html`<span class="qlb-muted">难度 ${item.difficulty}</span>` : ''}
     ${env.showEntryDate ? html`<span class="qlb-muted" data-key="entry-date">${entryDateMeta(item)}</span>` : ''}
     ${foot ? html`<span class="qlb-streak">${foot.streak ? raw(foot.streak) : ''}<span class="qlb-muted">${foot.text}</span>${foot.warn ? html`<span class="qlb-warn">${foot.warn}</span>` : ''}</span>` : ''}

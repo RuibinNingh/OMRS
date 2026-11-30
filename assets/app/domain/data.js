@@ -10,8 +10,8 @@
 import { get } from '../core/api.js';
 
 const EMPTY = () => ({
-  total: 0, killed: 0, attacking: 0, avg_mastery: 0, suspended: 0, items: [],
-  subject_dist: {}, difficulty_dist: {}, mastery_histogram: {}, daily_trend: {}, recent_activity: {}, review_alert: {}, scatter_data: [],
+  total: 0, killed: 0, attacking: 0, avg_recall: 0, suspended: 0, items: [],
+  subject_dist: {}, difficulty_dist: {}, recall_histogram: {}, daily_trend: {}, recent_activity: {}, review_alert: {}, scatter_data: [],
 });
 
 let snapshot = null;

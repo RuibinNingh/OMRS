@@ -143,9 +143,7 @@ export function createInstantController(root, ctx, services = {}) {
         paint();
         return;
       }
-      const due = filterPractice(res.data?.due, s.filters);
-      const proficiency = filterPractice(res.data?.proficiency, s.filters);
-      S.startRound(s, S.mergeRecommendations({ due, proficiency }, s.filters.count));
+      S.startRound(s, filterPractice(res.data?.today?.items, s.filters));
       if (s.queue.length) await io.ensureDetail(s.queue[0].uid, s.queue[0].question_id);
       if (!validLoad(token)) return;
       paint();

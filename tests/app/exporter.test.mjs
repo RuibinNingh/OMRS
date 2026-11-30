@@ -7,9 +7,9 @@ import { requestExport } from '../../assets/app/domain/exporting.js';
 import { filterAll } from '../../assets/app/domain/items.js';
 
 const items = [
-  { uid: 'a', subject: '数学', category: '函数', tag: '#状态/待攻克', knowledge_tags: ['单调'], labels: ['易错'], mastery: 0.5, difficulty: 3 },
-  { uid: 'b', subject: '物理', category: '力学', tag: '#状态/已击杀', knowledge_tags: [], labels: ['易错', '考前'], mastery: 0.1, difficulty: 8 },
-  { uid: 'c', subject: '数学', category: '几何', tag: '#状态/待攻克', mastery: 0.9, difficulty: 5, suspended: true },
+  { uid: 'a', subject: '数学', category: '函数', tag: '#状态/待攻克', knowledge_tags: ['单调'], labels: ['易错'], recall: 0.5, difficulty: 3 },
+  { uid: 'b', subject: '物理', category: '力学', tag: '#状态/已击杀', knowledge_tags: [], labels: ['易错', '考前'], recall: 0.1, difficulty: 8 },
+  { uid: 'c', subject: '数学', category: '几何', tag: '#状态/待攻克', recall: 0.9, difficulty: 5, suspended: true },
 ];
 const uids = f => X.filterExport(items, { ...X.emptyExportFilters(), ...f }, filterAll).map(i => i.uid);
 

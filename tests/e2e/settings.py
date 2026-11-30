@@ -52,18 +52,19 @@ def run_tuning(page, results):
         results.append((label, bool(ok), ''))
 
     check('学习参数从服务端有效配置读取', wait(page, "() => !document.querySelector('#st-tuning-save')?.disabled")
-          and page.locator('#st-tuning-card input[type=number]').count() == 16
-          and page.locator('#st-tuning-revive_intervals_days').input_value() == '7,21,60,120,180')
+          and page.locator('#st-tuning-card input[type=number]').count() == 19
+          and page.locator('#st-tuning-kill_stage_thresholds_days').input_value() == '14,45,90,150')
+    page.locator('.st-tuning-advanced summary').click()
     page.fill('#st-tuning-high_score_threshold', '8')
     pending = []
     page.route('**/api/config', lambda route: pending.append(route) if route.request.method == 'POST' else route.continue_())
     page.click('#st-tuning-save')
-    check('调参等待完整历史重算并锁定表单', wait(page, "() => document.querySelector('#st-tuning-status')?.textContent.includes('重算全部历史')")
+    check('调参等待完整历史重算并锁定表单', wait(page, "() => document.querySelector('#st-tuning-status')?.textContent.includes('正在保存调度参数')")
           and page.locator('#st-tuning-save').is_disabled()
           and page.locator('#st-tuning-high_score_threshold').is_disabled())
     route = pending.pop()
     payload = route.request.post_data_json
-    check('调参提交完整合法参数', len(payload['tuning']) == 17 and payload['tuning']['revive_intervals_days'] == [7, 21, 60, 120, 180] and payload['tuning']['high_score_threshold'] == 8)
+    check('调参提交完整合法参数', len(payload['tuning']) == 21 and payload['tuning']['kill_stage_thresholds_days'] == [14, 45, 90, 150] and len(payload['tuning']['memory_weights']) == 19 and payload['tuning']['high_score_threshold'] == 8)
     response = route.fetch()
     data = response.json()
     route.fulfill(response=response)
@@ -97,11 +98,11 @@ def run_tuning(page, results):
           and page.evaluate("async () => (await (await fetch('/api/config')).json()).tuning_effective.high_score_threshold === 9"))
     page.unroute('**/api/config')
 
-    page.fill('#st-tuning-high_score_threshold', '10')
+    page.fill('#st-tuning-easy_score_threshold', '11')
     page.route('**/api/config', lambda route: route.abort('failed') if route.request.method == 'POST' else route.continue_())
     page.click('#st-tuning-save')
     check('网络中断未确认时明确待确认且输入保留', wait(page, "() => document.querySelector('#st-tuning-status')?.textContent.includes('结果待确认')")
-          and page.locator('#st-tuning-high_score_threshold').input_value() == '10')
+          and page.locator('#st-tuning-easy_score_threshold').input_value() == '11')
     page.unroute('**/api/config')
 
     def committed_then_disconnected(route):
@@ -113,8 +114,38 @@ def run_tuning(page, results):
     page.route('**/api/config', committed_then_disconnected)
     page.click('#st-tuning-save')
     check('回包中断后核验服务端实际重算成功', wait(page, "() => document.querySelector('#st-tuning-status')?.textContent.includes('已核验：历史重算完成')")
-          and page.evaluate("async () => (await (await fetch('/api/config')).json()).tuning_effective.high_score_threshold === 10"))
+          and page.evaluate("async () => (await (await fetch('/api/config')).json()).tuning_effective.easy_score_threshold === 11"))
     page.unroute('**/api/config')
+
+    page.fill('#st-tuning-weekday_capacity', '12')
+    with page.expect_response(lambda response: response.url.endswith('/api/config') and response.request.method == 'POST') as published:
+        page.click('#st-tuning-save')
+    check('工作日题量发布后立即用于计划',
+          published.value.ok and page.evaluate("""async () => {
+            const p = (await (await fetch('/api/recommend?count=0')).json()).today.plan;
+            return p.capacity.weekday === 12 && (p.is_weekend || p.suggested_count === Math.max(0, 12 - p.pending_in_plans));
+          }"""))
+
+    read_recall = "async () => (await (await fetch('/api/stats')).json()).items.find(item => item.category === '调参验证').recall"
+    before = page.evaluate(read_recall)
+    input_ = page.locator('#st-tuning-memory_weights')
+    defaults = input_.input_value()
+    page.fill('#st-tuning-memory_weights', '1,2,3')
+    page.click('#st-tuning-save')
+    check('非法记忆参数在设置页拒绝', wait(page, "() => document.querySelector('#st-tuning-status')?.textContent.includes('记忆参数')"))
+    weights = [float(part) for part in defaults.split(',')]
+    weights[2] *= 2
+    input_.fill(','.join(map(str, weights)))
+    with page.expect_response(lambda response: response.url.endswith('/api/config') and response.request.method == 'POST') as changed:
+        page.click('#st-tuning-save')
+    check('修改记忆参数并重算后，试题回忆估计变化',
+          changed.value.ok and before < page.evaluate(read_recall))
+    page.click('#st-tuning-default-weights')
+    check('恢复默认可填回 19 项配置', [float(part) for part in input_.input_value().split(',')] == [float(part) for part in defaults.split(',')])
+    with page.expect_response(lambda response: response.url.endswith('/api/config') and response.request.method == 'POST') as restored:
+        page.click('#st-tuning-save')
+    check('保存默认记忆参数后回忆逐项复原', restored.value.ok and before == page.evaluate(read_recall))
+
 
 
 def run_main(page, base, results):
@@ -291,11 +322,25 @@ def audit_sections(browser, base, results):
             context.close()
 
 
+def seed_tuning_recall(vault):
+    from datetime import timedelta
+    from unittest.mock import patch
+
+    from omrs.common import business_today
+    from omrs.creation import create_question
+    from omrs.feedback import process_feedback
+
+    uid = create_question(vault, '数学', '调参验证', 5, question_text='历史回忆合成题', answer_text='答案')['uid']
+    with patch('omrs.feedback.business_today', return_value=business_today() - timedelta(days=14)):
+        process_feedback(vault, [{'uid': uid, 'sub_score': 9, 'is_correct': True}])
+
+
 def main():
     os.environ.pop('OMRS_SYSTEMD_SERVICE', None)
     with tempfile.TemporaryDirectory(prefix='omrs-e2e-settings-') as work:
         subprocess.run([sys.executable, os.path.join(ROOT, 'tests', 'fixtures', 'make_vault.py'),
                         '--out', os.path.join(work, 'vault')], check=True, capture_output=True)
+        seed_tuning_recall(os.path.join(work, 'vault'))
         proc, port = visual.start_server(ROOT, os.path.join(work, 'vault'), os.path.join(work, 'server.log'))
         base = f'http://127.0.0.1:{port}'
         results = []

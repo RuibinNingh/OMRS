@@ -172,7 +172,6 @@ def get_analytics(vault, subject="", category="", since="", until=""):
     leech_total = sum(item["is_leech"] for item in items)
     never_reviewed = sum(item["recall"] is None for item in items)
     sum_m = sum_dm = sum(item["recall"] or 0 for item in items)
-    sum_ef = sum(item["ef"] for item in items)
     sum_attempts = sum(item["attempts"] for item in items)
 
     # ── 历史派生 ──
@@ -230,7 +229,7 @@ def get_analytics(vault, subject="", category="", since="", until=""):
     for it in items:
         s = it["subject"] or "未分类"
         bucket = subj.setdefault(s, {"subject": s, "total": 0, "killed": 0, "attacking": 0,
-                                     "leech": 0, "sum_m": 0.0, "sum_ef": 0.0, "reviewed": 0,
+                                     "leech": 0, "sum_m": 0.0, "reviewed": 0,
                                      "reviews": 0, "correct": 0})
         bucket["total"] += 1
         bucket["killed"] += 1 if it["is_killed"] else 0
@@ -238,7 +237,6 @@ def get_analytics(vault, subject="", category="", since="", until=""):
         bucket["leech"] += 1 if it["is_leech"] else 0
         bucket["sum_m"] += it["recall"] or 0
         bucket["reviewed"] += it["recall"] is not None
-        bucket["sum_ef"] += it["ef"]
         ur = uid_reviews.get(it["uid"], [0, 0])
         bucket["reviews"] += ur[0]
         bucket["correct"] += ur[1]
@@ -249,7 +247,6 @@ def get_analytics(vault, subject="", category="", since="", until=""):
             "attacking": b["attacking"], "leech": b["leech"],
             "avg_recall": round(b["sum_m"] / b["reviewed"], 3) if b["reviewed"] else 0,
             "avg_mastery": round(b["sum_m"] / b["total"], 3) if b["total"] else 0,
-            "avg_ef": round(b["sum_ef"] / b["total"], 2) if b["total"] else 0,
             "reviews": b["reviews"], "accuracy": _accuracy(b["correct"], b["reviews"]),
         })
     subjects.sort(key=lambda x: x["avg_recall"])
@@ -291,22 +288,9 @@ def get_analytics(vault, subject="", category="", since="", until=""):
     mastery_histogram = hist10(lambda it: it["mastery"])
     decayed_histogram = hist10(lambda it: it["decayed_mastery"])
 
-    ef_dist = {"1.3-1.7": 0, "1.7-2.1": 0, "2.1-2.5": 0, "2.5-3.0": 0}
-    for it in items:
-        ef_dist[_bucket_label(it["ef"], [1.7, 2.1, 2.5], list(ef_dist.keys()))] += 1
-
     difficulty_dist = {str(i): 0 for i in range(1, 11)}
     for it in items:
         difficulty_dist[str(max(1, min(10, round(it["difficulty"]))))] += 1
-
-    repetition_dist = {"0": 0, "1": 0, "2": 0, "3": 0, "4": 0, "5+": 0}
-    for it in items:
-        r = it["repetition"]
-        repetition_dist["5+" if r >= 5 else str(r)] += 1
-
-    interval_dist = {"0-1": 0, "2-6": 0, "7-15": 0, "16-30": 0, "31-60": 0, "60+": 0}
-    for it in items:
-        interval_dist[_bucket_label(it["interval"], [2, 7, 16, 31, 61], list(interval_dist.keys()))] += 1
 
     # 主观分维度正确率
     score_accuracy = {}
@@ -401,7 +385,6 @@ def get_analytics(vault, subject="", category="", since="", until=""):
             "avg_recall": round(sum_m / (total - never_reviewed), 3) if total > never_reviewed else 0,
             "avg_mastery": round(sum_m / total, 3) if total else 0,
             "avg_decayed_mastery": round(sum_dm / total, 3) if total else 0,
-            "avg_ef": round(sum_ef / total, 2) if total else 0,
             "avg_attempts": round(sum_attempts / total, 2) if total else 0,
             "total_reviews": total_reviews, "total_correct": total_correct,
             "total_wrong": total_wrong, "accuracy": _accuracy(total_correct, total_reviews),
@@ -418,10 +401,7 @@ def get_analytics(vault, subject="", category="", since="", until=""):
             "difficulty_histogram": difficulty_distribution,
             "mastery_histogram": mastery_histogram,
             "decayed_histogram": decayed_histogram,
-            "ef_dist": ef_dist,
             "difficulty_dist": difficulty_dist,
-            "repetition_dist": repetition_dist,
-            "interval_dist": interval_dist,
         },
         "accuracy": {
             "by_score": score_accuracy,

@@ -31,7 +31,7 @@ function filters(x, env) {
     ${sel('状态', 'tag', select({ id: 'pick-tag', options: opts(['待攻克', '已击杀'], '全部状态'), value: f.tag }))}
     ${sel('知识点', 'ktag', select({ id: 'pick-ktag', options: opts(ks, '全部知识点'), value: f.ktag }))}
     ${num('难度 ≥', 'diffMin', 'pick-diff-min', f.diffMin, 1, 10)}${num('难度 ≤', 'diffMax', 'pick-diff-max', f.diffMax, 1, 10)}
-    ${num('熟练度 ≥ %', 'masteryMin', 'pick-mastery-min', f.masteryMin, 0, 100)}${num('熟练度 ≤ %', 'masteryMax', 'pick-mastery-max', f.masteryMax, 0, 100)}
+    ${num('回忆 ≥ %', 'masteryMin', 'pick-mastery-min', f.masteryMin, 0, 100)}${num('回忆 ≤ %', 'masteryMax', 'pick-mastery-max', f.masteryMax, 0, 100)}
     ${sel('排序', 'sort', select({ id: 'pick-sort', options: EXPORT_SORTS.map(([value, label]) => ({ value, label })), value: f.sort }))}
     ${sel('标记匹配', 'labelMode', select({ id: 'pick-label-mode', options: [{ value: 'any', label: '标记任一' }, { value: 'all', label: '标记全部' }], value: f.labelMode }))}
     <div class="schd-labels" aria-label="导出标记筛选"><span class="schd-field__cap">标记</span>${env.labels.length ? each(env.labels, l => l.name, l => html`<button type="button" class="schd-lblf" aria-pressed="${f.labels.includes(l.name) ? 'true' : 'false'}" data-action="schedule.xlabel" data-arg="${l.name}">${labelChip(l.name)}</button>`) : html`<span class="schd-meta">还没有标记</span>`}</div>
@@ -52,7 +52,7 @@ function selection(x, env) {
   return html`<section class="schd-xsel" data-key="xsel" aria-label="已选导出">
   <p class="schd-xsel__head"><strong>已选导出：${x.selection.length} 题</strong></p>
   ${rows.length ? html`<ol class="schd-xlist">${each(rows, it => it.uid, (it, i) => html`<li class="schd-xrow">
-    <div class="schd-xrow__main"><strong>${i + 1}. ${it.uid}</strong><span class="schd-meta">${it.subject || ''} · ${it.category || ''} · 难度 ${it.difficulty} · 熟练度 ${pct(it.mastery)}</span><span class="schd-xrow__tags">${labelChips(it.labels || [])}${ktags(it)}</span></div>
+    <div class="schd-xrow__main"><strong>${i + 1}. ${it.uid}</strong><span class="schd-meta">${it.subject || ''} · ${it.category || ''} · 难度 ${it.difficulty} · 回忆 ${pct(it.recall)}</span><span class="schd-xrow__tags">${labelChips(it.labels || [])}${ktags(it)}</span></div>
     <span class="schd-acts">${button({ label: '预览', size: 'sm', action: 'schedule.xpreview', arg: `export-selection|${it.uid}` })}${button({ label: '移除', size: 'sm', variant: 'ghost', action: 'schedule.xtoggle', arg: questionKey(it) })}</span>
   </li>`)}</ol>` : html`<p class="schd-meta">还没有加入导出的题目。在下面勾选，或用「选择当前筛选」。</p>`}
 </section>`;
@@ -65,14 +65,14 @@ function picker(x, env) {
   const head = it => { const st = statusTag(it); return html`${st.label ? tag({ label: st.label, tone: st.tone }) : ''}${labelChips(it.labels || [])}${ktags(it)}`; };
   if (x.view === 'gallery') {
     return html`<div class="schd-xpick schd-xgrid" data-key="xpick">${each(env.filtered, it => it.uid, it => html`<article class="${cls('schd-xcard', chosen.has(questionKey(it)) && 'is-selected')}">
-      <div class="schd-xcard__head"><div><strong>${it.uid}</strong><p class="schd-meta">${it.subject || ''} · ${it.category || ''} · 难度 ${it.difficulty} · 熟练度 ${pct(it.mastery)}</p></div>${toggle(it)}</div>
+      <div class="schd-xcard__head"><div><strong>${it.uid}</strong><p class="schd-meta">${it.subject || ''} · ${it.category || ''} · 难度 ${it.difficulty} · 回忆 ${pct(it.recall)}</p></div>${toggle(it)}</div>
       <p class="schd-xrow__tags">${head(it)}</p>
       <div class="schd-xcard__preview" data-xpreview-uid="${it.uid}" data-key="xp-${it.uid}" data-morph="skip"></div>
       <div class="schd-xcard__foot">${button({ label: '完整查看', size: 'sm', variant: 'ghost', action: 'schedule.xpreview', arg: `export|${it.uid}` })}</div>
     </article>`)}</div>`;
   }
   return html`<ol class="schd-xpick schd-xlist" data-key="xpick">${each(env.filtered, it => it.uid, it => html`<li class="${cls('schd-xrow', chosen.has(questionKey(it)) && 'is-selected')}">
-    <div class="schd-xrow__main"><strong>${it.uid}</strong><span class="schd-meta">${it.subject || ''} · ${it.category || ''} · 难度 ${it.difficulty} · 熟练度 ${pct(it.mastery)} · 上次复习 ${it.last_review || '—'}</span><span class="schd-xrow__tags">${head(it)}</span></div>
+    <div class="schd-xrow__main"><strong>${it.uid}</strong><span class="schd-meta">${it.subject || ''} · ${it.category || ''} · 难度 ${it.difficulty} · 回忆 ${pct(it.recall)} · 上次复习 ${it.last_review || '—'}</span><span class="schd-xrow__tags">${head(it)}</span></div>
     <span class="schd-acts">${button({ label: '预览', size: 'sm', action: 'schedule.xpreview', arg: `export|${it.uid}` })}${toggle(it)}</span>
   </li>`)}</ol>`;
 }
