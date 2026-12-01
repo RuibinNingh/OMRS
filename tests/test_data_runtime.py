@@ -38,7 +38,8 @@ class DataRuntimeTests(unittest.TestCase):
     def test_ordinary_append_does_not_replay_or_delete_whole_tables(self):
         with patch("omrs.projection_runtime.full_project", side_effect=AssertionError("普通追加不得全量重放")):
             result = self.feedback()
-        self.assertEqual(result["new_mastery"], recall(1, mastery_rows(self.vault)[0]["Stability"]))
+        self.assertEqual(result["new_mastery"], 1.0)
+        self.assertEqual(result["post_recall"], recall(1, mastery_rows(self.vault)[0]["Stability"]))
         self.assertFalse(os.path.exists(history_path(self.vault)))
         export_legacy_csv(self.vault)
         self.assertEqual(len(load_csv(history_path(self.vault))), 1)
@@ -124,8 +125,9 @@ class DataRuntimeTests(unittest.TestCase):
         result = self.feedback(sub_score=2, is_correct=False)
         row = mastery_rows(self.vault)[0]
         self.assertEqual(row["Current_Tag"], "#状态/待攻克")
-        self.assertEqual(result["new_mastery"], recall(1, row["Stability"]))
-        self.assertEqual(float(row["Mastery"]), 1.0)
+        self.assertEqual(result["new_mastery"], 0.3)
+        self.assertEqual(result["post_recall"], recall(1, row["Stability"]))
+        self.assertEqual(float(row["Mastery"]), 0.3)
         rebuild_projection(self.vault, force=True)
         self.assertEqual(mastery_rows(self.vault)[0], row)
 
@@ -135,7 +137,8 @@ class DataRuntimeTests(unittest.TestCase):
             {"question_id": "Q1", "sub_score": 9, "is_correct": True},
             {"question_id": "Q1", "sub_score": 2, "is_correct": False}])
         row = mastery_rows(self.vault)[0]
-        self.assertEqual(result[-1]["new_mastery"], recall(1, row["Stability"]))
+        self.assertEqual(result[-1]["new_mastery"], 0.3)
+        self.assertEqual(result[-1]["post_recall"], recall(1, row["Stability"]))
         from omrs.planner_repository import load_plan
         self.assertEqual(result[-1]["next_review_date"], load_plan(self.vault).items[0]["next_review_date"])
         self.assertEqual(row["Attempts"], "3")

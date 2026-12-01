@@ -6,7 +6,7 @@ import os
 
 from .common import DEFAULT_TUNING, HISTORY_HEADERS, MASTERY_HEADERS, SESSIONS_HEADERS, business_time, history_path, is_suspended_row, load_tuning, mastery_path, save_csv, sessions_path
 from .ledger import canonical_json, connect
-from .scheduling import _safe_int, transition_review, is_killed_state
+from .scheduling import _mastery_value, _safe_int, transition_review, is_killed_state
 from .memory_model import interval, kill_stage, legacy_memory, next_review_date
 
 
@@ -316,6 +316,7 @@ def _apply_legacy_bootstrap(state, payload, seq):
             stability, difficulty = legacy_memory(row.get("Interval"))
             last_review = row.get("Last_Review") or ""
             mastery.update(
+                mastery=_mastery_value(row.get("Mastery")),
                 attempts=_safe_int(row.get("Attempts"), 0),
                 high_correct_streak=_safe_int(row.get("High_Correct_Streak"), 0),
                 repetition=_safe_int(row.get("Repetition"), 0),

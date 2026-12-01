@@ -298,12 +298,14 @@ def main():
 
     elif args.command == "stats":
         stats = get_stats(vault)
+        mean = f"{stats['avg_mastery']:.1%}" if stats['avg_mastery'] is not None else "—"
         print(
             f"\n总计 {stats['total']} 题，已击杀 {stats['killed']}，"
-            f"待攻克 {stats['attacking']}，平均熟练度 {stats['avg_mastery']:.1%}"
+            f"待攻克 {stats['attacking']}，平均掌握度 {mean}"
         )
         for subject, data in stats["subject_dist"].items():
-            print(f"  {subject}: {data['total']}题，已击杀 {data['killed']}，M={data['avg_m']:.1%}")
+            mean = f"{data['avg_m']:.1%}" if data['avg_m'] is not None else "—"
+            print(f"  {subject}: {data['total']}题，已击杀 {data['killed']}，M={mean}")
 
     elif args.command == "create":
         result = create_question(vault, args.subject, args.category, args.difficulty)
@@ -383,7 +385,9 @@ def main():
             session = create_session(vault, args.count, args.subject)
             print(f"已创建 {session['session_id']} ({session['count']} 题)")
             for index, item in enumerate(session["items"], 1):
-                print(f"  {index}. [{item['uid']}] M={float(item.get('mastery', 0)):.2f}")
+                mastery = item.get('mastery')
+                text = f"{mastery:.2f}" if mastery is not None else "新题"
+                print(f"  {index}. [{item['uid']}] M={text}")
 
     else:
         parser.print_help()

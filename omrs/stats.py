@@ -27,6 +27,7 @@ from .scheduling import (
 @storage_read
 def get_stats(vault, subject=None):
     rows = mastery_rows(vault)
+    all_rows = rows
     history = history_rows(vault)
     with connect(vault) as db:
         projection_rows = db.execute(
@@ -67,8 +68,8 @@ def get_stats(vault, subject=None):
     all_fail_counts = build_fail_counts(history, uid_by_qid)
     today = business_today()
     from .planner import public_item
-    from .planner_repository import load_plan, review_metrics
-    plan = load_plan(vault, today, rows=rows if not subject else None)
+    from .planner_repository import load_plan, mastery_metrics, review_metrics
+    plan = load_plan(vault, today, rows=all_rows)
     tuning = plan.tuning
     items_by_uid = {item["uid"]: item for item in plan.items}
     items = []
@@ -78,27 +79,31 @@ def get_stats(vault, subject=None):
         if projected is not None:
             items.append(public_item(projected))
         else:
-            items.append(_row_to_item(row, today, all_fail_counts.get(uid, 0), tuning,
-                                      _safe_int(row.get("Wrong_Streak"), 0)))
+            items.append(public_item(_row_to_item(row, today, all_fail_counts.get(uid, 0), tuning,
+                                                  _safe_int(row.get("Wrong_Streak"), 0))))
     active_items = [item for item in items if not item["suspended"]]
     reviewed = [item for item in active_items if item["recall"] is not None]
     alert, _ = review_metrics(plan, active_items)
 
     total = len(active_rows)
     killed = sum(is_killed_state(0, item["tag"]) for item in active_items)
-    avg_mastery = sum(item["recall"] for item in reviewed) / len(reviewed) if reviewed else 0
+    avg_recall = sum(item["recall"] for item in reviewed) / len(reviewed) if reviewed else 0
+    mastery = mastery_metrics(active_items)
 
     subject_dist = {}
     for item in active_items:
-        data = subject_dist.setdefault(item["subject"] or "未分类", {"total": 0, "killed": 0, "sum_r": 0, "reviewed": 0})
+        data = subject_dist.setdefault(item["subject"] or "未分类", {"total": 0, "killed": 0, "sum_r": 0, "reviewed": 0, "items": []})
         data["total"] += 1
         data["killed"] += is_killed_state(0, item["tag"])
+        data["items"].append(item)
         if item["recall"] is not None:
             data["sum_r"] += item["recall"]
             data["reviewed"] += 1
     for data in subject_dist.values():
         recall_sum, count = data.pop("sum_r"), data.pop("reviewed")
-        data["avg_recall"] = data["avg_m"] = round(recall_sum / count, 3) if count else 0
+        data["avg_recall"] = round(recall_sum / count, 3) if count else 0
+        data.update(mastery_metrics(data.pop("items")))
+        data["avg_m"] = data["avg_mastery"]
 
     diff_dist = {}
     for item in reviewed:
@@ -115,9 +120,13 @@ def get_stats(vault, subject=None):
             pass
 
     recall_histogram = {f"{i * 10}-{(i + 1) * 10}": 0 for i in range(10)}
+    mastery_histogram = dict.fromkeys(recall_histogram, 0)
     for item in reviewed:
         bucket = min(9, int(item["recall"] * 10))
         recall_histogram[f"{bucket * 10}-{(bucket + 1) * 10}"] += 1
+        if item["mastery"] is not None:
+            bucket = min(9, int(item["mastery"] * 10))
+            mastery_histogram[f"{bucket * 10}-{(bucket + 1) * 10}"] += 1
 
     daily_counts = {}
     for log in active_history:
@@ -139,13 +148,13 @@ def get_stats(vault, subject=None):
         "suspended": suspended_count,
         "killed": killed,
         "attacking": total - killed,
-        "avg_recall": round(avg_mastery, 3),
-        "avg_mastery": round(avg_mastery, 3),
+        "avg_recall": round(avg_recall, 3),
+        **mastery,
         "subject_dist": subject_dist,
         "difficulty_dist": diff_dist,
         "recent_activity": recent,
         "recall_histogram": recall_histogram,
-        "mastery_histogram": recall_histogram,
+        "mastery_histogram": mastery_histogram,
         "daily_trend": daily_trend,
         "scatter_data": scatter_data,
         "review_alert": alert,
@@ -180,7 +189,14 @@ def get_question_content(vault, uid="", question_id=""):
     created_at = ""
     if projection:
         created_at = projection["created_at"] or ""
+    from .planner import public_item
+    from .planner_repository import load_plan
+    plan = load_plan(vault, rows=rows)
+    current = next((item for item in plan.items if item["uid"] == uid), None)
+    if current is None:
+        current = _row_to_item(row, plan.today, tuning=plan.tuning)
     return {
+        **public_item(current),
         "uid": uid,
         "question_id": (resolve_question(vault, uid=uid) or {}).get("question_id", ""),
         "subject": meta.get("科目", ""),

@@ -177,7 +177,7 @@ def write_log(vault: str, event: str, detail: dict):
 
 
 def log_feedback(vault: str, uid: str, sub_score: int, is_correct: bool,
-                 old_mastery: float, new_mastery: float, label: str, session_id: str,
+                 old_mastery: float | None, new_mastery: float, label: str, session_id: str,
                  *, question_id="", commit_id=""):
     write_log(vault, "FEEDBACK", {
         "uid": uid,
@@ -186,7 +186,8 @@ def log_feedback(vault: str, uid: str, sub_score: int, is_correct: bool,
         "commit_id": commit_id,
         "sub_score": sub_score,
         "correct": is_correct,
-        "old_mastery": round(old_mastery, 4),
+        "mastery_semantics": "answer-v1",
+        "old_mastery": round(old_mastery, 4) if old_mastery is not None else None,
         "new_mastery": round(new_mastery, 4),
         "label": label,
     })

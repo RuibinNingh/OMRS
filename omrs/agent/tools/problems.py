@@ -28,4 +28,4 @@ SPECS=[
 ]
 for name in problems.ACTIONS:
     schema={'type':'object','additionalProperties':False,'required':['request_id',*REQUIRED[name]],'properties':FIELDS}
-    SPECS.append((name,'confirm',LABELS[name]+'。须确认；AI内容标为假设，不冒充用户事实；不改变熟练度。',schema,_write,_preview(name)))
+    SPECS.append((name,'confirm',LABELS[name]+'。须确认；AI内容标为假设，不冒充用户事实；不改变掌握度。',schema,_write,_preview(name)))

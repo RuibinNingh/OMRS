@@ -108,8 +108,10 @@ class LoopTest(unittest.TestCase):
 
     def test_recommendations_keep_ordered_selection_in_model_json(self):
         selection = [{"question_id": f"OP-{i:06}", "uid": f"合成题{i}", "source": "due"} for i in range(48)]
-        items = [{"uid": ref["uid"], "reason": {"code": "review", "text": "回忆低于目标" * 15},
-                  "recall": 0.4} for ref in selection]
+        items = [{"uid": ref["uid"], "reason": {"code": "review", "text": "记忆预测低于目标" * 5},
+                  "recall": 0.4, "mastery": .1667, "mastery_semantics": "answer-v1",
+                  "value_pool": "review", "value_rank": index + 1, "value_score": 100 - index,
+                  "value_reason": "记忆预测低于目标", "in_plan": False} for index, ref in enumerate(selection)]
         payload = {"selection": selection, "today": {"plan": {"suggested_count": 10}, "items": items}}
         registry = Registry([ToolDef("recommend", "read", "", {"type": "object"},
                                      lambda _ctx, _args: {"result": payload}, model_result=recommendations_for_model)])
@@ -123,6 +125,9 @@ class LoopTest(unittest.TestCase):
         self.assertEqual(compact["selection"], selection[:30])
         self.assertEqual(compact["recommended_count"], 48)
         self.assertTrue(compact["details"])
+        self.assertEqual(compact["details"][0]["mastery_semantics"], "answer-v1")
+        self.assertEqual(compact["details"][0]["mastery"], .1667)
+        self.assertEqual(compact["details"][0]["value_rank"], 1)
         event = next(d for t, d in events if t == "tool.end")
         self.assertEqual(event["result"], payload)
         oversized = {"selection": [{"uid": "长" * 1000, "source": "due"}], "today": payload["today"]}

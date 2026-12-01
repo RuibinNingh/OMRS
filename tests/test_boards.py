@@ -65,6 +65,7 @@ class BoardTests(unittest.TestCase):
             question = create_question(vault, "数学", "代数", 8, question_text="合成题")
             board = create_board(vault, "回忆状态", [question["uid"]])
             self.assertIsNone(get_board(vault, board["id"])["items"][0]["recall"])
+            self.assertIsNone(get_board(vault, board["id"])["items"][0]["mastery"])
             result = process_feedback(vault, [{"question_id": question["question_id"], "sub_score": 8,
                                                "is_correct": True}])[0]
             detail = get_board(vault, board["id"])["items"][0]
@@ -73,6 +74,14 @@ class BoardTests(unittest.TestCase):
             self.assertEqual(detail["next_review_date"], result["next_review_date"])
             self.assertEqual(detail["difficulty"], 8)
             self.assertNotIn("ef", detail)
+            process_feedback(vault, [{"question_id": question["question_id"], "sub_score": 2,
+                                      "is_correct": False}])
+            detail = get_board(vault, board["id"])["items"][0]
+            stats = get_stats(vault)["items"][0]
+            self.assertEqual(detail["mastery"], 0.3)
+            self.assertNotEqual(detail["mastery"], detail["recall"])
+            for key in ("mastery", "mastery_semantics", "value_pool", "value_rank", "value_score", "value_reason", "in_plan"):
+                self.assertEqual(detail[key], stats[key])
 
     def test_locked_layout_change_clears_printed_state(self):
         with tempfile.TemporaryDirectory() as vault:

@@ -257,11 +257,8 @@ def create_session_from_selection(vault, selected_items, subject=None):
     rebuild_projection(vault)
     result = get_session(vault, sid)
     # 创建响应兼容原小写 items，详情仍保留旧大写字段。
-    from .scheduling import _row_to_item
-    from .common import load_tuning
-    by_id = {r.get("question_id"): r for r in mastery_rows(vault)}
-    tuning = load_tuning(vault)
-    result["items"] = [{**_row_to_item(by_id[e["question_id"]], tuning=tuning), "_source": e["source"]} for e in clean]
+    result["items"] = [{key: value for key, value in item.items() if key.islower()}
+                       for item in result["items"]]
     return result
 
 
@@ -279,12 +276,18 @@ def _session_detail(vault, db, session_id):
     feedback = _read_session_entries(vault, db, match)
     rows = {r.get("question_id"): r for r in mastery_rows(
         vault, question_ids=[e["question_id"] for e in feedback["entries"] if e["question_id"]], db=db)}
+    from .planner_repository import load_plan
+    from .planner import public_item
+    from .scheduling import _row_to_item
+    plan = load_plan(vault, db=db)
+    current = {item["question_id"]: public_item(item) for item in plan.items}
     items = []
     for e in feedback["entries"]:
         if e["availability"] == "suspended":
             continue
         row = rows.get(e["question_id"])
-        items.append({**(row or {"UID": e["uid"], "_missing": True}), "question_id": e["question_id"],
+        fields = current.get(e["question_id"]) or (public_item(_row_to_item(row, plan.today, tuning=plan.tuning)) if row else {})
+        items.append({**(row or {"UID": e["uid"], "_missing": True}), **fields, "question_id": e["question_id"],
                       "entry_id": e["entry_id"], "_source": e["source"], "availability": e["availability"]})
     return {"session_id": match["Session_ID"], "created_at": match.get("Created_At", ""),
             "subject_filter": match.get("Subject_Filter", ""), "count": len(items), "status": match.get("Status", "active"),

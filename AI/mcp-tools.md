@@ -7,6 +7,8 @@
 > - 必跑测试：`tests/test_mcp_board.py`、`tests/test_mcp_tool_docs.py`
 > - 相关：`AI/mcp.md`、`AI/security.md`、`AI/problems.md`
 
+统一题目快照提供真实掌握度（新题null、已练0有效）、answer-v1语义标记、独立记忆预测及五个池内价值／占用字段。读取和预演不按单题重新计算基础价值，筛选不重编号。
+
 ### 完整工具清单
 
 | 工具 | 行为 | 所需权限 |

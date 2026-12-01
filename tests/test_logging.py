@@ -50,6 +50,9 @@ class LoggingTests(unittest.TestCase):
         text = self.entries()
         self.assertEqual(len(commits), 1)
         self.assertEqual(text.count("[FEEDBACK]"), 1)
+        self.assertIn("mastery_semantics: answer-v1", text)
+        self.assertIn("old_mastery: None", text)
+        self.assertRegex(text, r"new_mastery: 1(?:\.0)?\n")
         for value in (question["question_id"], session["session_id"], commits[0]["commit_id"], "+08:00"):
             self.assertIn(value, text)
         self.assertNotIn("不应写入诊断的题面", text)

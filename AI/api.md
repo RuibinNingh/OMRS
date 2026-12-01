@@ -11,7 +11,9 @@
 
 复习导出 `POST /api/export` 可返回服务端 A4 PDF 或自包含 HTML。二者共用选题及纸面参数。可选 `history` 参数控制练习历史位置、条数与标签，省略时关闭。正式题目按稳定身份读取有效反馈，字段与错误契约见 `AI/api/boards.md`。
 
-复习反馈保留一次高分击杀，档位由稳定度决定。今日推荐和反馈后的下次复习日共享容量控制和回忆口径。参数与字段见 `AI/api/queries.md` 和 `AI/api/mutations.md`。
+题目读模型提供独立的答案掌握度 `mastery`（新题null、已练0有效）、兼容别名 `decayed_mastery`、语义标记 `mastery_semantics=answer-v1`，以及池内基础价值 `value_pool/value_rank/value_score/value_reason/in_plan`。统计均值仅以已练在用样本为分母，空样本返回null，并给出 `mastery_sample_count`。
+
+复习反馈保留一次高分击杀，档位由稳定度决定。今日推荐和反馈后的下次复习日共享容量控制和记忆预测口径。参数与字段见 `AI/api/queries.md` 和 `AI/api/mutations.md`。
 
 普通即时练习可带practice_round_id获得逐题持久回执，推荐支持label_mode在截断前匹配全部标记，无可调度题返回HTTP200空结果；请求字段与兼容边界见 `AI/api/mutations.md` 和 `AI/api/queries.md`。
 

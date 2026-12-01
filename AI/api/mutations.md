@@ -66,7 +66,7 @@
 `sub_score` 范围 0–10，越大越熟练。
 `source` 可选，取值 `due` / `proficiency` / `instant` / `manual` / `legacy_unknown`。若 `session_id` 对应持久化 Session，则优先使用 Session 中保存的来源；无 Session 的即时练习可逐题传 `source` 以保留 SM-2 策略差异。
 
-**响应：** 每条反馈的 `label`、`old_mastery`、`new_mastery`、`tag`、`source`、`new_interval`、`new_due_date`、`revive_stage`（普通题0、击杀题1–5）。一次高分答对立即击杀；提前高分练习保留档位与原日期；已击杀题低分答对3天后巩固，答错1天后重练，均清零复核档位。请求格式不变。
+**响应：** 每条反馈返回 `label`、`old_mastery`、`new_mastery`、`mastery_semantics=answer-v1`、`tag`、`source`、`new_interval`、`new_due_date`、`revive_stage`（普通题0、击杀题1–5）。old/new为作答前后真实掌握度，首练前为null。`pre_recall/post_recall` 独立保留练前及练后一天的记忆预测。一次高分答对立即击杀；低分答对或答错退出击杀，日期与记忆状态由共享转换计算。旧持久回执不补标记或改写，重试仍复用原结果；页面对无标记的掌握度显示“—”并刷新当前快照。
 
 响应状态来自本次实际投影结果。服务端在写事务内核对活动参数及链头；其它进程已调参或追加事实时重建后重试，避免使用旧参数响应。投影发布失败时反馈事实一并回滚；已撤销的持久化 Session 拒绝新反馈。
 

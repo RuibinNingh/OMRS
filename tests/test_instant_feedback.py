@@ -36,7 +36,9 @@ class InstantFeedbackTests(unittest.TestCase):
         first = self.submit()[0]
         second = self.submit([self.payload(sub_score=0, is_correct=False)])[0]
         self.assertEqual(second, {**first, "reused": True})
-        self.assertEqual((second["is_correct"], second["sub_score"], second["new_mastery"]), (True, 8, recall(1, 20.561)))
+        self.assertEqual((second["is_correct"], second["sub_score"], second["new_mastery"]), (True, 8, 1.0))
+        self.assertEqual(second["mastery_semantics"], "answer-v1")
+        self.assertIsNone(second["old_mastery"])
         self.assertEqual((second["stage"], second["next_review_days"]), (2, 16))
         self.assertEqual(second["next_review_date"], first["next_review_date"])
         self.assertIsNone(second["pre_recall"])

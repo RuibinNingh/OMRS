@@ -20,8 +20,18 @@ def due_info(item, today=None):
 
 
 def mastery_of(item):
-    value = item.get("recall")
-    return round(value, 3) if value is not None else None
+    """保留统一快照的作答掌握度与新题空值，不拿记忆预测补值。"""
+    return item.get("mastery")
+
+
+def answer_value_fields(item):
+    """只透传统一读模型的公开字段，不重新计算或暴露内部排序权重。"""
+    return {
+        "mastery_semantics": item.get("mastery_semantics"),
+        "value_pool": item.get("value_pool"), "value_rank": item.get("value_rank"),
+        "value_score": item.get("value_score"), "value_reason": item.get("value_reason", ""),
+        "in_plan": bool(item.get("in_plan")),
+    }
 
 
 def cause_of(notes):

@@ -60,7 +60,9 @@ get_question_image.uid、get_session.session_id、create_review_session.request_
 
 原有十个查询工具为：`list_taxonomy`、`search_questions`、`get_question`、`get_question_image`、`get_overview`、`get_recommendations`、`list_sessions`、`get_session`、`list_drafts`、`get_draft`。七个学习数据查询直接复用 `omrs/agent/tools/read.py` 的实现和 schema，继承筛选、排序、分页、正文截断、练习记录和推荐口径。草稿查询使用同一草稿库的只读业务视图，不触发作业恢复、来源关系回填或训练；存储初始化仍执行既有技术 schema 迁移。
 
-`get_recommendations` 与网页共用今日推荐。题量范围 0–200，省略使用今日建议。支持科目、分类、知识点、标记、录入日期和其它调度筛选。结果的 `today` 含每题理由及整个批次的安排，`selection` 保留相同顺序的稳定题目身份与来源，可交给正式计划审核。需复习指回忆低于当前目标，目标随练习量调整。
+学习查询与网页共享真实掌握度及 `mastery_semantics=answer-v1`、独立记忆预测和五个基础价值字段。新题掌握度为null，已练0有效；统计提供样本数与严格小于0.4的低掌握计数，空均值为null。
+
+`get_recommendations` 与网页共用今日推荐。题量范围 0–200，省略使用今日建议。支持科目、分类、知识点、标记、录入日期和其它调度筛选。结果的 `today` 含每题理由及整个批次的安排，`selection` 保留相同顺序的稳定题目身份与来源，可交给正式计划审核。需复习指记忆预测低于当前目标，目标随练习量调整。
 
 搜题的 `recall`、`stability` 和 `next_review_date` 使用今日推荐的记忆估计与目标。排序可直接使用这些字段。
 
@@ -208,7 +210,7 @@ get_draft_image 按 get_draft.source_images 的从 0 开始下标读取原件，
 
 ## 9. 分析与报告
 
-get_analytics 提供 overview/trends/accuracy/distributions/weak_spots/forecast；先筛选科目和分类，再按有效反馈聚合，同名分类按科目和分类分桶。since/until 只影响练习行为和正确率；回忆、薄弱项和预测标为当前快照，失败计数和连续错误仍用当前完整有效反馈。空库和未知范围返回零计数/空明细。
+get_analytics 提供 overview/trends/accuracy/distributions/weak_spots/forecast；先筛选科目和分类，再按有效反馈聚合，同名分类按科目和分类分桶。since/until 只影响练习行为和正确率；记忆预测、薄弱项和预测标为当前快照，失败计数和连续错误仍用当前完整有效反馈。空库和未知范围返回零计数/空明细。
 
 list_reports 默认 50/最多 100 项；get_report 返回 HTML 源码字符串、元数据、哈希和下一页位置，默认 4000/最多 8000 字，不执行报告脚本。create_report 仅新建，名称最多 200 字、HTML 非空且最多 2 MiB，必填 request_id；report:create 默认不授予，旧 Key 和默认创建仍只具有原两项权限。
 

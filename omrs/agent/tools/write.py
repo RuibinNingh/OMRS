@@ -15,7 +15,7 @@ from ...projections import rebuild_projection
 from ...data_repository import resolve_question, storage_write
 from ...common import business_today
 from ...sessions import create_session_from_selection, get_session
-from .common import SECTIONS, image_names, sections_of
+from .common import SECTIONS, answer_value_fields, image_names, sections_of
 
 EMBED_RE = re.compile(r"!\[\[[^\]]+\]\]")
 
@@ -225,6 +225,7 @@ def predict_feedback(vault, items, session_id=""):
     from ...planner_repository import load_plan
     today = business_today()
     plan = load_plan(vault, today, tuning=state["_tuning"])
+    snapshot = {item["question_id"]: item for item in plan.items}
     out, local = [], {}
     for item in items:
         row = resolve_question(vault, uid=item.get("uid", "").strip(), question_id=item.get("question_id", ""))
@@ -240,12 +241,15 @@ def predict_feedback(vault, items, session_id=""):
             "source": sources.get(qid, item.get("source") or "due"), "review_date": today.isoformat()}, state["_tuning"])
         local[qid] = {**updated, "_tag": tag}
         preview = review_result_fields(display, today, plan)
-        out.append({"uid": row["uid"], "question_id": qid, "is_correct": bool(item["is_correct"]),
+        # 价值解释当前全量快照；预演掌握度不假造反馈后的选题控制器。
+        out.append({**answer_value_fields(snapshot.get(qid, {})),
+                    "uid": row["uid"], "question_id": qid, "is_correct": bool(item["is_correct"]),
                     "sub_score": int(item["sub_score"]), "state": preview["label"],
+                    "mastery_semantics": preview["mastery_semantics"],
                     "pre_recall": preview["pre_recall"], "post_recall": preview["post_recall"],
                     "next_review_days": preview["next_review_days"],
                     "next_review_date": preview["next_review_date"],
-                    "mastery_before": round(preview["old_mastery"], 3), "mastery_after": round(preview["new_mastery"], 3)})
+                    "mastery_before": preview["old_mastery"], "mastery_after": preview["new_mastery"]})
     return out
 
 
@@ -278,8 +282,10 @@ def record_feedback(ctx, args):
     bad = [r for r in results if r.get("status") != "ok"]
     if bad and len(bad) == len(results):
         raise ValueError("；".join(f"{r['uid']}：{r.get('msg')}" for r in bad))
-    items = [{"uid": r["uid"], "mastery_before": round(r.get("old_mastery", 0), 3),
-              "mastery_after": round(r.get("new_mastery", 0), 3), "state": r.get("label", ""),
+    items = [{"uid": r["uid"], "mastery_semantics": r.get("mastery_semantics"),
+              "mastery_before": r.get("old_mastery") if r.get("mastery_semantics") == "answer-v1" else None,
+              "mastery_after": r.get("new_mastery") if r.get("mastery_semantics") == "answer-v1" else None,
+              "state": r.get("label", ""),
               "pre_recall": r.get("pre_recall"), "post_recall": r.get("post_recall"),
               "next_review_days": r.get("next_review_days"),
               "next_review_date": r.get("next_review_date", ""),
@@ -338,7 +344,7 @@ SPECS = [
      {"type": "object", "required": ["uid"], "properties": {"uid": _UID, "reason": {"type": "string"}}}, suspend_tool, suspend_preview),
     ("resume_question", "confirm", "恢复一道停用的题。需要用户允许。",
      {"type": "object", "required": ["uid"], "properties": {"uid": _UID, "reason": {"type": "string"}}}, resume_tool, resume_preview),
-    ("record_feedback", "confirm", "按用户明说的对错和自评分（0–10）记录练习反馈。user_statement 必须是用户的原话。需要用户允许。",
+    ("record_feedback", "confirm", "按用户明说的对错和自评分（0–10）记录练习反馈。user_statement 必须是用户的原话。预演的掌握度与记忆转换对应本次作答；价值为当前快照的池内基础顺位，不是假想反馈后的重新排期。需要用户允许。",
      {"type": "object", "required": ["items", "user_statement"], "properties": {
          "session_id": {"type": "string"}, "user_statement": {"type": "string", "minLength": 2},
          "items": {"type": "array", "minItems": 1, "maxItems": 30, "items": {"type": "object", "required": ["uid", "is_correct", "sub_score"],

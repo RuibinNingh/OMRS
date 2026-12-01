@@ -111,7 +111,7 @@ def _derived(item, today, target, kappa, tuning):
     if not item.get("attempts") and not last:
         return {
             **item, "recall": None, "due_date": "", "next_review_date": "",
-            "mastery": 0, "decayed_mastery": 0, "revive_stage": 0,
+            "mastery": None, "decayed_mastery": None, "mastery_semantics": "answer-v1", "revive_stage": 0,
             "is_revived": False, "dormant_days": 0, "next_revive_date": "",
         }
     effective_stability = (stability or 0.1) * kappa
@@ -121,7 +121,8 @@ def _derived(item, today, target, kappa, tuning):
     killed = "已击杀" in (item.get("tag") or "")
     return {
         **item, "recall": probability, "due_date": due_date, "next_review_date": due_date,
-        "mastery": probability, "decayed_mastery": probability,
+        "mastery": item.get("mastery", 0), "decayed_mastery": item.get("mastery", 0),
+        "mastery_semantics": "answer-v1",
         "revive_stage": kill_stage(effective_stability, tuning["kill_stage_thresholds_days"]) if killed else 0,
         "is_revived": killed and probability < target,
         "dormant_days": days if killed else 0,
@@ -208,7 +209,31 @@ def build_plan(items, today, tuning, *, daily_counts=None, calibration_samples=(
         "intake_per_day": intake,
     }
     state["warnings"] = _warnings(daily_counts, today, state, old_need, tuning)
-    return ReviewPlan(today, tuning, state, annotated, pending_uids, forecast)
+    plan = ReviewPlan(today, tuning, state, annotated, pending_uids, forecast)
+    _assign_values(plan)
+    return plan
+
+
+def _assign_values(plan):
+    """全量基础顺位只描述题池，不改变受配额约束的批次。"""
+    target = plan.state["target_recall"]
+    new, review, early = [], [], []
+    for item in plan.items:
+        probability = item["recall"]
+        (new if probability is None else review if probability < target else early).append(item)
+    old_order, _ = _rank_old(review, len(review), len(review), plan)
+    pools = {
+        "new": sort_new(new, plan),
+        "review": [item for item, _ in old_order],
+        "early": sorted(early, key=lambda item: (item["recall"], item["question_id"])),
+    }
+    for pool, items in pools.items():
+        scale = 30 if pool == "early" else 100
+        for rank, item in enumerate(items, 1):
+            item.update(value_pool=pool, value_rank=rank,
+                        value_score=round(scale * (1 - (rank - 1) / len(items))),
+                        value_reason=item_reason(item, plan)["text"],
+                        in_plan=item["uid"] in plan.pending_uids)
 
 
 def _age(item, today):
@@ -233,10 +258,10 @@ def _reason(item, kind, plan):
     texts = {
         "new_fresh": "新错题 · 今天录入" if not days else f"新错题 · {days} 天前录入",
         "new_backlog": f"积压新题 · 已等 {days} 天" if entry_day(item) else "积压新题 · 录入日期未记录",
-        "relearn": f"{_wrong_age(item, plan.today)} 天前答错 · 回忆约 {percentage}%",
-        "review": f"回忆约 {percentage}% · 低于目标 {target}%",
-        "killed_review": f"已击杀第 {item['revive_stage']} 档 · 回忆约 {percentage}%",
-        "early": f"提前巩固 · 回忆约 {percentage}%",
+        "relearn": f"{_wrong_age(item, plan.today)} 天前答错 · 记忆预测约 {percentage}%",
+        "review": f"记忆预测约 {percentage}% · 低于目标 {target}%",
+        "killed_review": f"已击杀第 {item['revive_stage']} 档 · 记忆预测约 {percentage}%",
+        "early": f"提前巩固 · 记忆预测约 {percentage}%",
     }
     return {"code": kind, "text": texts[kind], "flags": flags}
 
@@ -336,7 +361,10 @@ def _batch_result(selected, plan, eligible):
 
 
 def public_item(item):
-    return {key: value for key, value in item.items() if key not in ("_value", "_bonus")}
+    return {
+        "value_pool": None, "value_rank": None, "value_score": None, "value_reason": "", "in_plan": False,
+        **{key: value for key, value in item.items() if key not in ("_value", "_bonus")},
+    }
 
 
 def plan_batch(plan, count=None, *, eligible_uids=None, exclude_uids=()):

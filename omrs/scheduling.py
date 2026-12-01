@@ -9,6 +9,9 @@ from .log_utils import log_schedule
 from .data_repository import mastery_rows, history_rows, storage_read
 
 
+MASTERY_SEMANTICS = "answer-v1"
+
+
 def time_decay(mastery: float, days_since: int, factor: float = None, base: float = None) -> float:
     mastery = max(0.0, min(1.0, _safe_float(mastery, 0.0)))
     days_since = max(0, _safe_int(days_since, 0))
@@ -45,8 +48,7 @@ def resolve_review_fields(row, tuning=None, today=None, kappa=1.0, target_recall
         recall = memory_model.recall((today - last_review).days, effective_stability) if last_review else 0.0
     stage = (memory_model.kill_stage(stability * kappa, tuning["kill_stage_thresholds_days"])
              if stability > 0 and is_killed_state(0, row.get("Current_Tag", "")) else 0)
-    row.update(Recall=recall, Mastery=recall if recall is not None else 0.0,
-               Due_Date=due, Interval=str(days), Revive_Stage=stage)
+    row.update(Recall=recall, Due_Date=due, Interval=str(days), Revive_Stage=stage)
     return row
 
 
@@ -146,22 +148,19 @@ def days_since_review(value: str, today=None, default=30):
 
 def compute_mastery_update(old_m, ef, sub_score, is_correct, attempts,
                            high_correct_streak=0, tuning=None):
-    """旧命令入口的兼容计算，当前反馈统一使用 transition_review。"""
-    t = {**DEFAULT_TUNING, **LEGACY_TUNING, **(tuning or {})}
-    old_m = max(0.0, min(1.0, _safe_float(old_m, 0.0)))
-    ef = max(1.3, min(3.0, _safe_float(ef, 2.5)))
+    """按有效作答累计掌握度；兼容旧签名，EF 不再缩放结果。"""
+    t = {**DEFAULT_TUNING, **(tuning or {})}
+    old_m = _mastery_value(old_m)
     sub_score = max(0, min(10, _safe_int(sub_score, 0)))
-    attempts = max(0, _safe_int(attempts, 0))
     high_correct_streak = max(0, _safe_int(high_correct_streak, 0))
     high = sub_score >= t["high_score_threshold"]
-    cold = attempts < t["ef_cold_attempts"]
 
     if high and is_correct:
         high_correct_streak += 1
         label, new_m, tag_action = "已击杀", 1.0, "kill"
     elif (not high) and is_correct:
         label, tag_action = "磨合中", "keep"
-        new_m = min(0.95, old_m + sub_score / 30.0 * (ef / 2.5))
+        new_m = min(0.95, old_m + sub_score / 30.0)
         high_correct_streak = 0
     elif high and (not is_correct):
         label, new_m, tag_action = "粗心/陷阱", old_m * 0.8, "trap"
@@ -170,16 +169,9 @@ def compute_mastery_update(old_m, ef, sub_score, is_correct, attempts,
         label, new_m, tag_action = "真不会", old_m * 0.3, "lock"
         high_correct_streak = 0
 
-    new_ef = ef
-    if not cold:
-        if is_correct and high:
-            new_ef = min(3.0, ef + t["ef_up"])
-        elif not is_correct:
-            new_ef = max(1.3, ef - t["ef_down"])
-
     return {
         "mastery": round(max(0, min(1, new_m)), 4),
-        "ef": round(new_ef, 2),
+        "ef": 2.5,
         "high_correct_streak": str(high_correct_streak),
         "tag_action": tag_action,
         "label": label,
@@ -196,6 +188,10 @@ def transition_review(question, mastery, review, tuning):
         raise ValueError("反馈缺少业务日期")
     review_date = datetime.date.fromisoformat(day)
     last_review = parse_date(mastery.get("last_review_at"))
+    previous_mastery = _mastery_value(mastery.get("mastery"))
+    answer = compute_mastery_update(previous_mastery, 2.5, score, correct,
+                                    mastery.get("attempts", 0), mastery.get("high_correct_streak", 0),
+                                    tuning)
     prior_stability = mastery.get("stability")
     if prior_stability and last_review:
         elapsed = max(0, (review_date - last_review).days)
@@ -224,7 +220,7 @@ def transition_review(question, mastery, review, tuning):
     interval = math.ceil(memory_model.interval(stability, 0.9))
     due = memory_model.next_review_date(review_date, interval)
     result = {
-        "mastery": pre_recall if pre_recall is not None else 0.0,
+        "mastery": answer["mastery"],
         "ef": 2.5,
         "attempts": _safe_int(mastery.get("attempts"), 0) + 1,
         "high_correct_streak": _safe_int(mastery.get("high_correct_streak"), 0) + 1 if killed else 0,
@@ -243,7 +239,9 @@ def transition_review(question, mastery, review, tuning):
         "pre_recall": pre_recall,
     }
     display = {"label": label, "tag": tag, "pre_recall": pre_recall, "stability": stability,
-               "old_mastery": result["mastery"], "new_mastery": memory_model.recall(1, stability),
+               "mastery_semantics": MASTERY_SEMANTICS,
+               "old_mastery": previous_mastery if mastery.get("attempts") or last_review else None,
+               "new_mastery": result["mastery"],
                "stage": stage, "revive_stage": stage, "new_due_date": due,
                "new_interval": (datetime.date.fromisoformat(due) - review_date).days}
     return result, tag, display
@@ -365,18 +363,26 @@ def _safe_float(value, default=0.0):
         return default
 
 
+def _mastery_value(value):
+    """兼容旧投影／快照的有界掌握度，非有限数不进入公式。"""
+    number = _safe_float(value)
+    return max(0.0, min(1.0, number)) if math.isfinite(number) else 0.0
+
+
 def _row_to_item(row, today=None, fail_count=0, tuning=None, wrong_streak=0, *, planner_input=False):
     today = today or business_today()
     t = tuning or DEFAULT_TUNING
     if not planner_input:
         row = resolve_review_fields(row, t, today)
-    mastery = _safe_float(row.get("Mastery", 0))
+    mastery = _mastery_value(row.get("Mastery"))
     tag = row.get("Current_Tag", "")
     last_review = row.get("Last_Review", "")
     kill_count = _safe_int(row.get("Kill_Count", 0), 0)
     stage = _safe_int(row.get("Revive_Stage"), 0)
     dormant_days = _safe_int(row.get("Interval"), 0)
     recall = row.get("Recall")
+    attempts = _safe_int(row.get("Attempts", 0), 0)
+    public_mastery = mastery if attempts or parse_date(last_review) else None
     is_revived = stage > 0 and recall is not None and recall < 0.9
     return {
         "question_id": row.get("question_id", ""),
@@ -391,9 +397,10 @@ def _row_to_item(row, today=None, fail_count=0, tuning=None, wrong_streak=0, *, 
         "last_wrong_at": row.get("Last_Wrong", "") or "",
         "recall": recall,
         "next_review_date": row.get("Due_Date", ""),
-        "mastery": round(mastery, 3),
-        "decayed_mastery": round(mastery, 3),
-        "attempts": _safe_int(row.get("Attempts", 0), 0),
+        "mastery": public_mastery,
+        "decayed_mastery": public_mastery,
+        "mastery_semantics": MASTERY_SEMANTICS,
+        "attempts": attempts,
         "high_correct_streak": _safe_int(row.get("High_Correct_Streak", 0), 0),
         "last_review": last_review,
         "interval": _safe_int(row.get("Interval", 0), 0),
@@ -436,4 +443,8 @@ def get_items_by_uids(vault, uids):
         raise RuntimeError("以下 UID 已停用，不能加入复习: " + ", ".join(suspended))
     today = business_today()
     tuning = load_tuning(vault)
-    return [_row_to_item(row_map[uid], today, tuning=tuning) for uid in clean_uids]
+    from .planner import public_item
+    from .planner_repository import load_plan
+    plan = load_plan(vault, today, rows=rows, tuning=tuning)
+    items = {item["uid"]: item for item in plan.items}
+    return [public_item(items[uid]) for uid in clean_uids]

@@ -562,7 +562,7 @@ def build_server(vault, host="127.0.0.1", port=8472, public_url=None, web_url='h
         return _read_call(vault, read_tools.list_taxonomy, {"subject": subject, "page": page})
 
     def search_questions(keywords: list[str] | None = None, match: Literal["any", "all"] = "any", subject: str = "", category: str = "", knowledge_point: str = "", labels: list[str] | None = None,
-                         label_match: Literal["any", "all"] = "any", status: Literal["", "due", "overdue", "leech", "killed", "suspended", "new", "active"] = "", mastery_min: float | None = None, mastery_max: float | None = None, difficulty_min: float | None = None,
+                         label_match: Literal["any", "all"] = "any", status: Literal["", "due", "overdue", "leech", "killed", "suspended", "new", "active"] = "", mastery_min: float | None = None, mastery_max: float | None = None, recall_min: float | None = None, recall_max: float | None = None, difficulty_min: float | None = None,
                          difficulty_max: float | None = None, due_range: Literal["", "overdue", "today", "3days", "7days", "future", "not_due"] = "", created_from: str = "", created_to: str = "", sort: list[dict[str, object]] | None = None, page: Annotated[int, Field(ge=1)] = 1,
                          page_size: Annotated[int, Field(ge=1, le=30)] = 20):
         keywords = keywords or []
@@ -576,6 +576,7 @@ def build_server(vault, host="127.0.0.1", port=8472, public_url=None, web_url='h
         args = {"keywords": keywords, "match": match, "subject": subject, "category": category,
                 "knowledge_point": knowledge_point, "labels": labels or [], "label_match": label_match,
                 "status": status or None, "mastery_min": mastery_min, "mastery_max": mastery_max,
+                "recall_min": recall_min, "recall_max": recall_max,
                 "difficulty_min": difficulty_min, "difficulty_max": difficulty_max, "due_range": due_range or None,
                 "created_from": created_from, "created_to": created_to, "sort": sort, "page": page,
                 "page_size": page_size}

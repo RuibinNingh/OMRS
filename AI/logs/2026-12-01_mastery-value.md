@@ -20,7 +20,7 @@
 
 ## 行为变化
 
-无运行时行为变化，版本仍为 v2.17.0，阶段 1–3 未开始。阶段 0 事实复核发现执行说明的两项硬约束无法同时满足，按第 10 节停止条件 1 收束：
+阶段0没有运行时行为变化，业务版本仍为v2.17.0；本轮阶段1的运行时变化见末尾实施记录。阶段 0 事实复核发现执行说明的两项硬约束无法同时满足，按第 10 节停止条件 1 收束：
 
 > 价值前 count 名的集合在某个 count 下无法与选题集合一致，并且只调整并列打破和插入取整仍做不到。停下时报告具体 count 与差异。
 
@@ -136,3 +136,21 @@
 - 阶段 3 的生产 Vault 副本离线重放、推荐集合比较、最低掌握度 20 题与 v2.18.0 发布：未进入该阶段，未访问真实题库。
 
 第二轮尚未实施阶段 1–4：由新的停止条件 1 阻断，未生成 ledger-v7、页面改版或改后截图，也未访问生产 Vault、运行生产副本重放或生成最低掌握度 20 题。本轮已执行完整基线门禁和模拟，不将其等同于新功能验收。真实检测模型 E2E 依赖用户提供冻结数据集，统一门禁按默认边界未运行该项；本轮没有模型改动。
+
+## 完整计划正式执行（2026-12-01）
+
+用户原话：“那么现在开始执行完整计划”。开工HEAD为f311b67，worktree干净，复用阶段0证据；本轮解释器为 `/tmp/omrs-mastery-value-resume-j33lwoq7/venv/bin/python`，证据目录 `/tmp/omrs-mastery-value-exec-7vbh83zw/`。已通读plan、spec-ui、validation与协作规则，实际分配三个子代理，按计划所有权实施阶段1。原先排序冲突已由规划修订解除，不再当作停止条件。
+
+短开工固定选题4项通过，依赖playwright/Pillow/pytest/segno可用，改前截图存在。其余本轮门禁待集成后执行，尚未记为通过。主工作区不写入，生产数据尚未读取。
+
+### 阶段1实现与验证
+
+恢复按作答的四象限掌握度、旧导入Mastery基线和ledger-v7，统一JSON新题null与answer-v1标记；统计用已练样本，价值从全量三池快照一次计算，选题器未变。助手/MCP、题目详情、批量与展示板、Session读取、CLI、反馈回执和诊断同步；旧持久回执原样复用。当前属于中间切片，前端最终口径在后续阶段交付。
+
+影响路径以git diff --name-status复核：scheduling/projections/ledger/feedback，planner/repository/stats/analytics，agent/tools与MCP，共享boards/sessions/http/core/cli/log_utils与配置报错，相关Python测试；算法/数据/Ledger/API/助手/MCP/报告及README文档同步。
+
+完整后端1310项首轮1309通过、1项失败（stage1-backend.log）。助手推荐测试48条fixture新增5价值字段、marker和更长术语后超过原工具事件预算，event.result按既有规则为空；缩短重复理由文本，保留48条、模型3000字预算、原顺序前30条及新增字段断言。受影响6模块75项复验全绿（stage1-rerun.log）。记忆7套90项、价值32项、助手/MCP80项专项通过；5组E2E（adaptive_schedule、assistant、feedback、mcp、schedule）全绿，详见stage1-browser/results.json；184文档0问题，diff --check通过。
+
+额外固定seed的75条序列共3000次反馈转换与ab7883e原实现比较：除mastery外的全部投影状态、标签、pre_recall、S、档位和日期／间隔一致。_rank_old、plan_batch、_capacity、_target、_batch_result五函数AST与参照完全一致。首轮记忆专项null日志错误31项、旧mastery断言1项已修复并保留；主代理40项首轮1项日志整数文本断言失败，改为兼容1/1.0的数值表现后40项通过。各原始日志保存在本轮证据目录，未掩盖首次失败。
+
+本阶段未执行最终全量78组、模拟、离线生产副本、三页新UI验收，按阶段2–4继续。没有合入、部署、推送或生产写入。三个代理下一阶段按questions、其它页面、assistant预览分工；共享domain/core及schedule/dashboard数据接线由主代理承担。

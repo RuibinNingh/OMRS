@@ -232,6 +232,7 @@ class MCPProtocolTests(unittest.TestCase):
                 mastery_schema = search_schema["properties"]["mastery_min"]
                 self.assertTrue(mastery_schema.get("type") == "number" or
                                 any(choice.get("type") == "number" for choice in mastery_schema.get("anyOf", [])))
+                self.assertTrue({"recall_min", "recall_max"}.issubset(search_schema["properties"]))
                 denied = await session.call_tool("modify_question", {"uid": "函数1"})
                 self.assertTrue(getattr(denied, "isError", getattr(denied, "is_error", False)))
                 for forbidden in ("submit_draft", "update_draft", "discard_draft", "record_feedback",
@@ -387,6 +388,20 @@ class MCPProtocolTests(unittest.TestCase):
                 question = _json_result(await session.call_tool("get_question", {"uid": "函数1"}))
                 self.assertTrue(question["records"])
                 self.assertIsNotNone(question["mastery"])
+                self.assertEqual(question["mastery_semantics"], "answer-v1")
+                self.assertEqual(question["mastery"], 0)
+                for name in ("value_pool", "value_rank", "value_score", "value_reason", "in_plan"):
+                    self.assertIn(name, question)
+                zero = _json_result(await session.call_tool("search_questions", {
+                    "mastery_min": 0, "mastery_max": 0,
+                }))
+                self.assertIn("函数1", [item["uid"] for item in zero["items"]])
+                self.assertTrue(all(item["mastery"] == 0 for item in zero["items"]))
+                recalled = _json_result(await session.call_tool("search_questions", {
+                    "recall_min": 1, "recall_max": 1,
+                }))
+                self.assertIn("函数1", [item["uid"] for item in recalled["items"]])
+                self.assertTrue(all(item["recall"] == 1 for item in recalled["items"]))
         asyncio.run(run())
 
     def test_today_batch_matches_http_and_local_with_the_same_filters(self):
@@ -422,7 +437,8 @@ class MCPProtocolTests(unittest.TestCase):
                         total = int(subject == "物理")
                         self.assertEqual(counts, {"total": total, "suspended": 0, "overdue": 0,
                                                   "due_today": 0, "total_due": 0, "leech": 0,
-                                                  "killed": 0, "fresh": total, "avg_mastery": 0,
+                                                  "killed": 0, "fresh": total, "avg_mastery": None,
+                                                  "avg_recall": 0, "mastery_sample_count": 0, "low_mastery": 0,
                                                   "weakest": [], "leeches": []})
         asyncio.run(run())
 

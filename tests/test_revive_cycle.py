@@ -44,7 +44,7 @@ class ReviewPolicyTests(unittest.TestCase):
     def test_ordinary_low_scores_cannot_bypass_kill(self):
         for _ in range(30):
             self.review(score=6)
-        self.assertEqual(self.m["mastery"], 1.0)
+        self.assertEqual(self.m["mastery"], 0.95)
         self.assertFalse(is_killed_state(self.m["mastery"], self.q["current_tag"]))
         self.assertEqual(self.m["kill_count"], 0)
 

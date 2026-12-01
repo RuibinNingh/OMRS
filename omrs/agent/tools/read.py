@@ -13,7 +13,7 @@ from ...labels import list_label_defs
 from ...scheduling import generate_recommendations, is_killed_state
 from ...sessions import get_session, list_sessions
 from ...stats import get_question_records, get_stats
-from .common import due_info, image_names, mastery_of, norm, sections_of, snippet, text_only
+from .common import answer_value_fields, due_info, image_names, mastery_of, norm, sections_of, snippet, text_only
 
 _TEXT_CACHE = {}  # content_hash -> (sections, normalized, note)；缓存只保存同一可信版本。
 
@@ -141,7 +141,8 @@ SORT_FIELDS = {
     "uid": "uid", "path": "path", "file_path": "file_path", "subject": "subject", "category": "category",
     "current_tag": "tag", "tag": "tag",
     "difficulty": "difficulty", "recall": "recall", "stability": "stability",
-    "mastery": "recall", "decayed_mastery": "recall", "attempts": "attempts", "practice_count": "attempts", "review_count": "attempts",
+    "mastery": "mastery", "decayed_mastery": "mastery", "value": "value_score", "value_score": "value_score",
+    "attempts": "attempts", "practice_count": "attempts", "review_count": "attempts",
     "last_review": "last_review", "last_review_at": "last_review",
     "due": "next_review_date", "due_date": "next_review_date", "next_review_date": "next_review_date", "entry_date": "entry_date", "created_at": "created_at",
     "status": "status", "suspended": "suspended", "archived": "archived", "fail_count": "fail_count",
@@ -159,6 +160,13 @@ NUMERIC_SORT_FIELDS = {
 
 def _sort_value(item, field):
     key = SORT_FIELDS[field]
+    if key == "value_score":
+        pool = {"review": 0, "new": 1, "early": 2}.get(item.get("value_pool"))
+        rank = item.get("value_rank")
+        if pool is None or rank is None:
+            return None
+        # 降序使用池序和池内顺位；不同池的分位数不能直接比较。
+        return -pool, -rank
     if field == "status":
         return "suspended" if item.get("suspended") else (item.get("tag") or "active")
     if field == "created_at":
@@ -229,8 +237,12 @@ def _sort_hits(hits, specs):
             if a is None and b is None:
                 continue
             if a is None:
+                if SORT_FIELDS[field] == "mastery" and direction == "asc":
+                    return -1
                 return 1
             if b is None:
+                if SORT_FIELDS[field] == "mastery" and direction == "asc":
+                    return 1
                 return -1
             if a == b:
                 continue
@@ -262,10 +274,18 @@ def search_questions(ctx, args):
     match_all = args.get("match") == "all"
     lo = _optional_number(args.get("mastery_min"), "mastery_min")
     hi = _optional_number(args.get("mastery_max"), "mastery_max")
+    recall_lo = _optional_number(args.get("recall_min"), "recall_min")
+    recall_hi = _optional_number(args.get("recall_max"), "recall_max")
     difficulty_min = _optional_number(args.get("difficulty_min"), "difficulty_min")
     difficulty_max = _optional_number(args.get("difficulty_max"), "difficulty_max")
     if lo is not None and not 0 <= lo <= 1 or hi is not None and not 0 <= hi <= 1:
-        raise ValueError("熟练度范围必须在 0 到 1 之间")
+        raise ValueError("掌握度范围必须在 0 到 1 之间")
+    if lo is not None and hi is not None and lo > hi:
+        raise ValueError("mastery_min 不能大于 mastery_max")
+    if recall_lo is not None and not 0 <= recall_lo <= 1 or recall_hi is not None and not 0 <= recall_hi <= 1:
+        raise ValueError("记忆预测范围必须在 0 到 1 之间")
+    if recall_lo is not None and recall_hi is not None and recall_lo > recall_hi:
+        raise ValueError("recall_min 不能大于 recall_max")
     if difficulty_min is not None and not 1 <= difficulty_min <= 10 or difficulty_max is not None and not 1 <= difficulty_max <= 10:
         raise ValueError("难度范围必须在 1 到 10 之间")
     if difficulty_min is not None and difficulty_max is not None and difficulty_min > difficulty_max:
@@ -311,7 +331,12 @@ def search_questions(ctx, args):
         m = mastery_of(item)
         if lo is not None and (m is None or m < lo):
             continue
-        if hi is not None and (m is None or m >= hi):
+        if hi is not None and (m is None or m > hi):
+            continue
+        probability = item.get("recall")
+        if recall_lo is not None and (probability is None or probability < recall_lo):
+            continue
+        if recall_hi is not None and (probability is None or probability > recall_hi):
             continue
         difficulty = item.get("difficulty")
         if difficulty_min is not None and (difficulty is None or difficulty < difficulty_min):
@@ -345,7 +370,9 @@ def search_questions(ctx, args):
                 continue
             first, field = found[0]
         source = secs["题目"] if field in ("题目", "分类 / 知识点") else secs[field]
-        hits.append({"uid": uid, "path": f"{item['subject']} / {item['category']}", "file_path": item.get("path", ""), "snippet": snippet(source, first),
+        hits.append({**answer_value_fields(item),
+                     "uid": uid, "question_id": item.get("question_id", ""),
+                     "path": f"{item['subject']} / {item['category']}", "file_path": item.get("path", ""), "snippet": snippet(source, first),
                      "field": field, "subject": item.get("subject", ""), "category": item.get("category", ""),
                      "difficulty": item.get("difficulty"), "mastery": m, "decayed_mastery": item.get("decayed_mastery"),
                      "recall": item.get("recall"), "stability": item.get("stability"),
@@ -371,9 +398,9 @@ def search_questions(ctx, args):
             "summary": f"{len(hits)} 题"}
 
 
-def get_question(ctx, args):
+def get_question(ctx, args, *, item_map=None):
     vault, uid = ctx["vault"], args["uid"].strip()
-    item = _items(vault).get(uid)
+    item = (_items(vault) if item_map is None else item_map).get(uid)
     row, cached = _content(vault, uid)
     if not item or not row or cached is None:
         raise ValueError(f"题目不存在：{uid}")
@@ -386,7 +413,8 @@ def get_question(ctx, args):
     due_text, days = due_info(item)
     wrong = int(item.get("wrong_streak") or 0)
     note = cached[2]
-    return {"result": {"uid": uid, "question_id": row["question_id"], "difficulty": int(row.get("difficulty") or 5),
+    return {"result": {**answer_value_fields(item),
+                       "uid": uid, "question_id": row["question_id"], "difficulty": int(row.get("difficulty") or 5),
                        "recall": item.get("recall"), "stability": item.get("stability"),
                        "memory_difficulty": item.get("memory_difficulty"),
                        "next_review_date": item.get("next_review_date", ""),
@@ -394,7 +422,8 @@ def get_question(ctx, args):
                        "path": f"{item['subject']} / {item['category']}", "sections": out,
                        "images": image_names(secs["题目"] + "\n" + secs["答案"]),
                        "knowledge_points": item.get("knowledge_tags") or [], "labels": item.get("labels") or [],
-                       "mastery": mastery_of(item), "due": due_text, "due_days": days,
+                       "mastery": mastery_of(item), "decayed_mastery": item.get("decayed_mastery"),
+                       "due": due_text, "due_days": days,
                        "suspended": bool(item.get("suspended")), "wrong_streak": wrong,
                        "entry_date": item.get("entry_date", ""), "created_at": item.get("created_at", ""),
                        "is_leech": bool(item.get("is_leech")), "content_hash": row.get("content_hash") or "",
@@ -410,21 +439,27 @@ def get_overview(ctx, args):
     items = [i for i in stats["items"] if not i.get("suspended")]
     groups = {}
     for i in items:
-        g = groups.setdefault(f"{i['subject']} / {i['category']}", {"n": 0, "sum": 0.0, "k": 0, "due": 0})
+        g = groups.setdefault(f"{i['subject']} / {i['category']}", {"n": 0, "sum": 0.0, "k": 0, "due": 0, "low": 0})
         g["n"] += 1
+        mastery = mastery_of(i)
+        if mastery is not None:
+            g["sum"] += mastery
+            g["k"] += 1
+            g["low"] += mastery < 0.4
         probability = i.get("recall")
         if probability is not None:
-            g["sum"] += probability
-            g["k"] += 1
             g["due"] += probability < alert["plan"]["target_recall"]
-    weakest = sorted(({"path": p, "n": g["n"], "avg": round(g["sum"] / g["k"], 3), "due": g["due"]}
-                      for p, g in groups.items() if g["k"]), key=lambda w: w["avg"])[:6]
+    weakest = sorted(({"path": p, "n": g["n"], "avg": round(g["sum"] / g["k"], 3), "due": g["due"],
+                       "mastery_sample_count": g["k"], "low_mastery": g["low"]}
+                      for p, g in groups.items() if g["k"]), key=lambda w: (w["avg"], w["path"]))[:6]
     leeches = sorted(({"uid": i["uid"], "wrong_streak": int(i.get("wrong_streak") or 0)} for i in items if i.get("is_leech")),
                      key=lambda x: -x["wrong_streak"])[:10]
     due_count = alert["total_due"]
     result = {"total": len(items), "suspended": stats["suspended"], "overdue": alert["overdue"],
               "due_today": alert["due_today"], "total_due": due_count, "leech": alert["leech"], "killed": stats["killed"],
               "fresh": sum(i.get("recall") is None for i in items), "avg_mastery": stats["avg_mastery"],
+              "avg_recall": stats.get("avg_recall"), "mastery_sample_count": stats.get("mastery_sample_count", 0),
+              "low_mastery": stats.get("low_mastery", 0),
               "weakest": weakest, "leeches": leeches, "plan": alert["plan"]}
     return {"result": result, "summary": f"待复习 {due_count}，顽固 {alert['leech']}"}
 
@@ -448,7 +483,8 @@ def get_recommendations(ctx, args):
         source = item["_source"]
         selected = {"question_id": item["question_id"], "uid": item["uid"], "source": source}
         result["selection"].append(selected)
-        result[source].append({**selected, "why": item["reason"]["text"], "mastery": mastery_of(item),
+        result[source].append({**selected, **answer_value_fields(item),
+                               "why": item["reason"]["text"], "mastery": mastery_of(item),
                                "recall": item["recall"], "stability": item["stability"],
                                "difficulty": item["difficulty"], "next_review_date": item["next_review_date"]})
     return {"result": result, "summary": f"今日推荐 {len(today['items'])} 道"}
@@ -465,8 +501,10 @@ def recommendations_for_model(result, cap):
     while selection and not fits():
         selection.pop()
     for item in result["today"]["items"][:len(selection)]:
-        compact["details"].append({"uid": item["uid"], "kind": item["reason"]["code"],
-                                   "reason": item["reason"]["text"], "recall": item["recall"]})
+        compact["details"].append({**answer_value_fields(item),
+                                   "uid": item["uid"], "kind": item["reason"]["code"],
+                                   "reason": item["reason"]["text"], "mastery": mastery_of(item),
+                                   "recall": item["recall"]})
         if not fits():
             compact["details"].pop()
             break
@@ -532,7 +570,7 @@ SPECS = [
      {"type": "object", "properties": {"subject": _S, "page": {"type": "integer", "minimum": 1}}}, list_taxonomy),
     ("search_questions", "read",
      "按关键词在题目、答案、错因、分类、知识点里找题（规范化后子串匹配，两字词也能命中），可组合筛选科目、分类、知识点、"
-     "多标记、状态、难度 / 熟练度 / 到期 / 创建日期范围，并在分页前按最多 3 级自定义排序。纯图片题没有正文，关键词搜不到，"
+     "多标记、状态、难度 / 掌握度 / 记忆预测 / 到期 / 创建日期范围，并在分页前按最多 3 级自定义排序。纯图片题没有正文，关键词搜不到，"
      "结果里 image_only 给出筛选范围内这类题的数量。单页最多 30 条。",
      {"type": "object", "properties": {
          "keywords": {"type": "array", "items": _S, "maxItems": 8}, "match": {"type": "string", "enum": ["any", "all"]},
@@ -543,6 +581,8 @@ SPECS = [
          "status": {"type": "string", "enum": list(STATUS)},
          "mastery_min": {"type": "number", "minimum": 0, "maximum": 1},
          "mastery_max": {"type": "number", "minimum": 0, "maximum": 1},
+         "recall_min": {"type": "number", "minimum": 0, "maximum": 1},
+         "recall_max": {"type": "number", "minimum": 0, "maximum": 1},
          "difficulty_min": {"type": "number", "minimum": 1, "maximum": 10},
          "difficulty_max": {"type": "number", "minimum": 1, "maximum": 10},
          "due_range": {"type": "string", "enum": ["overdue", "today", "3days", "7days", "future", "not_due"]},
@@ -552,9 +592,9 @@ SPECS = [
              "properties": {"field": _S, "direction": {"type": "string", "enum": ["asc", "desc"]}}}},
          "page": {"type": "integer", "minimum": 1}, "page_size": {"type": "integer", "minimum": 1, "maximum": 30}}},
      search_questions),
-    ("get_question", "read", "读一道题：题目、答案、错因（长的会截断）、图片名、知识点、标记、回忆估计、下次复习和最近练习记录。",
+    ("get_question", "read", "读一道题：题目、答案、错因（长的会截断）、图片名、知识点、标记、掌握度、基础价值、次要记忆预测、下次复习和最近练习记录。",
      {"type": "object", "required": ["uid"], "properties": {"uid": {"type": "string", "minLength": 1}}}, get_question),
-    ("get_overview", "read", "整体概况含题量、需复习题、顽固题、已击杀题与当前安排。最弱分类按已练题平均回忆升序。",
+    ("get_overview", "read", "整体概况含题量、需复习题、顽固题、已击杀题与当前安排。最弱分类按已练题平均掌握度升序，新题不计入均值。",
      {"type": "object", "properties": {"subject": _S}}, get_overview),
     ("get_recommendations", "read", "查询今日推荐的执行顺序、理由和当前安排。selection 可直接交给 create_review_session，最多返回一次可确认的 30 条；recommended_count 为本次推荐总题数。",
      {"type": "object", "properties": {"count": {"type": "integer", "minimum": 0, "maximum": 200},

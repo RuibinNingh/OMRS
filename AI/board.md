@@ -7,6 +7,8 @@
 > - 必跑测试：`tests/test_boards.py`、`tests/test_board_export.py`、`tests/test_board_integrity.py`、`tests/smoke_board_print.py`
 > - 相关：`AI/frontend/board-ui.md`、`AI/export.md`
 
+统一题目快照提供真实掌握度（新题null、已练0有效）、answer-v1语义标记、独立记忆预测及五个池内价值／占用字段。读取和预演不按单题重新计算基础价值，筛选不重编号。
+
 > 对应源文件：`omrs/boards.py`、`omrs/exporting.py`（展示板导出段）、
 > `omrs/export_templates/board.css`、`omrs/export_templates/board.js`、
 > `assets/app/features/board/`（页面 `index.js` / `view.js` / `view-panel.js` / `state.js` / `board.css` / `board-tree.css` / `board-panel.css` / `board-popovers.css` / `board-dialogs.css`、板详情 `detail.js` / `runtime.js`、`add.js`、`model.js`、`save.js`、`print.js`、`preview.js`、`settings.js`、`drag.js`）、

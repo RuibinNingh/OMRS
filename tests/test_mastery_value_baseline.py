@@ -6,7 +6,7 @@ import unittest
 
 from omrs.ledger import append_commit, verify_ledger
 from omrs.common import DEFAULT_TUNING
-from omrs.planner import _rank_old, _round, build_plan, plan_batch, sort_new
+from omrs.planner import _rank_old, build_plan, plan_batch, sort_new
 from omrs.planner_repository import load_plan
 from omrs.projection_runtime import invalidate
 from omrs.projections import rebuild_projection
@@ -98,25 +98,28 @@ class MasteryValueBaselineTests(unittest.TestCase):
                 self.assertEqual(len(items), count)
                 self.assertTrue(actual.isdisjoint(self.plan.pending_uids))
 
-    def test_pool_prefixes_for_requested_and_suggested_counts(self):
-        # 活动计划占用题不参与本次选题；对相同候选池比较顺序。
-        available = [item for item in self.plan.items if item["uid"] not in self.plan.pending_uids]
-        new = sort_new([item for item in available if item["recall"] is None], self.plan)
-        review = [item for item in available if item["recall"] is not None
+    def test_full_population_values_do_not_change_with_the_batch_scope(self):
+        # 基础池包含活动计划占用题；选题范围不重算基础顺位。
+        new = sort_new([item for item in self.plan.items if item["recall"] is None], self.plan)
+        review = [item for item in self.plan.items if item["recall"] is not None
                   and item["recall"] < self.plan.state["target_recall"]]
         ordered, _ = _rank_old(review, len(review), len(review), self.plan)
+        self.assertEqual([item["value_rank"] for item in new], list(range(1, len(new) + 1)))
+        self.assertEqual([item["value_rank"] for item, _ in ordered], list(range(1, len(review) + 1)))
+        self.assertTrue(all(item["in_plan"] == (item["uid"] in self.plan.pending_uids)
+                            for item in self.plan.items))
+        before = {item["uid"]: (item["value_pool"], item["value_rank"], item["value_score"], item["value_reason"])
+                  for item in self.plan.items}
         for count in (5, 10, 20, 30, self.plan.state["suggested_count"]):
             with self.subTest(count=count):
-                selected = plan_batch(self.plan, count)["items"]
-                new_uids = {item["uid"] for item in selected if item["recall"] is None}
-                review_uids = {item["uid"] for item in selected if item["recall"] is not None
-                               and item["recall"] < self.plan.state["target_recall"]}
-                self.assertEqual(new_uids, {item["uid"] for item in new[:len(new_uids)]})
-                _, skipped = _rank_old(review, len(review_uids),
-                                       _round(count * self.plan.tuning["relearn_cap"]), self.plan)
-                reviewed_or_skipped = review_uids | {item["uid"] for item, _ in skipped}
-                self.assertEqual(reviewed_or_skipped,
-                                 {item["uid"] for item, _ in ordered[:len(reviewed_or_skipped)]})
+                selected = plan_batch(self.plan, count, eligible_uids={"old-20", "fresh-01", "backlog-11"},
+                                      exclude_uids={"fresh-01"})["items"]
+                for item in selected:
+                    self.assertEqual((item["value_pool"], item["value_rank"], item["value_score"], item["value_reason"]),
+                                     before[item["uid"]])
+        repeated = load_plan(self.vault, today=TODAY)
+        self.assertEqual(before, {item["uid"]: (item["value_pool"], item["value_rank"], item["value_score"], item["value_reason"])
+                                  for item in repeated.items})
 
 
 def relearn_decay_plan():
@@ -151,9 +154,12 @@ class PoolOrderBoundaryTests(unittest.TestCase):
                          ["A1", "A2", "A3", "B1", "C1", "A4", "B2", "A5"])
         seen = {item["uid"] for item, _ in selected + skipped}
         prefix = {item["uid"] for item, _ in ordered[:len(seen)]}
-        # 记录停止条件的反例；不把不可能满足的验收伪装成通过。
+        # 基础顺位与受约束批次独立；这种差异不再被当作失败。
         self.assertEqual(prefix - seen, {"B2"})
         self.assertEqual(seen - prefix, {"A5"})
+        self.assertEqual([item["uid"] for item in sorted(plan.items, key=lambda item: item["value_rank"])],
+                         ["A1", "A2", "A3", "B1", "C1", "A4", "B2", "A5"])
+        self.assertTrue(all("重练名额已满" not in item["value_reason"] for item in plan.items))
         possible_scores = sorted(item["_value"] * plan.tuning["subject_decay"] ** count
                                  for item in plan.items for count in range(len(plan.items)))
         self.assertGreater(min(b - a for a, b in zip(possible_scores, possible_scores[1:])), 1e-9)

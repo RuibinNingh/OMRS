@@ -95,13 +95,13 @@ SSE 按 Responses 事件解析文字、拒答、推理摘要与工具参数增�
 
 ## 4. 工具
 
-只读：`list_taxonomy`（科目、分类、知识点、标记及题数）、`search_questions`（关键词在题目 / 答案 / 错因 / 分类 / 知识点里做 NFKC + 小写 + 去 LaTeX 反斜杠与空白后的子串匹配，可按科目、分类、知识点、多标记、状态、难度 / 熟练度 / 到期 / 创建日期范围组合筛选；`sort` 支持最多 3 级标量字段排序，筛选与排序均在分页前执行，单页 ≤30，纯图片题计入 `image_only`）、`get_question`（各节 ≤1500 字，含录入日期和创建时间）、`get_overview`（最弱分类按已练题平均回忆升序）、`get_recommendations`（今日推荐，附执行顺序、理由和 `selection`，排除进行中 Session 占用的题）、`list_sessions`、`get_session`。
+只读：`list_taxonomy`（科目、分类、知识点、标记及题数）、`search_questions`（关键词在题目 / 答案 / 错因 / 分类 / 知识点里做 NFKC + 小写 + 去 LaTeX 反斜杠与空白后的子串匹配，可按科目、分类、知识点、多标记、状态、难度 / 熟练度 / 到期 / 创建日期范围组合筛选；`sort` 支持最多 3 级标量字段排序，筛选与排序均在分页前执行，单页 ≤30，纯图片题计入 `image_only`）、`get_question`（各节 ≤1500 字，含录入日期和创建时间）、`get_overview`（最弱分类按已练题平均掌握度升序）、`get_recommendations`（今日推荐，附执行顺序、理由和 `selection`，排除进行中 Session 占用的题）、`list_sessions`、`get_session`。
 
 写入：`create_review_session`、`create_practice_card`、`set_question_labels`（只能用已有标记，单次 ≤50 题，每题一条 `question.metadata_update`）、`update_question_section`（替换或追加；替换时原有图片嵌入保留）、`set_knowledge_points`、`move_question`、`suspend_question`、`resume_question`、`record_feedback`（带 `session_id` 时题目必须在该 Session 的待反馈列表里）。
 
 `update_question_section` 仅改图时使用 `mode=append`、空 `content`，并提供 `diagrams` 或 `image_edits`。位图修改最多 3 项，绑定「题目」或「答案」分节和原 PNG/JPEG/GIF 文件名；替换引用当前对话的 `IMG-n`，裁剪框使用原图归一化坐标，移除只删除正文引用。同节同名图片重复时须提供从 1 开始的 `occurrence`。助手可先用 `describe_image` 观察已有正式题图。工具参数校验允许只含配图的空正文请求，领域校验仍拒绝其它空正文请求。确认详情展示对应新旧图，不生成未变正文的重复差异；执行结果的 `before/after` 仍为对应分节文字，含最终图片引用。位图操作回执位于 `fields.image_edits`。
 
-`get_overview` 的题量、复习计数、平均回忆、薄弱分类和顽固题按指定科目计算。未知科目返回零计数和空明细。它同时返回全库的练习容量与目标回忆状态。题目推荐与 HTTP 使用相同的上海业务日期、题量和筛选条件。正式计划按今日执行顺序使用 `selection` 中的 `question_id`、`uid` 和 `source`。反馈预演返回练前回忆、练后一天的回忆估计及预计下次复习日。正式反馈发布后按实际调度状态计算复习日期。
+`get_overview` 的题量、复习计数、平均掌握度、样本数、低掌握计数、薄弱分类和顽固题按指定科目计算。真实掌握度、新题null、记忆预测及五个价值字段共用题目快照；掌握度筛选和排序不借用recall，显式零边界有效。未知科目返回零计数和空明细。它同时返回全库的练习容量与目标记忆预测状态。题目推荐与 HTTP 使用相同的上海业务日期、题量和筛选条件。正式计划按今日执行顺序使用 `selection` 中的 `question_id`、`uid` 和 `source`。反馈预演返回真实作答前后掌握度、`mastery_semantics=answer-v1`、练前及练后一天的记忆预测、预计下次复习日；首练前掌握度为空。正式反馈发布后按实际调度状态计算复习日期。
 
 `create_practice_card` 接受标题与 1–50 个已入库题目的 UID，服务端核对题目未删除、未停用并去重，再把稳定 `question_id`、当时 UID 和来源按题序存成 `schema_version:1` 卡片。卡片归属由运行上下文给出，模型不能指定对话、运行或调用 ID。建卡只写 `agent.db`，计入助手写入预算，不创建正式 Session、不改变练习次数；真实反馈由即时练习页提交。卡片详情、签发 attempt 和进度接口见 `AI/api.md`。
 
@@ -115,7 +115,7 @@ SSE 按 Responses 事件解析文字、拒答、推理摘要与工具参数增�
 
 助手建草稿允许题目图文混排：各文字块必须能完整转述，局部图片块须能独立准确框出，按原题阅读顺序排列；同一来源图确有多个独立局部时可重复引用。题干、图表和小问相互依赖，或无法确定拆开后信息完整时，提示词要求把整道题目保留为一个图片块，覆盖题干、必要图表和全部小问。答案有独立的块边界规则：没有图片时所有文字、公式、步骤和段落必须是一个文字块；只有图片夹在答案文字中间时才在图片处分块，图片开头或结尾时合并相邻文字。`create_draft` 工具会合并模型连续生成的答案文字块，确保块边界只由图片造成。
 
-正式正文与知识点提案经 `omrs/question_update.py` 转成受限字段补丁，执行采用原生文件日志、原子替换与同事务 Ledger 回执，前后正文进 blobs。移动、停用、标记等原领域写入保持已有正文历史契约。所有助手业务写的 Ledger 提交仍带原 `_agent` 对话、run 和 tool_call_id，可以按运行撤销。普通模型工具结果超过 6000 字符时截断并注明。推荐工具把本批总题数、建议题量与有序 `selection` 优先交给模型，最多 30 条，以兼容正式计划工具的单次上限。余量用于附上同序的推荐理由与回忆估计，保持模型消息为有效 JSON。
+正式正文与知识点提案经 `omrs/question_update.py` 转成受限字段补丁，执行采用原生文件日志、原子替换与同事务 Ledger 回执，前后正文进 blobs。移动、停用、标记等原领域写入保持已有正文历史契约。所有助手业务写的 Ledger 提交仍带原 `_agent` 对话、run 和 tool_call_id，可以按运行撤销。普通模型工具结果超过 6000 字符时截断并注明。推荐工具把本批总题数、建议题量与有序 `selection` 优先交给模型，最多 30 条，以兼容正式计划工具的单次上限。余量用于附上同序的推荐理由与记忆预测估计，保持模型消息为有效 JSON。
 
 ## 5. 循环行为（`omrs/agent/loop.py`）
 

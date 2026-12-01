@@ -55,8 +55,8 @@ class OverviewScopeTests(unittest.TestCase):
                     else:
                         last_review = (OverviewDate.today() - datetime.timedelta(days=elapsed)).isoformat()
                         stability = FACTOR * elapsed / (recall ** -2 - 1)
-                db.execute("UPDATE mastery_projection SET stability=?,difficulty=5,attempts=?,last_review_at=?,wrong_streak=? WHERE question_id=?",
-                           (stability, attempts, last_review, wrong, qid))
+                db.execute("UPDATE mastery_projection SET mastery=?,stability=?,difficulty=5,attempts=?,last_review_at=?,wrong_streak=? WHERE question_id=?",
+                           (recall, stability, attempts, last_review, wrong, qid))
                 for n in range(wrong):
                     # 稳定身份优先，历史 UID 可与当前名称不同。
                     db.execute("INSERT INTO history_projection(log_id,question_id,uid,date,review_date,is_correct,sub_score) VALUES(?,?,?,?,?,0,0)",
@@ -85,17 +85,22 @@ class OverviewScopeTests(unittest.TestCase):
             ("b-stop", "生物", .25, 1, 10, "projection", 4),
         ])
         math = {"total": 3, "suspended": 1, "overdue": 1, "due_today": 1, "total_due": 2, "leech": 1,
-                "killed": 1, "fresh": 1, "avg_mastery": .65}
+                "killed": 1, "fresh": 1, "avg_mastery": .65, "avg_recall": .65,
+                "mastery_sample_count": 2, "low_mastery": 0}
         physics = {"total": 2, "suspended": 1, "overdue": 1, "due_today": 1, "total_due": 2, "leech": 1,
-                   "killed": 0, "fresh": 0, "avg_mastery": .1}
-        math_weakest = {"path": "数学 / 概况数学", "n": 3, "avg": .65, "due": 2}
-        physics_weakest = {"path": "物理 / 概况物理", "n": 2, "avg": .1, "due": 2}
+                   "killed": 0, "fresh": 0, "avg_mastery": .1, "avg_recall": .1,
+                   "mastery_sample_count": 2, "low_mastery": 2}
+        math_weakest = {"path": "数学 / 概况数学", "n": 3, "avg": .65, "due": 2,
+                        "mastery_sample_count": 2, "low_mastery": 0}
+        physics_weakest = {"path": "物理 / 概况物理", "n": 2, "avg": .1, "due": 2,
+                           "mastery_sample_count": 2, "low_mastery": 2}
         math_leech = {"uid": self.ids["m-leech"]["uid"], "wrong_streak": 3}
         physics_leech = {"uid": self.ids["p-leech"]["uid"], "wrong_streak": 4}
         self.assert_overview("数学", math, "待复习 2，顽固 1", [math_weakest], [math_leech])
         self.assert_overview("物理", physics, "待复习 2，顽固 1", [physics_weakest], [physics_leech])
         global_counts = {"total": 5, "suspended": 3, "overdue": 2, "due_today": 2, "total_due": 4, "leech": 2,
-                         "killed": 1, "fresh": 1, "avg_mastery": .375}
+                         "killed": 1, "fresh": 1, "avg_mastery": .375, "avg_recall": .375,
+                         "mastery_sample_count": 4, "low_mastery": 2}
         for scope in (None, ""):
             self.assert_overview(scope, global_counts, "待复习 4，顽固 2",
                                  [physics_weakest, math_weakest], [physics_leech, math_leech])
@@ -106,15 +111,18 @@ class OverviewScopeTests(unittest.TestCase):
             self.assertEqual(stats["recent_activity"], {"2026-09-19": activity})
             self.assertEqual(stats["daily_trend"]["2026-09-19"], activity)
         zero = dict.fromkeys(math, 0)
+        zero["avg_mastery"] = None
         self.assert_overview("未知科目", zero, "待复习 0，顽固 0", [], [])
         self.assert_overview("生物", {**zero, "suspended": 1}, "待复习 0，顽固 0", [], [])
 
     def test_empty_vault(self):
-        zero = dict.fromkeys(("total", "suspended", "overdue", "due_today", "total_due", "leech", "killed", "fresh", "avg_mastery"), 0)
+        zero = dict.fromkeys(("total", "suspended", "overdue", "due_today", "total_due", "leech", "killed", "fresh",
+                              "avg_recall", "mastery_sample_count", "low_mastery"), 0)
+        zero["avg_mastery"] = None
         for subject in (None, "", "未知科目"):
             self.assert_overview(subject, zero, "待复习 0，顽固 0", [], [])
 
-    def test_recall_is_aggregated_before_rounding_and_kill_detection(self):
+    def test_answer_mastery_and_recall_aggregate_independently_of_kill_detection(self):
         self.fixture([
             ("raw-a", "数学", .10049, 1, 100, False, 0),
             ("raw-b", "数学", .10049, 1, 100, False, 0),

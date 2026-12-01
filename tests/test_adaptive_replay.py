@@ -10,7 +10,7 @@ from omrs.config_repository import initialize
 from omrs.creation import create_question
 from omrs.data_repository import history_rows, mastery_rows
 from omrs.feedback import process_feedback
-from omrs.ledger import append_commit, connect, read_commits, verify_ledger
+from omrs.ledger import PROJECTOR_VERSION, append_commit, connect, read_commits, verify_ledger
 from omrs.migration import _read_legacy_mastery
 from omrs.projection_runtime import invalidate
 from omrs.projections import export_legacy_csv, rebuild_projection
@@ -49,7 +49,7 @@ class AdaptiveReplayTests(unittest.TestCase):
         with patch("omrs.ledger._INITIALIZED", set()):
             initialize(self.vault)
         with connect(self.vault) as db:
-            self.assertEqual(db.execute("SELECT projector_version FROM projection_meta").fetchone()[0], "ledger-v6")
+            self.assertEqual(db.execute("SELECT projector_version FROM projection_meta").fetchone()[0], PROJECTOR_VERSION)
         self.assertEqual(self.snapshot(), expected)
         upgraded = read_commits(self.vault)
         self.assertEqual(upgraded[:len(prefix)], prefix)

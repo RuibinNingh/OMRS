@@ -10,7 +10,7 @@ from .vault_lifecycle import lease, generation, open_sqlite
 
 
 SCHEMA_VERSION = 2
-PROJECTOR_VERSION = "ledger-v6"
+PROJECTOR_VERSION = "ledger-v7"
 
 
 def ledger_path(vault: str) -> str:

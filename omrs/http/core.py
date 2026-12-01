@@ -193,6 +193,7 @@ class CoreRoutes:
                 filters = {key: params[key] for key in (
                     'text', 'tag', 'due_filter', 'entry_from', 'entry_to',
                     'difficulty_min', 'difficulty_max', 'recall_min', 'recall_max',
+                    'mastery_min', 'mastery_max',
                 ) if key in params}
                 rec = self.services.generate_recommendations(
                     self.vault_path, due_count=due_count, prof_count=prof_count, subject=subject,

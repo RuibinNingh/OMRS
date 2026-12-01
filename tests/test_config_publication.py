@@ -308,8 +308,9 @@ class ConfigPublicationTests(unittest.TestCase):
             result = process_feedback(self.vault, [{"question_id": "Q1", "sub_score": 9, "is_correct": True}])[0]
         self._result(writer, "B")
         row = mastery_rows(self.vault)[0]
-        self.assertEqual(result["new_mastery"], recall(1, row["Stability"]))
-        self.assertEqual(float(row["Mastery"]), result["pre_recall"])
+        self.assertEqual(result["new_mastery"], float(row["Mastery"]))
+        self.assertEqual(result["post_recall"], recall(1, row["Stability"]))
+        self.assertLess(float(row["Mastery"]), 1.0)
         self.assertEqual(result["tag"], row["Current_Tag"])
         from omrs.planner_repository import load_plan
         self.assertEqual(result["next_review_date"], load_plan(self.vault).items[0]["next_review_date"])
@@ -327,7 +328,8 @@ class ConfigPublicationTests(unittest.TestCase):
         self.assertEqual(read_commits(self.vault), prefix)
         self.assertEqual(mastery_rows(self.vault), before)
         retried = process_feedback(self.vault, [{"question_id": "Q1", "sub_score": 9, "is_correct": True}])[0]
-        self.assertEqual(retried["new_mastery"], recall(1, mastery_rows(self.vault)[0]["Stability"]))
+        self.assertEqual(retried["new_mastery"], 1.0)
+        self.assertEqual(retried["post_recall"], recall(1, mastery_rows(self.vault)[0]["Stability"]))
         self.assertEqual(mastery_rows(self.vault)[0]["Attempts"], "2")
 
     def test_retracted_session_feedback_is_rejected_without_a_discarded_fact(self):

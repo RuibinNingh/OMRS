@@ -23,7 +23,7 @@ def register(server, vault, require, threaded):
                  'weak_spots': ['weak_spots', 'categories'], 'forecast': ['forecast', 'review_alert']}
         return {'view': view, 'scope': {'subject': subject, 'category': category, 'since': since, 'until': until},
                 'generated_at': result['generated_at'],
-                'snapshot': '熟练度、薄弱项和预测是当前快照；日期仅筛选练习行为指标',
+                'snapshot': '掌握度、薄弱项和记忆预测是当前快照；日期仅筛选练习行为指标',
                 **{name: result[name] for name in names[view]}}
     def list_reports(offset: Annotated[int, Field(ge=0)] = 0, limit: Annotated[int, Field(ge=1, le=100)] = 50):
         require(vault, 'omrs:read')

@@ -31,8 +31,9 @@ def review_result_fields(display, today, plan):
         "label": display["label"], "tag": display["tag"], "pre_recall": pre_recall, "post_recall": post_recall,
         "stability": display["stability"], "stage": stage,
         "next_review_days": days, "next_review_date": next_date,
-        "old_mastery": pre_recall if pre_recall is not None else 0,
-        "new_mastery": post_recall,
+        "mastery_semantics": display["mastery_semantics"],
+        "old_mastery": display["old_mastery"],
+        "new_mastery": display["new_mastery"],
         "new_interval": days, "new_due_date": next_date, "revive_stage": stage,
     }
 

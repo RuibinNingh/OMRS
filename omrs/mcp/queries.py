@@ -66,9 +66,10 @@ def questions(vault, uids, detail=False):
     if not 1 <= len(uids) <= 20 or any(not u.strip() or len(u) > 200 for u in uids):
         raise ValueError('uids 必须是 1 到 20 个非空编号')
     items = []
+    snapshot = read._items(vault)
     for uid in uids:
         try:
-            item = read.get_question({'vault': vault}, {'uid': uid})['result']
+            item = read.get_question({'vault': vault}, {'uid': uid}, item_map=snapshot)['result']
             if not detail:
                 item = {k: v for k, v in item.items() if k not in ('sections', 'records')}
                 row = content_history.projection_row(vault, uid=uid.strip())

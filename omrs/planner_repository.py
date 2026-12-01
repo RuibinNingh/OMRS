@@ -2,6 +2,7 @@
 
 from datetime import date
 import json
+import math
 
 from . import planner
 from .common import business_today, load_tuning, parse_date
@@ -78,9 +79,9 @@ def _date_bounds(filters):
 
 
 def _range(filters, field, minimum, maximum):
-    lower, upper = (float(filters.get(f"{field}_{key}") or fallback)
+    lower, upper = (float(fallback if filters.get(f"{field}_{key}") is None else filters[f"{field}_{key}"])
                     for key, fallback in (("min", minimum), ("max", maximum)))
-    if not minimum <= lower <= maximum or not minimum <= upper <= maximum:
+    if not minimum <= lower <= upper <= maximum:
         raise ValueError("筛选范围无效")
     return lower, upper
 
@@ -107,6 +108,8 @@ def candidates(plan, subject, category, knowledge_tag, label, label_mode, filter
     lower, upper = _date_bounds(filters)
     difficulty_min, difficulty_max = _range(filters, "difficulty", 0, 10)
     recall_min, recall_max = _range(filters, "recall", 0, 1)
+    mastery_min, mastery_max = _range(filters, "mastery", 0, 1)
+    mastery_enabled = any(filters.get(f"mastery_{bound}") is not None for bound in ("min", "max"))
     text = (filters.get("text") or "").strip().lower()
     tag, due_filter = filters.get("tag"), filters.get("due_filter")
     for item in plan.items:
@@ -125,6 +128,8 @@ def candidates(plan, subject, category, knowledge_tag, label, label_mode, filter
         if not difficulty_min <= (item["difficulty"] or 0) <= difficulty_max:
             continue
         if not recall_min <= (item["recall"] or 0) <= recall_max:
+            continue
+        if mastery_enabled and (item["mastery"] is None or not mastery_min <= item["mastery"] <= mastery_max):
             continue
         if text and text not in " ".join((item["uid"], item["subject"], item["category"], item["tag"],
                                            *item["knowledge_tags"], *item["labels"])).lower():
@@ -166,6 +171,19 @@ def _compat_list(items, count, source, plan):
     return result
 
 
+def mastery_metrics(items):
+    """掌握度只统计当前范围内已练且有数值的题，不把新题当零。"""
+    items = list(items)
+    values = [item["mastery"] for item in items if item.get("recall") is not None
+              and isinstance(item.get("mastery"), (int, float)) and math.isfinite(item["mastery"])]
+    return {
+        "avg_mastery": round(sum(values) / len(values), 3) if values else None,
+        "mastery_sample_count": len(values),
+        "low_mastery": sum(value < 0.4 for value in values),
+        "new_pending": sum(item.get("recall") is None for item in items),
+    }
+
+
 def review_metrics(plan, items=None):
     """统计和复盘使用同一批旧题、同一个目标与业务日期。"""
     items = plan.items if items is None else items
@@ -193,7 +211,8 @@ def review_metrics(plan, items=None):
             alert["due_today"] += days == 0
             alert["due_next_3_days"] += 1 <= days <= 3
             alert["due_next_7_days"] += 1 <= days <= 7
-            alert["low_mastery_not_due"] += days > 0 and probability < 0.6
+            mastery = item.get("mastery")
+            alert["low_mastery_not_due"] += days > 0 and mastery is not None and mastery < 0.4
             dates[days] = dates.get(days, 0) + 1
     for days in (3, 7):
         alert[f"due_within_{days}_days"] = alert["overdue"] + alert["due_today"] + alert[f"due_next_{days}_days"]

@@ -47,13 +47,13 @@ MCP新题的SVG原字节与SHA-256保存在drafts.db的独立配图块，source_
 | `Subject` | string | 科目（如 数学、化学） |
 | `Category` | string | 分类（如 三角函数） |
 | `Difficulty` | int(1–10) | 题目的人工难度，重建索引时从 Markdown 同步 |
-| `Mastery` | float(0–1) | 兼容列，最近一条反馈的练前回忆，缺失为 0 |
+| `Mastery` | float(0–1) | 按作答累计的掌握度，四位精度，不随时间衰减；新题SQL物理值为0 |
 | `EF` | float | 兼容列，固定为 2.5 |
 | `Attempts` | int | 累计练习次数 |
 | `High_Correct_Streak` | int | 连续高分答对次数，仅供调试，不决定击杀 |
 | `Last_Review` | date | 最后复习日期（ISO 格式 YYYY-MM-DD） |
-| `Interval` | int | 90% 回忆间隔四舍五入的天数 |
-| `Due_Date` | date | 按最近练习日期和 90% 回忆间隔派生的兼容日期。缺少可靠日期时为空 |
+| `Interval` | int | 90% 记忆预测间隔四舍五入的天数 |
+| `Due_Date` | date | 按最近练习日期和 90% 记忆预测间隔派生的兼容日期。缺少可靠日期时为空 |
 | `Repetition` | int | 末尾连续答对次数，答错重置为 0 |
 | `Kill_Count` | int | 累计成绩；首次／重新击杀、到期高分通过时加1，提前练习不增加，降级不清零，不参与排期，见 `AI/algorithm.md` |
 | `Revive_Stage` | int | 复核档位，普通题0，击杀题1–5 |
@@ -126,7 +126,7 @@ Session 中的 `source` 保留反馈来源，复盘和回执可以按来源追�
 - `question_projection` / `question_knowledge_points`：题目结构化投影；`question_projection.created_at` 是可空的 Ledger 创建时间。首次 `question.create` / `question.create_external` 写入提交的 UTC 时间；移动、结构化修改、停用与恢复沿用原值；`legacy.bootstrap` 题为空。旧库启动时由 `ledger.init_db()` 自动补列。
 - `mastery_projection`：保存 `stability`、`difficulty`、`lapses`、`wrong_streak`、`last_wrong_at`，以及累计击杀数、复核档位与最近确认日。旧库通过 `ALTER TABLE` 补列；当前投影重放有效反馈后发布，保留原始Ledger，重算失败不发布部分投影。
 - `session_projection`：Session 稳定绑定条目投影，`closeout_json` 存放当前跳过字典和可选结单快照。启动补列后重放 Ledger。兼容 CSV 仍使用既有列和原条目顺序。
-- `history_projection`：有效反馈的 SQL 行，按 `question_id`、Session、业务日期建立索引；保留原 `recorded_at` 和业务 `review_date`，记录每条反馈的练前回忆 `pre_recall`。
+- `history_projection`：有效反馈的 SQL 行，按 `question_id`、Session、业务日期建立索引；保留原 `recorded_at` 和业务 `review_date`，记录每条反馈的练前记忆预测 `pre_recall`。
 - `active_config`：完整活动配置、revision、mirror_hash、mirror_pending 及上次镜像哈希。
 - `projection_meta`：已发布 seq、head hash、policy hash 和 projector version。
 - `projection_review_corrections` / `projection_session_corrections`：当前有效分支的 SQL 修正索引，不在进程内累积全量修正载荷。
@@ -240,7 +240,7 @@ Markdown `# 历史` 不作为算法输入，也不会由反馈流程追加。`/a
 | `SCHEDULE` | 每次调度执行后 |
 | `INDEX` | 每次重建索引后 |
 
-反馈诊断含 UID、稳定 question_id、Session、Ledger commit_id、分数、练前回忆和练后一天的回忆估计，不含题面与笔记。诊断是尽力留痕，不构成业务事实源或崩溃时的恰好一次保证；正式反馈与幂等回执仍由Ledger事务决定。
+反馈诊断含 UID、稳定 question_id、Session、Ledger commit_id、分数、真实作答前后掌握度及 `mastery_semantics=answer-v1`；首练前掌握度为空，不含题面与笔记。诊断是尽力留痕，不构成业务事实源或崩溃时的恰好一次保证；正式反馈与幂等回执仍由Ledger事务决定。
 
 运行日志及AI请求日志每个文件最多8MiB，按完整记录轮换为`.1`、`.2`、`.3`；新文件权限0600，目录锁串行化线程和跨进程写入。运行目录仅清理符合OMRS日期命名的普通文件，保留含当天在内30天，受管文件合计最多64MiB，超限先清理较早记录；自定义日志、无效日期文件及链接不参与删除。清理在下一次写入触发，不启动后台服务，也不清理`AI/logs/`或数据库。
 
@@ -274,7 +274,7 @@ Markdown `# 历史` 不作为算法输入，也不会由反馈流程追加。`/a
 | `draft_train_default` | bool | 新聊天图片的训练开关初值，默认 false；不覆盖已有图 |
 | `draft_force_crop` | bool | 新建有来源图的全文字草稿也生成强制训练任务，默认 false；不影响入库 |
 | `draft_discard_keep_days` | int | 丢弃草稿保留天数，默认 7；清理仍检查共享引用 |
-| `tuning` | object | 算法可调参数覆盖，包括记忆权重、评分阈值、练习量、目标回忆范围和复核档位阈值。废弃键在保存时清理，校验见 `AI/algorithm.md` |
+| `tuning` | object | 算法可调参数覆盖，包括记忆权重、评分阈值、练习量、目标记忆预测范围和复核档位阈值。废弃键在保存时清理，校验见 `AI/algorithm.md` |
 | `ai_base_url` | string | AI 接口基础地址（OpenAI 兼容，如 `https://api.openai.com/v1`） |
 | `ai_api_key` | string | AI 接口密钥（Bearer），仅存本机 |
 | `ai_model` | string | 默认 AI 模型名；需支持图片输入，如 `gpt-4o` |

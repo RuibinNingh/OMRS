@@ -558,17 +558,16 @@ class _Resolver:
 
     def _review_fields(self, question_id, row):
         from .planner_repository import load_plan
-        from .scheduling import resolve_review_fields
+        from .scheduling import _row_to_item, resolve_review_fields
 
         if self._review_plan is None:
             self._review_plan = load_plan(self.vault)
             self._review_by_id = {item["question_id"]: item for item in self._review_plan.items}
         plan = self._review_plan
         if question_id in self._review_by_id:
-            item = self._review_by_id[question_id]
-            return item["recall"], item["next_review_date"]
+            return self._review_by_id[question_id]
         fields = resolve_review_fields(row, plan.tuning, plan.today, plan.state["kappa"], plan.state["target_recall"])
-        return fields["Recall"], fields["Due_Date"]
+        return _row_to_item(fields, plan.today, tuning=plan.tuning, planner_input=True)
 
     def detail(self, item: dict, printed_index: dict) -> dict:
         record = self.record(item)
@@ -582,7 +581,11 @@ class _Resolver:
                 "category": "",
                 "difficulty": "",
                 "recall": None,
-                "mastery": 0.0,
+                "mastery": None,
+                "decayed_mastery": None,
+                "mastery_semantics": "answer-v1",
+                "value_pool": None, "value_rank": None, "value_score": None,
+                "value_reason": "", "in_plan": False,
                 "due_date": "",
                 "next_review_date": "",
                 "labels": [],
@@ -595,7 +598,8 @@ class _Resolver:
         question_id = record.get("question_id") or item.get("question_id", "")
         printed = printed_index.get(question_id)
         changed = bool(printed and printed.get("hash") and self.print_hash(record) != printed["hash"])
-        recall, next_review = self._review_fields(question_id, row)
+        review = self._review_fields(question_id, row)
+        next_review = review["next_review_date"]
         return {
             **item,
             "question_id": question_id,
@@ -606,8 +610,13 @@ class _Resolver:
             "subject": record.get("subject") or row.get("Subject", ""),
             "category": record.get("category") or row.get("Category", ""),
             "difficulty": record.get("difficulty", row.get("Metadata_Difficulty", row.get("Difficulty", ""))),
-            "recall": recall,
-            "mastery": recall if recall is not None else 0,
+            "recall": review["recall"],
+            "mastery": review["mastery"],
+            "decayed_mastery": review["mastery"],
+            "mastery_semantics": "answer-v1",
+            **{key: review.get(key) for key in ("value_pool", "value_rank", "value_score")},
+            "value_reason": review.get("value_reason", ""),
+            "in_plan": review.get("in_plan", False),
             "due_date": next_review,
             "next_review_date": next_review,
             "labels": labels,

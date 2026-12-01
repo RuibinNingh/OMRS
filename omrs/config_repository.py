@@ -81,7 +81,7 @@ def normalized_tuning(config):
     if merged["high_score_threshold"] >= merged["easy_score_threshold"]:
         raise ValueError("高分阈值必须小于很熟阈值")
     if not 0.5 <= merged["target_recall_min"] < merged["target_recall_max"] <= 0.97:
-        raise ValueError("目标回忆率范围无效")
+        raise ValueError("目标记忆预测范围无效")
     if not 0 <= merged["new_share_min"] <= merged["new_share_max"] <= 1:
         raise ValueError("新题占比范围无效")
     if not 0.1 <= merged["kappa_min"] < 1 < merged["kappa_max"] <= 5:
