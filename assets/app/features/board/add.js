@@ -57,11 +57,11 @@ function list(m) {
     return html`<div class="brd-gallery brd-gallery--pick" data-key="grid">${each(m.rows, r => r.uid, r => html`<article class="${cls('brd-gcard', r.in && 'is-in')}" data-key="${r.uid}"${r.on && !r.in ? html` aria-current="true"` : ''}>
   <header class="brd-gcard__head"><label class="brd-gcard__pick">${box(r)}</label><span class="brd-gcard__id">${raw(qvGalleryIdHtml(r.uid, r.category))}</span>${r.in ? html`<span class="brd-flag" data-tone="muted">已在板中</span>` : ''}</header>
   <div class="brd-gcard__preview" data-key="pv:${r.uid}" data-morph="skip" data-qv-host data-uid="${r.uid}"></div>
-  <footer class="brd-gcard__foot"><span>${r.subject}${r.category ? ` · ${r.category}` : ''}</span><span>难度 ${r.difficulty}</span><span>回忆 ${r.recall}%</span><span class="brd-labels">${labelChips(r.labels, { max: 3 })}</span></footer>
+  <footer class="brd-gcard__foot"><span>${r.subject}${r.category ? ` · ${r.category}` : ''}</span><span>掌握度 ${r.mastery}</span><span title="${r.valueReason}">价值 ${r.value}</span><span>${r.dueText}</span><span class="brd-labels">${labelChips(r.labels, { max: 3 })}</span></footer>
 </article>`)}</div>`;
   }
   return each(m.rows, r => r.uid, r => html`<label class="${cls('brd-add__row', r.in && 'is-in')}" data-key="${r.uid}">${box(r)}
-    <span class="brd-add__main"><strong>${r.uid}</strong>${r.in ? html`<span class="brd-flag" data-tone="muted">已在板中</span>` : ''}<small>${r.subject} · ${r.category} · 难度 ${r.difficulty} · 回忆 ${r.recall}%</small></span>
+    <span class="brd-add__main"><strong>${r.uid}</strong>${r.in ? html`<span class="brd-flag" data-tone="muted">已在板中</span>` : ''}<small>${r.subject} · ${r.category} · 掌握度 ${r.mastery} · 价值 ${r.value} · ${r.dueText}</small></span>
     <span class="brd-labels">${labelChips(r.labels, { max: 3 })}</span></label>`);
 }
 

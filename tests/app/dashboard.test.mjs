@@ -9,7 +9,7 @@ const TODAY = new Date(2026, 8, 25);
 const ago = n => dayKey(new Date(2026, 8, 25 - n));
 // 到期天数：due_date 相对 TODAY（与旧 getDueDays 同口径：未来为正、逾期为负）
 const dueDays = item => (item.due_date ? Math.round((new Date(`${item.due_date}T00:00`) - TODAY) / 864e5) : null);
-const item = over => ({ uid: 'X1', subject: '数学', category: '甲', difficulty: 5, recall: 0.45, attempts: 2,
+const item = over => ({ mastery_semantics: 'answer-v1', recall: .99, uid: 'X1', subject: '数学', category: '甲', difficulty: 5, mastery: 0.45, attempts: 2,
   last_review: ago(3), due_date: dayKey(new Date(2026, 8, 35)), tag: '#状态/待攻克', is_leech: false, ...over });
 const env = over => ({ items: [], data: {}, sessions: [], dueDays, today: TODAY, ...over });
 
@@ -31,11 +31,11 @@ test('scenario 2: backlog — overdue, due today, leech, pending session; urgent
   const plan = buildPlan(env({
     data: { daily_trend: { [ago(1)]: 4 }, review_alert: { plan: { backlog: { old: 3 } } } },
     items: [
-      item({ uid: 'A1', due_date: ago(9), recall: 0.15 }),
-      item({ uid: 'A2', due_date: ago(2), recall: 0.25 }),
-      item({ uid: 'B1', due_date: ago(0), recall: 0.35 }),
-      item({ uid: 'C1', is_leech: true, recall: 0.08 }),
-      item({ uid: 'D1', recall: 1, tag: '#状态/已击杀', due_date: ago(5) }),
+      item({ uid: 'A1', due_date: ago(9), mastery: 0.15 }),
+      item({ uid: 'A2', due_date: ago(2), mastery: 0.25 }),
+      item({ uid: 'B1', due_date: ago(0), mastery: 0.35 }),
+      item({ uid: 'C1', is_leech: true, mastery: 0.08 }),
+      item({ uid: 'D1', mastery: 1, tag: '#状态/已击杀', due_date: ago(5) }),
     ],
     sessions: [{ session_id: 'EXP-1', status: 'active', count: 6 }, { session_id: 'EXP-0', status: 'done', count: 3 }],
   }));
@@ -58,8 +58,8 @@ test('scenario 3: nothing pending → all_good first, no urgent', () => {
   const plan = buildPlan(env({
     data: { daily_trend: { [dayKey(TODAY)]: 6 } },
     items: [
-      item({ uid: 'E1', due_date: dayKey(new Date(2026, 8, 31)), recall: 0.88, attempts: 5, last_review: ago(1) }),
-      item({ uid: 'E2', due_date: dayKey(new Date(2026, 9, 4)), recall: 0.8, attempts: 4, last_review: ago(1) }),
+      item({ uid: 'E1', due_date: dayKey(new Date(2026, 8, 31)), mastery: 0.88, attempts: 5, last_review: ago(1) }),
+      item({ uid: 'E2', due_date: dayKey(new Date(2026, 9, 4)), mastery: 0.8, attempts: 4, last_review: ago(1) }),
     ],
   }));
   assert.equal(plan[0].key, 'all_good');
@@ -68,7 +68,7 @@ test('scenario 3: nothing pending → all_good first, no urgent', () => {
 });
 
 test('suspended questions never enter the plan (active items, leech)', () => {
-  assert.deepEqual(activeItems([{ uid: 'active', recall: 0.2 }, { uid: 'paused', recall: 0.2, suspended: true }]).map(i => i.uid), ['active']);
+  assert.deepEqual(activeItems([{ uid: 'active', mastery: 0.2 }, { uid: 'paused', mastery: 0.2, suspended: true }]).map(i => i.uid), ['active']);
   const plan = buildPlan(env({ items: [item({ uid: 'paused', suspended: true, is_leech: true })] }));
   assert.ok(!plan.some(r => r.key === 'leech'));
 });
@@ -84,11 +84,11 @@ test('untouched / cold / idle / never / low_not_due / weak subject & category ru
   assert.deepEqual(idle.actions[0].preset, { 'inst-count': '5' });
   plan = buildPlan(env({ items: [item({})] }));
   assert.ok(plan.some(r => r.key === 'never'));
-  plan = buildPlan(env({ data: { daily_trend: { [ago(4)]: 1 } }, items: many(3).map(i => item({ uid: `L${i}`, recall: 0.3 })) }));
+  plan = buildPlan(env({ data: { daily_trend: { [ago(4)]: 1 } }, items: many(3).map(i => item({ uid: `L${i}`, mastery: 0.3 })) }));
   keys = plan.map(r => r.key);
   assert.equal(plan.find(r => r.key === 'idle').level, 'info');
-  const mixed = [...many(3).map(i => item({ uid: `M${i}`, subject: '数学', category: '甲', recall: 0.2 })),
-    ...many(3).map(i => item({ uid: `P${i}`, subject: '物理', category: '乙', recall: 0.9 }))];
+  const mixed = [...many(3).map(i => item({ uid: `M${i}`, subject: '数学', category: '甲', mastery: 0.2 })),
+    ...many(3).map(i => item({ uid: `P${i}`, subject: '物理', category: '乙', mastery: 0.9 }))];
   plan = buildPlan(env({ items: mixed, data: { daily_trend: { [dayKey(TODAY)]: 1 } } }));
   const weak = plan.find(r => r.key === 'weak_subject');
   assert.equal(weak.metric, '20%');
@@ -126,7 +126,7 @@ test('todaySummary: levels, splits, actions, progress', () => {
 });
 
 test('kpis, heatmap, weakSubjects, visiblePlan', () => {
-  const k = kpis({ total: 40, killed: 10, attacking: 30, avg_recall: 0.164, suspended: 2 });
+  const k = kpis({ total: 40, killed: 10, attacking: 30, avg_mastery: 0.164, suspended: 2 });
   assert.deepEqual(k.map(r => r.value), ['40', '10', '30', '16%', '2']);
   assert.equal(k[1].hint, '25% 击杀率');
   assert.equal(kpis(null)[1].hint, '');
@@ -136,11 +136,11 @@ test('kpis, heatmap, weakSubjects, visiblePlan', () => {
   assert.deepEqual([h.total, h.active, h.peak], [11, 3, 8]);
   assert.deepEqual([h.days[29].level, h.days[28].level, h.days[0].level, h.days[1].level], [4, 1, 1, 0]);
   assert.deepEqual(h.ticks, ['8/27', '今天']);
-  const rows = weakSubjects([...Array.from({ length: 5 }, (_, i) => item({ uid: `a${i}`, subject: '英语', recall: 0.1 })),
-    ...Array.from({ length: 5 }, (_, i) => item({ uid: `b${i}`, subject: '化学', recall: 0.7 })),
-    ...Array.from({ length: 4 }, (_, i) => item({ uid: `c${i}`, subject: '物理', recall: 0 })),
-    item({ uid: 'x', subject: '化学', suspended: true, recall: 0 })]);
-  assert.deepEqual(rows.map(r => [r.key, r.pct, r.tone, r.count]), [['英语', 10, 'danger', 5], ['化学', 70, 'success', 5]]);
+  const rows = weakSubjects([...Array.from({ length: 5 }, (_, i) => item({ uid: `a${i}`, subject: '英语', mastery: 0.1 })),
+    ...Array.from({ length: 5 }, (_, i) => item({ uid: `b${i}`, subject: '化学', mastery: 0.7 })),
+    ...Array.from({ length: 4 }, (_, i) => item({ uid: `c${i}`, subject: '物理', mastery: 0 })),
+    item({ uid: 'x', subject: '化学', suspended: true, mastery: 0 })]);
+  assert.deepEqual(rows.map(r => [r.key, r.pct, r.tone, r.count]), [['英语', 10, 'danger', 5], ['化学', 70, 'warning', 5]]);
   const plan = Array.from({ length: 6 }, (_, i) => ({ key: `k${i}` }));
   assert.deepEqual([visiblePlan(plan, false).rows.length, visiblePlan(plan, false).hidden, visiblePlan(plan, true).collapsible], [4, 2, true]);
   assert.equal(visiblePlan(plan.slice(0, 3), true).collapsible, false);

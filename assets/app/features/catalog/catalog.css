@@ -34,6 +34,7 @@ button.catw-row:focus-visible, .catw-folder__line > .ui-btn:focus-visible { outl
 .catw-meter { display: block; min-width: 0; }
 .catw-meter .ui-progress { display: block; width: 100%; }
 .catw-number { color: var(--fg-3); font-family: var(--font-mono); font-size: var(--text-xs); text-align: right; white-space: nowrap; }
+.catw-value { display: block; font: inherit; }
 .catw-children { margin-left: var(--sp-5); border-left: 1px solid var(--border-2); }
 .catw-copy-probe { position: fixed; inset: auto auto 0 -9999px; }
 

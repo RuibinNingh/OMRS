@@ -109,6 +109,11 @@
 .ast-list__i { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); padding: var(--sp-1) var(--sp-2); background: var(--surface-1); border-radius: var(--r-sm); outline: 1px solid var(--border-1); outline-offset: -1px; }
 .ast-list__why { flex: 1; min-width: 8rem; color: var(--fg-2); font-size: var(--text-xs); }
 .ast-list__m { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--fg-3); font-size: var(--text-2xs); font-variant-numeric: tabular-nums; }
+.ast-learning { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-width: 0; font-size: var(--text-xs); }
+.ast-learning__mastery { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--fg-1); font-weight: var(--weight-medium); }
+.ast-learning__mastery .ast-list__m { color: inherit; font-size: inherit; }
+.ast-learning__value { color: var(--fg-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ast-learning__recall { color: var(--fg-3); font-size: var(--text-2xs); }
 .ast-snip { color: var(--fg-2); font-size: var(--text-xs); line-height: var(--leading-read); }
 .ast-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: 0; font-size: var(--text-xs); }
 .ast-kv dt { color: var(--fg-3); }

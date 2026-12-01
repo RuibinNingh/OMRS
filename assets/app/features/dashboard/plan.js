@@ -6,6 +6,7 @@
  *   go:'feedback' 带 Session；go:'page' 切到某页。
  */
 import { formatPercent } from '../../core/format.js';
+import { masteryOf } from '../../domain/items.js';
 import { daysBetween, dayKey } from '../../core/date.js';
 export { dayKey };
 export const LEVELS = {
@@ -43,10 +44,10 @@ export function weakestGroup(items, field, minCount) {
   const groups = {};
   items.forEach(item => {
     const key = String(item[field] || '').trim();
-    if (!key || item.recall == null) return;
+    if (!key || masteryOf(item) == null) return;
     groups[key] ||= { key, count: 0, sum: 0 };
     groups[key].count += 1;
-    groups[key].sum += num(item.recall);
+    groups[key].sum += masteryOf(item);
   });
   const rows = Object.values(groups).filter(row => row.count >= minCount)
     .map(row => ({ ...row, avg: row.sum / row.count })).sort((a, b) => a.avg - b.avg);
@@ -71,7 +72,7 @@ export function buildPlan({ items = [], data = {}, sessions = [], dueDays, today
   if (pending.length) {
     const total = pending.reduce((sum, session) => sum + num(session.progress?.pending ?? session.pending_count, num(session.count)), 0);
     plan.push({ key: 'pending_feedback', level: 'warn', icon: 'check-circle', metric: String(pending.length), title: `${pending.length} 个 Session 还没录反馈`,
-      detail: `共 ${total} 道题。没有反馈就不会更新回忆和复习日期，练了也不算数。`,
+      detail: `共 ${total} 道题。没有反馈就不会更新掌握度和复习日期，练了也不算数。`,
       actions: [{ label: '去录反馈', primary: true, go: 'feedback', session: pending[0].session_id || '' }] });
   }
   const leeches = active.filter(item => item.is_leech);
@@ -79,7 +80,7 @@ export function buildPlan({ items = [], data = {}, sessions = [], dueDays, today
     plan.push({ key: 'leech', level: 'urgent', icon: 'refresh', metric: String(leeches.length), title: `${leeches.length} 道顽固题卡住了`,
       detail: '这些题错的次数明显偏多。与其再刷一遍，不如回去补前置知识点，或者把解法重新拆一遍写进错因。',
       actions: [{ label: '看顽固题清单', primary: true, go: 'page', page: 'data' },
-        { label: '按回忆排题库', go: 'questions', preset: { 'q-sort': 'mastery-asc' } }] });
+        { label: '按掌握度排题库', go: 'questions', preset: { 'q-sort': 'mastery-asc' } }] });
   }
   const untouched = active.filter(item => num(item.attempts) === 0);
   if (untouched.length >= 3) {
@@ -101,20 +102,20 @@ export function buildPlan({ items = [], data = {}, sessions = [], dueDays, today
       actions: [{ label: '做 5 道找回手感', primary: true, go: 'instant', preset: { 'inst-count': '5' } }] });
   } else if (last7 === 0 && idle === null) {
     plan.push({ key: 'never', level: 'info', icon: 'play', metric: '0', title: '还没有任何练习记录',
-      detail: '首练反馈会为题目生成回忆估计和下次复习日期。',
+      detail: '首练反馈会为题目生成掌握度估计和下次复习日期。',
       actions: [{ label: '开始第一轮练习', primary: true, go: 'instant', preset: {} }] });
   }
   const subject = weakestGroup(active, 'subject', 3);
   if (subject && subject.avg < 0.55) {
     plan.push({ key: 'weak_subject', level: 'info', icon: 'target', metric: pct(subject.avg), title: `${subject.key} 是目前最薄弱的科目`,
-      detail: `${subject.count} 道未击杀题，平均回忆 ${pct(subject.avg)}，明显落后于其他科目。`,
+      detail: `${subject.count} 道未击杀题，平均掌握度 ${pct(subject.avg)}，明显落后于其他科目。`,
       actions: [{ label: `专练 ${subject.key}`, primary: true, go: 'instant', preset: { 'inst-subject': subject.key } },
         { label: '看该科目题目', go: 'questions', preset: { 'q-filter-subj': subject.key } }] });
   }
   const category = weakestGroup(active, 'category', 3);
   if (category && category.avg < 0.45) {
     plan.push({ key: 'weak_category', level: 'info', icon: 'grid', metric: pct(category.avg), title: `分类「${category.key}」整体偏低`,
-      detail: `${category.count} 道题，平均回忆 ${pct(category.avg)}。整块偏低往往是知识点没通，不是手生。`,
+      detail: `${category.count} 道题，平均掌握度 ${pct(category.avg)}。整块偏低往往是知识点没通，不是手生。`,
       actions: [{ label: '专练这一类', primary: true, go: 'instant', preset: { 'inst-category': category.key } }] });
   }
   if (!plan.some(row => row.level === 'urgent' || row.level === 'warn')) {

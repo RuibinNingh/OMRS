@@ -1,4 +1,4 @@
-import { reviewNeeded } from '../../domain/items.js';
+import { isLowMastery, masteryOf, reviewNeeded } from '../../domain/items.js';
 import { reviewCycle } from '../../domain/question/review-cycle.js';
 import { ENTRY_DATE_DEFAULTS, ENTRY_DATE_SORTS, entryDateChip, entryDateRange, normalizeEntryDate } from '../../domain/entry-date.js';
 /**
@@ -11,7 +11,7 @@ import { ENTRY_DATE_DEFAULTS, ENTRY_DATE_SORTS, entryDateChip, entryDateRange, n
  */
 export const FILTER_DEFAULTS = Object.freeze({
   text: '', subject: '', category: '', ktag: '', labels: Object.freeze([]), labelMode: 'any',
-  diffMin: 1, diffMax: 10, masteryMin: 0, masteryMax: 100, due: '', tag: '', suspended: '', sort: 'mastery-asc',
+  diffMin: 1, diffMax: 10, masteryMin: 0, masteryMax: 100, lowMastery: false, due: '', tag: '', suspended: '', sort: 'mastery-asc',
   ...ENTRY_DATE_DEFAULTS,
 });
 export const defaultFilters = () => ({ ...FILTER_DEFAULTS, labels: [] });
@@ -20,12 +20,14 @@ export const FIELD_IDS = Object.freeze({
   'q-search': 'text', 'q-filter-subj': 'subject', 'q-filter-category': 'category', 'q-filter-tag': 'tag',
   'q-filter-ktag': 'ktag', 'q-filter-due': 'due', 'q-filter-suspended': 'suspended', 'q-filter-diff-min': 'diffMin',
   'q-filter-diff-max': 'diffMax', 'q-filter-mastery-min': 'masteryMin', 'q-filter-mastery-max': 'masteryMax',
+  'q-filter-low-mastery': 'lowMastery',
   'q-label-mode': 'labelMode', 'q-sort': 'sort',
   'q-filter-entry-date': 'entryDateMode', 'q-filter-entry-date-from': 'entryDateFrom', 'q-filter-entry-date-to': 'entryDateTo',
 });
-export const RANGES = Object.freeze({ diff: { lo: 'diffMin', hi: 'diffMax', min: 1, max: 10, step: 1 }, recall: { lo: 'masteryMin', hi: 'masteryMax', min: 0, max: 100, step: 5 } });
+export const RANGES = Object.freeze({ diff: { lo: 'diffMin', hi: 'diffMax', min: 1, max: 10, step: 1 }, mastery: { lo: 'masteryMin', hi: 'masteryMax', min: 0, max: 100, step: 5 } });
 
-export const SORTS = [['mastery-asc', '回忆 ↑'], ['mastery-desc', '回忆 ↓'], ['due-asc', '到期日 ↑'], ['due-desc', '到期日 ↓'],
+export const SORTS = [['mastery-asc', '掌握度 ↑'], ['mastery-desc', '掌握度 ↓'], ['value-desc', '价值 ↓'], ['recall-asc', '记忆预测 ↑'],
+  ['due-asc', '到期日 ↑'], ['due-desc', '到期日 ↓'],
   ['diff-desc', '难度 ↓'], ['diff-asc', '难度 ↑'], ['date-desc', '最近复习优先'], ['created-asc', '创建日期 ↑'], ['created-desc', '创建日期 ↓'],
   ...ENTRY_DATE_SORTS];
 export const DUE_OPTIONS = [['', '全部'], ['due', '需复习'], ['3days', '3 天内'], ['7days', '7 天内'], ['after', '之后'], ['new', '新题']];
@@ -34,16 +36,18 @@ export const SUSPENDED_OPTIONS = [['', '活动'], ['suspended', '仅停用'], ['
 export const DUE_LABELS = Object.fromEntries(DUE_OPTIONS);
 export const SUSPENDED_LABELS = { suspended: '仅停用题目', all: '含停用题目' };
 
-export const COLUMN_ORDER = ['select', 'main', 'labels', 'mastery', 'due', 'status', 'difficulty', 'stability', 'attempts', 'last_review', 'actions'];
-export const DEFAULT_COLUMNS = ['select', 'main', 'labels', 'mastery', 'due', 'status', 'actions'];
+export const COLUMN_ORDER = ['select', 'main', 'labels', 'mastery', 'value', 'due', 'status', 'recall', 'difficulty', 'stability', 'attempts', 'last_review', 'actions'];
+export const DEFAULT_COLUMNS = ['select', 'main', 'labels', 'mastery', 'value', 'due', 'status', 'actions'];
 export const FIXED_COLUMNS = ['select', 'main', 'actions'];
-export const COLUMN_LABELS = { select: '选择', main: 'UID / 题目', labels: '标记', mastery: '回忆', due: '到期', status: '状态', difficulty: '难度', stability: '稳定度', attempts: '次数', last_review: '上次复习', actions: '操作' };
+export const COLUMN_LABELS = { select: '选择', main: 'UID / 题目', labels: '标记', mastery: '掌握度', value: '价值', due: '到期', status: '状态', recall: '记忆预测', difficulty: '难度', stability: '稳定度', attempts: '次数', last_review: '上次复习', actions: '操作' };
 export const OPTIONAL_COLUMNS = COLUMN_ORDER.filter(key => !FIXED_COLUMNS.includes(key));
 
 export const PREF_KEYS = Object.freeze({ view: 'omrs-q-view', density: 'omrs-qb-density', galleryDetail: 'omrs-qb-gallery-detail', streak: 'omrs-qb-streak', galleryCols: 'omrs-qb-gallery-cols', columns: 'omrs-qb-columns' });
 export const VIEWS_KEY = 'omrs-question-views';
+export const PREF_VERSION_KEY = 'omrs-qb-mastery-value-version';
+export const PREF_VERSION = 1;
 
-export const defaultPrefs = () => ({ view: 'table', density: 'comfortable', galleryDetail: false, streak: true, galleryCols: 0, columns: null });
+export const defaultPrefs = () => ({ view: 'table', density: 'comfortable', galleryDetail: false, streak: true, galleryCols: 4, columns: null });
 
 export const state = { filters: defaultFilters(), dateDraft: null, live: null, quick: '', prefs: defaultPrefs(), selected: new Set(), cursor: '', drawer: false, menu: false, loaded: false };
 
@@ -53,27 +57,49 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 // ── 偏好 ──
 export function clampCols(value) { const n = Math.round(Number(value)); return Number.isFinite(n) ? clamp(n, 0, 6) : 0; }
 const readKey = (storage, key) => { try { return storage ? storage.getItem(key) : null; } catch (error) { return null; } };
+const writeKey = (storage, key, value) => {
+  try {
+    if (!storage) return false;
+    if (value == null) storage.removeItem(key); else storage.setItem(key, value);
+    return true;
+  } catch (error) { return false; }
+};
+function migratedColumns(columns, version) {
+  if (!Array.isArray(columns)) return null;
+  const next = [...new Set(columns.filter(key => COLUMN_ORDER.includes(key)))];
+  if (!(Number(version) >= PREF_VERSION) && next.includes('stability') && !next.includes('value')) {
+    const mastery = next.indexOf('mastery');
+    next.splice(mastery < 0 ? next.length : mastery + 1, 0, 'value');
+  }
+  return next;
+}
 export function readPrefs(storage) {
   const prefs = defaultPrefs();
   prefs.view = readKey(storage, PREF_KEYS.view) === 'gallery' ? 'gallery' : 'table';
   prefs.density = readKey(storage, PREF_KEYS.density) === 'compact' ? 'compact' : 'comfortable';
   prefs.galleryDetail = readKey(storage, PREF_KEYS.galleryDetail) === '1';
   prefs.streak = readKey(storage, PREF_KEYS.streak) !== '0';
-  prefs.galleryCols = clampCols(readKey(storage, PREF_KEYS.galleryCols));
+  const storedCols = readKey(storage, PREF_KEYS.galleryCols);
+  if (storedCols != null) prefs.galleryCols = clampCols(storedCols);
+  const version = readKey(storage, PREF_VERSION_KEY);
   try {
     const cols = JSON.parse(readKey(storage, PREF_KEYS.columns) || 'null');
-    prefs.columns = Array.isArray(cols) ? cols.filter(key => COLUMN_ORDER.includes(key)) : null;
+    prefs.columns = migratedColumns(cols, version);
   } catch (error) { prefs.columns = null; }
+  if (!(Number(version) >= PREF_VERSION)) writePrefs(storage, prefs);
   return prefs;
 }
 export function writePrefs(storage, prefs) {
-  const put = (key, value) => { try { if (value == null) storage?.removeItem(key); else storage?.setItem(key, value); } catch (error) { /* 隐私模式等：偏好只在本次会话生效 */ } };
+  let saved = true;
+  const put = (key, value) => { saved = writeKey(storage, key, value) && saved; };
   put(PREF_KEYS.view, prefs.view === 'gallery' ? 'gallery' : 'table');
   put(PREF_KEYS.density, prefs.density === 'compact' ? 'compact' : 'comfortable');
   put(PREF_KEYS.galleryDetail, prefs.galleryDetail ? '1' : '0');
   put(PREF_KEYS.streak, prefs.streak ? '1' : '0');
   put(PREF_KEYS.galleryCols, String(clampCols(prefs.galleryCols)));
   put(PREF_KEYS.columns, Array.isArray(prefs.columns) ? JSON.stringify(prefs.columns) : null);
+  if (saved) put(PREF_VERSION_KEY, String(PREF_VERSION));
+  return saved;
 }
 /** 「恢复默认显示」：视图（表格 / 画廊）保留，其余回到默认。 */
 export const resetLayout = prefs => ({ ...defaultPrefs(), view: prefs.view });
@@ -98,11 +124,13 @@ export const stepCols = (cols, step) => clampCols(cols === 0 ? (step > 0 ? 1 : 6
 export function withLive(filters, live) { return live ? { ...filters, ...live } : filters; }
 export function toItemFilters(filters, today) {
   const f = filters || FILTER_DEFAULTS;
+  const mMin = num(f.masteryMin, 0), mMax = num(f.masteryMax, 100);
   return {
     text: String(f.text || '').trim().toLowerCase(), subject: f.subject || '', category: f.category || '', tag: f.tag || '',
     knowledgeTag: f.ktag || '', labels: [...(f.labels || [])], labelMode: f.labelMode === 'all' ? 'all' : 'any',
     difficultyMin: num(f.diffMin, 1), difficultyMax: num(f.diffMax, 10) || 10,
-    masteryMin: num(f.masteryMin, 0) / 100, masteryMax: num(f.masteryMax, 100) / 100,
+    ...(mMin === 0 && mMax === 100 ? {} : { masteryMin: mMin / 100, masteryMax: mMax / 100 }),
+    lowMastery: !!f.lowMastery,
     dueFilter: f.due || '', suspended: f.suspended || '', sort: f.sort || 'mastery-asc',
     entryDateRange: entryDateRange(f, today), entryDateLabel: entryDateChip(f),
   };
@@ -120,7 +148,8 @@ export function activeFilters(filters) {
   const dMin = num(f.difficultyMin, 1), dMax = num(f.difficultyMax, 10) || 10;
   if (dMin > 1 || dMax < 10) out.push({ kind: 'diff', label: `难度 ${dMin}–${dMax}` });
   const mMin = f.masteryMin == null ? 0 : f.masteryMin, mMax = f.masteryMax == null ? 1 : f.masteryMax;
-  if (mMin > 0 || mMax < 1) out.push({ kind: 'mastery', label: `回忆 ${Math.round(mMin * 100)}–${Math.round(mMax * 100)}%` });
+  if (mMin > 0 || mMax < 1) out.push({ kind: 'mastery', label: `掌握度 ${Math.round(mMin * 100)}–${Math.round(mMax * 100)}%` });
+  if (f.lowMastery) out.push({ kind: 'lowMastery', label: '没掌握：掌握度低于 40%' });
   if (f.dueFilter) out.push({ kind: 'due', label: `到期：${DUE_LABELS[f.dueFilter] || f.dueFilter}` });
   if (f.entryDateLabel) out.push({ kind: 'entryDate', label: f.entryDateLabel });
   if (f.tag) out.push({ kind: 'tag', label: `状态：${f.tag === '易错' ? '易错坑' : f.tag}` });
@@ -159,6 +188,7 @@ export function applyQuick(filters, current, key) {
   const next = resetFilters(filters, true);
   if (current === key) return { filters: next, quick: '' };
   if (key === 'due') next.due = 'due';
+  else if (key === 'lowMastery') { next.lowMastery = true; next.sort = 'mastery-asc'; }
   else if (key === 'attack') next.tag = '待攻克';
   else if (key === 'suspended') next.suspended = 'suspended';
   else if (key === 'leech') next.sort = 'mastery-asc';
@@ -174,6 +204,7 @@ export function countsOf(all, targetRecall) {
   return {
     total: all.length,
     due: active.filter(item => reviewNeeded(item, targetRecall)).length,
+    lowMastery: active.filter(isLowMastery).length,
     attack: active.filter(item => String(item.tag || '').includes('待攻克')).length,
     leech: active.filter(item => item.is_leech).length,
     suspended: all.length - active.length,
@@ -187,9 +218,10 @@ export function filtersFromFields(fields, labels) {
     const key = FIELD_IDS[id];
     if (!key) return;
     if (['diffMin', 'diffMax', 'masteryMin', 'masteryMax'].includes(key)) {
-      const r = key.startsWith('diff') ? RANGES.diff : RANGES.recall;
+      const r = key.startsWith('diff') ? RANGES.diff : RANGES.mastery;
       f[key] = clamp(num(value, FILTER_DEFAULTS[key]), r.min, r.max);
-    } else if (key === 'labelMode') f.labelMode = value === 'all' ? 'all' : 'any';
+    } else if (key === 'lowMastery') f.lowMastery = value === true || value === '1' || value === 'true';
+    else if (key === 'labelMode') f.labelMode = value === 'all' ? 'all' : 'any';
     else if (key === 'sort') f.sort = SORTS.some(([v]) => v === value) ? value : FILTER_DEFAULTS.sort;
     else f[key] = String(value ?? '');
   });
@@ -203,6 +235,7 @@ export const sameFilters = (a, b) => normalized(a) === normalized(b);
 export function snapshot(filters, prefs, mdMode) {
   return {
     fields: fieldsFromFilters(filters), labels: [...filters.labels], view: prefs.view, columns: [...visibleColumns(prefs.columns)],
+    masteryValueVersion: PREF_VERSION,
     density: prefs.density, galleryCols: prefs.galleryCols, galleryDetail: prefs.galleryDetail, streak: prefs.streak, mdMode: mdMode || 'full',
   };
 }
@@ -210,7 +243,7 @@ export function applySnapshot(view, prefs) {
   const v = view || {};
   const next = { ...prefs };
   if (v.view === 'gallery' || v.view === 'table') next.view = v.view;
-  if (Array.isArray(v.columns)) next.columns = v.columns.filter(key => COLUMN_ORDER.includes(key));
+  if (Array.isArray(v.columns)) next.columns = migratedColumns(v.columns, v.masteryValueVersion);
   if (v.density) next.density = v.density === 'compact' ? 'compact' : 'comfortable';
   if (v.galleryCols != null) next.galleryCols = clampCols(v.galleryCols);
   if (v.galleryDetail != null) next.galleryDetail = !!v.galleryDetail;
@@ -218,10 +251,21 @@ export function applySnapshot(view, prefs) {
   return { filters: filtersFromFields(v.fields, v.labels), prefs: next, mdMode: v.mdMode ? (v.mdMode === 'full' ? 'full' : 'lean') : null };
 }
 export function readViews(storage) {
-  try { const v = JSON.parse(readKey(storage, VIEWS_KEY) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (error) { return {}; }
+  try {
+    const views = JSON.parse(readKey(storage, VIEWS_KEY) || '{}');
+    if (!views || typeof views !== 'object' || Array.isArray(views)) return {};
+    let changed = false;
+    const migrated = Object.fromEntries(Object.entries(views).map(([name, view]) => {
+      if (!view || typeof view !== 'object' || Array.isArray(view) || Number(view.masteryValueVersion) >= PREF_VERSION) return [name, view];
+      changed = true;
+      return [name, { ...view, ...(Array.isArray(view.columns) ? { columns: migratedColumns(view.columns) } : {}), masteryValueVersion: PREF_VERSION }];
+    }));
+    if (changed) writeViews(storage, migrated);
+    return migrated;
+  } catch (error) { return {}; }
 }
-export function writeViews(storage, views) { try { storage?.setItem(VIEWS_KEY, JSON.stringify(views)); } catch (error) { /* 同上 */ } }
-export const currentViewName = (views, filters) => Object.entries(views || {}).find(([, v]) => sameFilters(filtersFromFields(v.fields, v.labels), filters))?.[0] || '';
+export function writeViews(storage, views) { try { return writeKey(storage, VIEWS_KEY, JSON.stringify(views)); } catch (error) { return false; } }
+export const currentViewName = (views, filters) => Object.entries(views || {}).find(([, v]) => sameFilters(filtersFromFields(v?.fields, v?.labels), filters))?.[0] || '';
 export function describeView(view) {
   const f = filtersFromFields(view?.fields, view?.labels);
   const bits = [f.subject, f.category, f.labels.length ? `标记 ${f.labels.join('/')}` : '', f.due ? (DUE_LABELS[f.due] || f.due) : '', entryDateChip(f), f.tag].filter(Boolean);
@@ -248,7 +292,8 @@ export const cursorOrFirst = (uids, cursor) => (uids.includes(cursor) ? cursor :
 // ── 列表展示用的纯函数 ──
 export function dueInfo(days) {
   if (days == null) return { text: '—', tone: 'none' };
-  if (days <= 0) return { text: '需复习', tone: 'today' };
+  if (days < 0) return { text: `逾期 ${-days} 天`, tone: 'overdue' };
+  if (days === 0) return { text: '今日到期', tone: 'today' };
   return { text: `${days} 天后`, tone: days <= 3 ? 'soon' : days <= 7 ? 'week' : 'later' };
 }
 export function statusOf(item) {
@@ -258,14 +303,14 @@ export function statusOf(item) {
 }
 /** 复核档位与日期统一来自后端；停用题不显示周期。 */
 export { reviewCycle as reviveOf } from '../../domain/question/review-cycle.js';
-export const masteryPct = item => Math.round(clamp(num(item.recall, 0), 0, 1) * 100);
-export const masteryTone = pct => (pct > 80 ? 'success' : pct > 40 ? 'warning' : 'danger');
+export const masteryPct = item => { const value = masteryOf(item); return value == null ? null : value === 1 ? 100 : Math.floor(clamp(value, 0, 1) * 100 + 1e-9); };
+export const masteryTone = value => (value >= 0.8 ? 'success' : value >= 0.4 ? 'warning' : 'danger');
 /** 画廊卡只在「异常」时亮标：停用 / 复燃 / 逾期 / 今日 / 顽固；显示元数据时另给「N 天后」。 */
 export function galleryFlags(item, days, detail) {
   const flags = [];
   if (item.suspended) flags.push({ text: '停用', tone: 'muted' });
   else if (reviewCycle(item)) { const cycle = reviewCycle(item); flags.push({ text: cycle.label, tone: item.is_revived ? 'info' : 'muted', title: cycle.title }); }
-  else if (days != null && days <= 0) flags.push({ text: '需复习', tone: 'warning' });
+  else if (days != null && days <= 0) { const due = dueInfo(days); flags.push({ text: due.text, tone: due.tone === 'overdue' ? 'danger' : 'warning' }); }
   else if (detail && days != null) flags.push({ text: `${days} 天后`, tone: 'muted' });
   if (item.is_leech) flags.push({ text: '顽固', tone: 'warning' });
   return flags;

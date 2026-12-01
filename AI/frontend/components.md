@@ -93,3 +93,7 @@ assets/app/
 - `python3 tests/e2e/ui_bridge.py`：用隔离 Vault 和真实浏览器验证样式层、原生提示与对话框、控件高度及 13 页切换无脚本错误。
 
 抽屉的 dismissible 可为每次关闭时求值的函数，关闭按钮、Esc 与遮罩均检查它；returnFocus 返回关闭后应聚焦的现存元素，用于宿主内容刷新后的入口恢复。调用 close() 用于已通过宿主守卫的关闭及卸载清理。
+
+## 掌握度与价值口径
+
+共享浏览器测试新增题目详情的零掌握、独立100%记忆预测、合法零价值以及旧反馈无标记的显示兼容；页面统一使用core/format.js的formatMastery与domain/question/next-review.js的masteryChangeText，不从取整文本反推颜色或阈值。

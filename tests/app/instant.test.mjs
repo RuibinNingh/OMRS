@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as S from '../../assets/app/features/instant/state.js';
 import { practiceRequestId } from '../../assets/app/features/instant/index.js';
 import { facets, practiceFilters } from '../../assets/app/domain/items.js';
+import { view, queueView } from '../../assets/app/features/instant/view.js';
 
 const item = (uid, extra = {}) => ({ uid, recall: 0.2, ...extra });
 
@@ -142,4 +143,34 @@ test('阅读偏好仅接受两种布局，存储不可用时回退上下阅读',
   const blocked = { getItem() { throw Error('禁用'); }, setItem() { throw Error('禁用'); } };
   assert.equal(S.readLayout(blocked), 'stack');
   assert.doesNotThrow(() => S.saveLayout(blocked, 'split'));
+});
+
+test('即时练习主掌握度与价值、次记忆预测，队列采用刷新快照且不改原序', () => {
+  const s = S.createState();
+  S.startRound(s, [item('a', { question_id: 'Q1', mastery: .9, mastery_semantics: 'answer-v1' }), item('b')]);
+  const fresh = { ...s.queue[0], mastery: .3999, recall: .95, value_pool: 'early', value_rank: 10, value_score: 0 };
+  const env = { facets: { subjects: [], categories: [], ktags: [] }, labels: [], dueDays: () => 2,
+    item: original => original.uid === 'a' ? fresh : { ...original, mastery: null, recall: null, mastery_semantics: 'answer-v1' } };
+  const markup = view(s, env).text;
+  assert.match(markup, /掌握度 39%/);
+  assert.match(markup, /价值 0/);
+  assert.match(markup, /记忆预测 95%/);
+  assert.doesNotMatch(markup, /回忆/);
+  const queue = queueView(s, env).text;
+  assert.match(queue, /掌握度 39%/);
+  assert.match(queue, /掌握度 新题/);
+  assert.deepEqual(s.queue.map(row => row.uid), ['a', 'b']);
+});
+
+test('即时练习新回执显示真实前后掌握度，旧幂等回执不展示记忆概率', () => {
+  const s = S.createState();
+  S.startRound(s, [item('a')]);
+  s.lastSubmit = [
+    { uid: 'a', status: 'ok', old_mastery: null, new_mastery: 1, mastery_semantics: 'answer-v1' },
+    { uid: 'legacy', status: 'ok', reused: true, old_mastery: .98, new_mastery: .99 },
+  ];
+  const markup = view(s, { facets: { subjects: [], categories: [], ktags: [] }, labels: [], dueDays: () => 0 }).text;
+  assert.match(markup, /掌握度 新题 → 100%/);
+  assert.match(markup, /掌握度 — → —/);
+  assert.doesNotMatch(markup, /98%|99%/);
 });

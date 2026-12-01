@@ -218,7 +218,11 @@ function createController(root, ctx) {
       const name = await askViewName(S.currentViewName(views, s.filters));
       if (!name) return;
       views[name] = S.snapshot(s.filters, s.prefs, mdLineBreakMode());
-      S.writeViews(storage(), views);
+      if (!S.writeViews(storage(), views)) {
+        toast('视图未能保存，本次筛选与选择已保留', { kind: 'warn' });
+        paint();
+        return;
+      }
       paint();
       toast(`已保存视图「${name}」`, { kind: 'ok' });
     },

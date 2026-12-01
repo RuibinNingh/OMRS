@@ -39,7 +39,7 @@ MCP新题配图用`tests/test_mcp_draft_svg.py`和`tests/e2e/mcp_draft_svg.py`�
 
 错因Markdown协议与隔离测试见`AI/problems.md`，启动与备份先恢复写入意图。
 
-协作底线见`AGENTS.md`，规划模板按需读`AI/plans/README.md`，任务日志状态、正文与逐项文档同步规则见`AI/README.md`。`python3 -m unittest tests.test_docs_gate -q`在临时Git仓库验证新增、续作、历史勘误及删除／改名。诊断容量见`AI/data.md`；`tests/test_logging.py`使用临时Vault验证反馈提交后留痕、故障、轮换和跨进程锁，`tests/test_log_export.py`验证只读导出。目录锁最多等待2秒，不参与导出；存储故障从进程标准日志查看。
+协作、规划与日志规则见`AGENTS.md`、`AI/plans/README.md`、`AI/README.md`。`python3 -m unittest tests.test_docs_gate -q`验证文档规则；日志回归见`tests/test_logging.py`与`tests/test_log_export.py`，容量与故障见`AI/data.md`。
 
 ## 2. Claude Code Web 实测能力（2026-09-24）
 
@@ -321,3 +321,6 @@ tests/run_gates.py显式包含services组（两服务单测和网关浏览器）
 工作台浏览器见`tests/e2e/instant_workspace.py`，`OMRS_INSTANT_SHOTS`保存证据；视觉`--instant-stage ready|answer`比较取题／答案状态。
 
 调度模拟用 `python3 tools/schedule_sim/simulate.py --check`，默认用合成题库。
+
+
+掌握度综合验收使用 `tests/e2e/mastery_value.py --stage data|full --out <目录>`，夹具与固定业务日服务在 `tests/mastery_value_fixture.py`；临时Vault、随机端口、清除生产控制变量并禁止其它出站，详见 `AI/plans/mastery-value/validation.md`。

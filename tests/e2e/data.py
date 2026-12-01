@@ -37,7 +37,7 @@ AUDIT = """(minTarget) => {
            handlers: root.querySelectorAll('[onclick]').length, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
 }"""
 READY = "() => document.querySelector('#panel-data [data-dat-ready]')"
-CARDS = ["question-status", "cycles", "trend", "labels", "subjects", "categories", "scatter", "recall", "stability", "difficulty",
+CARDS = ["question-status", "cycles", "trend", "labels", "subjects", "categories", "scatter", "mastery", "stability", "difficulty",
          "score", "weekly", "weekday", "hour", "forecast", "label-acc", "alerts", "leeches", "struggling"]
 
 
@@ -102,7 +102,9 @@ def run_main(page, base, port, results):
     check("十一格概览与接口一致，含题数、击杀和覆盖率", len(vals) == 11 and vals[:3] == [str(ov[key]) for key in ("total", "killed", "attacking")]
           and vals[3] == f"{round((ov['total'] - ov['never_reviewed']) / ov['total'] * 100)}%" and vals[4] == str(ov["total_reviews"]), vals)
     keys = ev("[...document.querySelectorAll('#panel-data .dat-card')].map(e => e.dataset.key)")
-    check("图表卡按新回忆口径齐全", keys == CARDS, keys)
+    check("图表卡按掌握度口径齐全", keys == CARDS, keys)
+    check("平均掌握度采用已练样本，记忆预测不冒充主指标", vals[8] == ('—' if ov['avg_mastery'] is None else f"{int(ov['avg_mastery'] * 100 + 1e-9)}%")
+          and '平均回忆' not in page.locator('#panel-data').inner_text(), vals[8])
     forecast = analytics["forecast"]["days"]
     chart = page.locator('[data-key="forecast"]')
     check("14 天负荷逐日并列需复习量和预计练习量", len(forecast) == chart.locator(".dat-load__due").count() == chart.locator(".dat-load__cap").count() == 14)

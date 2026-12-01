@@ -26,8 +26,10 @@ export function reviewCard(S, run, step) {
   const label = pending && center ? '已送审核' : item ? REVIEW_LABELS[item.status] || item.status : current?.error ? '状态暂不可用' : '正在读取操作状态…';
   const phase = item?.status === 'applied' || item?.status === 'unchanged' ? 'is-done' : pending ? 'is-waiting'
     : item?.status === 'rejected' ? 'is-denied' : attention(item) ? 'is-error' : '';
-  const autoPreview = ['create_draft', 'update_draft', 'create_category', 'create_practice_card'].includes(step.name)
+  const autoPreview = ['create_draft', 'update_draft', 'create_category', 'create_practice_card', 'record_feedback'].includes(step.name)
     && step.status === 'done' && ['applied', 'unchanged'].includes(item?.status);
+  const receiptStep = item?.tool === 'record_feedback' && Array.isArray(item.result?.items)
+    ? { ...step, name: item.tool, result: item.result } : step;
   return html`<section class="ast-tool ast-op ${phase}" data-operation="${id}" aria-label="对话内操作">
     <header class="ast-op__head"><span class="ast-op__title">${icon(toolIcon(step))}${toolTitle(step)}${targets ? ` · ${targets}` : ''}</span>
       <span class="ast-op__state is-${tone}" role="status">${tone === 'success' ? icon('check-circle') : tone === 'warning' ? icon('clock') : ''}${label}</span></header>
@@ -38,7 +40,7 @@ export function reviewCard(S, run, step) {
     ${step.error && (attention(item) || item?.status === 'rejected') ? status({ tone: 'danger', text: step.error }) : ''}
     ${item?.revision > (step.reviewRevision || 1) && pending ? html`<p class="ast-op__muted">提案已修订，以下为第 ${item.revision} 版。</p>` : ''}
     ${pending && simple && !center || expanded ? html`<div class="ast-op__preview">${inlinePreview(item, step)}</div>` : ''}
-    ${autoPreview ? html`<div class="ast-op__preview">${toolPreview(step, S.drafts?.[step.result?.draft_id], S.draftCropMode)}</div>` : ''}
+    ${autoPreview && !expanded ? html`<div class="ast-op__preview">${toolPreview(receiptStep, S.drafts?.[step.result?.draft_id], S.draftCropMode)}</div>` : ''}
     <div class="ast-op__actions">
       ${pending && simple && !center ? button({ label: confirmLabel(item), variant: 'primary', size: 'sm', action: 'assistant.approve', arg: `${key}|${item.revision}`, disabled: current.busy || !!current.error }) : ''}
       ${pending && !center ? button({ label: '拒绝', size: 'sm', action: 'assistant.deny', arg: key, disabled: current.busy || !!current.error }) : ''}

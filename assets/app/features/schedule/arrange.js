@@ -3,17 +3,17 @@ import { questionKey } from '../../domain/question/ref.js';
 import { ENTRY_DATE_DEFAULTS, ENTRY_DATE_SORTS, entryDateChip, entryDateRange } from '../../domain/entry-date.js';
 /**
  * 复习调度 ·「安排复习」工作区的状态与纯函数（原 assets/recommend_v2.js，规则与文案原样），node 单测全覆盖。
- * - 候选来自 /api/recommend（到期 due + 回忆 proficiency，带 _source）；筛选语义与题库、导出共用（domain/items 的 filterAll，
+ * - 候选来自 /api/recommend（到期 due + 掌握度 proficiency，带 _source）；筛选语义与题库、导出共用（domain/items 的 filterAll，
  *   即旧 core.js 的 filterItems），推荐排序下恢复服务端顺序，再按推荐方式排：均衡 = 各来源内按科目轮选、到期优先 = 先到期、
- *   薄弱优先 = 先回忆来源。
+ *   薄弱优先 = 先掌握度来源。
  * - 选择是 uid → 候选 的 Map，筛选变化不清空；重拉时去掉已不可安排的题并报数量。
  */
 export const FIELDS = [
   ['subject', '科目'], ['text', '搜索'], ['category', '分类'], ['ktag', '知识点'], ['tag', '状态'], ['due', '复习时间'],
-  ['diffMin', '难度 ≥'], ['diffMax', '难度 ≤'], ['masteryMin', '回忆 ≥'], ['masteryMax', '回忆 ≤'],
+  ['diffMin', '难度 ≥'], ['diffMax', '难度 ≤'], ['masteryMin', '掌握度 ≥'], ['masteryMax', '掌握度 ≤'],
 ];
 export const DUE_OPTIONS = [['', '全部复习状态'], ['due', '需复习'], ['3days', '3 天内'], ['7days', '7 天内'], ['future', '之后'], ['new', '新题']];
-export const SORT_OPTIONS = [['priority', '按推荐方式'], ['mastery-asc', '回忆从低到高'], ['mastery-desc', '回忆从高到低'], ['diff-asc', '难度从低到高'],
+export const SORT_OPTIONS = [['priority', '按推荐方式'], ['mastery-asc', '掌握度从低到高'], ['mastery-desc', '掌握度从高到低'], ['diff-asc', '难度从低到高'],
   ['diff-desc', '难度从高到低'], ['date-desc', '最近复习优先'], ['due-asc', '到期日从近到远'], ['due-desc', '到期日从远到近'], ...ENTRY_DATE_SORTS];
 export const MODE_OPTIONS = [['balanced', '均衡复习'], ['due', '需复习优先'], ['weak', '薄弱优先']];
 export const VIEW_KEY = 'omrs-schedule-view';
@@ -31,7 +31,7 @@ export function writeView(storage, view) { try { storage?.setItem(VIEW_KEY, view
 
 const num = (value, fallback) => (value === '' || value == null ? fallback : Number(value));
 
-/** 页面筛选 → 共享 filterItems 的条件（回忆仍是 0–100 的百分数，filterCandidates 里再换算）。 */
+/** 页面筛选 → 共享 filterItems 的条件（掌握度仍是 0–100 的百分数，filterCandidates 里再换算）。 */
 export function sharedFilters(f, today) {
   return { text: String(f.text || '').trim().toLowerCase(), subject: f.subject, category: f.category, tag: f.tag, knowledgeTag: f.ktag,
     labels: [...(f.labels || [])], labelMode: f.labelMode || 'any', difficultyMin: num(f.diffMin, 1), difficultyMax: num(f.diffMax, 10),
@@ -42,7 +42,7 @@ export function sharedFilters(f, today) {
 export function filterError(sf) {
   if (sf.difficultyMin < 1 || sf.difficultyMax > 10 || sf.difficultyMin > sf.difficultyMax) return '难度范围应为 1–10，且下限不能大于上限。';
   const bad = v => v != null && (v < 0 || v > 100);
-  if (bad(sf.masteryMin) || bad(sf.masteryMax) || (sf.masteryMin != null && sf.masteryMax != null && sf.masteryMin > sf.masteryMax)) return '回忆范围应为 0–100%，且下限不能大于上限。';
+  if (bad(sf.masteryMin) || bad(sf.masteryMax) || (sf.masteryMin != null && sf.masteryMax != null && sf.masteryMin > sf.masteryMax)) return '掌握度范围应为 0–100%，且下限不能大于上限。';
   return '';
 }
 
@@ -104,7 +104,7 @@ export function mergeLoaded(raw, selected) {
   return { data, selected: next, removed };
 }
 
-/** 选题理由：复燃 → 回忆来源 → 到期天数。 */
+/** 选题理由：复燃 → 掌握度来源 → 到期天数。 */
 export function reason(item, days) {
   if (item.is_revived) return item.next_revive_date ? `复燃 · 第 ${Number(item.revive_stage) || 1} 档复核到期` : '复燃 · 待复核';
   if (item._source === 'proficiency') return `提前巩固${days == null ? '' : ` · ${days} 天后到期`}`;

@@ -4,6 +4,7 @@ import { button } from '../../ui/button.js';
 import { renderMd } from '../../domain/question/index.js';
 import { questionImagePreview } from '../../domain/ai-review.js';
 import { draftSvgView } from './drafts-svg.js';
+import { masteryChangeText } from '../../domain/question/next-review.js';
 
 const list = values => (values || []).join('、') || '（无）';
 const text = value => value ? html`<div class="q-md">${raw(renderMd(value))}</div>` : html`<p class="arv-muted">（空）</p>`;
@@ -45,5 +46,6 @@ export function relatedPreview(item) {
       ${row.subject || row.category ? html`<p>${row.subject || ''} / ${row.category || ''}${row.source ? ` · ${row.source === 'proficiency' ? '巩固' : '到期推荐'}` : ''}</p>` : ''}
       ${row.before || row.after ? html`<div class="arv-diff"><div><h4>当前标记</h4><p>${list(row.before)}</p></div><div class="arv-after"><h4>修改后标记</h4><p>${list(row.after)}</p></div></div>` : ''}
       ${row.is_correct != null ? html`<p>${row.is_correct ? '答对' : '答错'} · 自评分 ${row.sub_score}</p>` : ''}
-      ${row.pre_recall != null && row.post_recall != null ? html`<p>预计回忆：${Math.round(row.pre_recall * 100)}% → ${Math.round(row.post_recall * 100)}%${row.state ? ` · ${row.state}` : ''}</p>` : ''}</section>`)}</section>` : ''}`;
+      ${row.is_correct != null ? html`<p>${masteryChangeText(row)}</p><p>当前基础价值 ${row.value_score ?? '—'}${row.value_reason ? ` · ${row.value_reason}` : ''}</p>` : ''}
+      ${row.pre_recall != null && row.post_recall != null ? html`<p>预计记忆预测：${Math.round(row.pre_recall * 100)}% → ${Math.round(row.post_recall * 100)}%${row.state ? ` · ${row.state}` : ''}</p>` : ''}</section>`)}</section>` : ''}`;
 }

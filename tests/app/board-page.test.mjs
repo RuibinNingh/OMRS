@@ -277,21 +277,35 @@ test('加题对话框：筛选条件与旧 boardAddFilterState 同义；已在�
   assert.equal(f.text, 'sin');
   assert.equal(f.knowledgeTag, '诱导公式');
   assert.deepEqual([f.labelMode, f.suspended, f.sort], ['any', '', 'mastery-asc']);
-  const visible = [{ uid: 'a', recall: .5 }, { uid: 'b' }, { uid: 'c' }];
+  const visible = [{ uid: 'a', recall: .9, mastery: .5, mastery_semantics: 'answer-v1', value_pool: 'early', value_score: 0 }, { uid: 'b' }, { uid: 'c' }];
   const rows = S.addRows(visible, new Set(['a']), new Set(['c']));
   assert.deepEqual(rows.map(r => [r.uid, r.in, r.on]), [['a', true, true], ['b', false, false], ['c', false, true]]);
-  assert.equal(rows[0].recall, 50);
+  assert.equal(rows[0].mastery, '50%');
+  assert.equal(rows[0].recall, '90%');
+  assert.equal(rows[0].value, '提前巩固 0');
   assert.deepEqual([...S.addSelectAll(visible, new Set(['a']), new Set())].sort(), ['b', 'c']);
 });
 
 test('排序菜单：boardSortItems 返回新数组，未知选项按科目 / 分类 / UID', () => {
-  const items = [{ uid: 'z', subject: '物理', recall: .9, next_review_date: '', added_at: '2' }, { uid: 'a', subject: '数学', recall: .1, next_review_date: '2026-01-01', added_at: '1' }];
+  const items = [{ uid: 'z', subject: '物理', mastery: .9, mastery_semantics: 'answer-v1', recall: .1, next_review_date: '', added_at: '2' }, { uid: 'a', subject: '数学', mastery: .1, mastery_semantics: 'answer-v1', recall: .9, next_review_date: '2026-01-01', added_at: '1' }];
   assert.deepEqual(boardSortItems(items, 'mastery').map(i => i.uid), ['a', 'z']);
   assert.deepEqual(boardSortItems(items, 'due').map(i => i.uid), ['a', 'z']);
   assert.deepEqual(boardSortItems(items, 'added').map(i => i.uid), ['a', 'z']);
   assert.deepEqual(boardSortItems(items, 'reverse').map(i => i.uid), ['a', 'z']);
   assert.equal(boardSortItems(items, 'subject').length, 2);
   assert.deepEqual(items.map(i => i.uid), ['z', 'a'], '不改原数组');
+});
+
+test('展示板掌握度排序新题在前，旧缓存不当真实掌握度，价值按池比较', () => {
+  const items = [
+    { uid: 'high', mastery: 1, mastery_semantics: 'answer-v1', value_pool: 'new', value_rank: 1, value_score: 100 },
+    { uid: 'weak', mastery: .3999, mastery_semantics: 'answer-v1', value_pool: 'review', value_rank: 2, value_score: 20 },
+    { uid: 'new', mastery: null, recall: null, mastery_semantics: 'answer-v1', value_pool: 'new', value_rank: 2, value_score: 80 },
+  ];
+  assert.deepEqual(boardSortItems(items, 'mastery').map(i => i.uid), ['new', 'weak', 'high']);
+  assert.deepEqual(boardSortItems(items, 'value').map(i => i.uid), ['weak', 'high', 'new']);
+  const row = S.addRows([{ uid: 'cached', mastery: .99, recall: .99 }], new Set(), new Set())[0];
+  assert.equal(row.mastery, '—');
 });
 
 test('板详情端口：没接上时是安全的空实现；接上后按调用时的实现转调', async () => {

@@ -4,6 +4,7 @@
  * 不碰 DOM、不读全局；旧 board.js 经过渡桥 installBoardBridge 读同名全局，页面 UI 迁完（P7 第 7 步）后直接 import。
  * 单测见 tests/app/board.test.mjs、tests/app/board-regions.test.mjs。
  */
+import { masteryOf, compareValue } from '../../domain/items.js';
 const num = (value, fallback = 0) => { const n = Number(value); return Number.isFinite(n) ? n : fallback; };
 const clamp = (value, min, max, fallback = 0) => Math.max(min, Math.min(max, num(value, fallback)));
 const paperOf = board => (board && board.printed_summary) || { pages: 0, count: 0, new_count: 0, changed_count: 0 };
@@ -172,9 +173,9 @@ export const boardPaperSummary = board => board?.printed_summary || BOARD_EMPTY_
 /** 「排序」菜单（P7 第 6 轮由 board.js 的 boardSort 抽出）：返回新数组，不改原数组；未知选项按科目 / 分类 / UID。 */
 export function boardSortItems(items, choice) {
   const list = [...(items || [])];
-  const n = value => (Number.isFinite(Number(value)) ? Number(value) : 0);
   if (choice === 'reverse') return list.reverse();
-  if (choice === 'mastery') return list.sort((a, b) => n(a.recall) - n(b.recall));
+  if (choice === 'mastery') return list.sort((a, b) => (masteryOf(a) ?? -1) - (masteryOf(b) ?? -1));
+  if (choice === 'value') return list.sort(compareValue);
   if (choice === 'due') return list.sort((a, b) => String(a.next_review_date || '9999').localeCompare(String(b.next_review_date || '9999')));
   if (choice === 'added') return list.sort((a, b) => String(a.added_at || '').localeCompare(String(b.added_at || '')));
   const key = item => `${item.subject || ''}\u0000${item.category || ''}\u0000${item.uid || ''}`;

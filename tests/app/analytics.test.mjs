@@ -6,8 +6,9 @@ import { trendSvg, radarSvg, scatterSvg, smoothPath, loadForecastSvg } from '../
 
 const A = {
   overview: { total: 40, killed: 12, attacking: 28, suspended_count: 1, total_reviews: 42, total_correct: 26, total_wrong: 16, accuracy: 0.619, current_streak: 1, longest_streak: 3, leech: 2, never_reviewed: 10,
-    avg_recall: 0.16, active_days: 4, first_review: '2026-09-01', reviews_last_30: 40, reviews_last_7: 12 },
+    avg_mastery: 0.16, avg_recall: 0.96, active_days: 4, first_review: '2026-09-01', reviews_last_30: 40, reviews_last_7: 12 },
   distributions: {
+    mastery_histogram: { '0-10': 20, '10-20': 7, '20-30': 1, '30-40': 3, '40-50': 7, '50-60': 0, '60-70': 0, '70-80': 0, '80-90': 0, '90-100': 1 },
     recall_histogram: { '0-10': 20, '10-20': 7, '20-30': 1, '30-40': 3, '40-50': 7, '50-60': 0, '60-70': 0, '70-80': 0, '80-90': 0, '90-100': 1 },
     stability_histogram: { '0-1': 21, '2-6': 14 }, difficulty_histogram: { '1-4': 1, '4-7': 39 },
   },
@@ -21,6 +22,7 @@ test('pct and tones', () => {
   assert.deepEqual([S.pct(null), S.pct(undefined), S.pct(0.619), S.pct(0)], ['—', '—', '62%', '0%']);
   assert.deepEqual([S.accTone(null), S.accTone(0.8), S.accTone(0.5), S.accTone(0.49)], ['muted', 'success', 'warning', 'danger']);
   assert.deepEqual([0, 2, 3, 5, 6, 7, 8, 9].map(S.recallTone), ['danger', 'danger', 'warning', 'warning', 'info', 'info', 'success', 'success']);
+  assert.deepEqual([null, 0, .3999, .4, .7999, .8, 1].map(S.masteryTone), ['muted', 'danger', 'danger', 'warning', 'warning', 'success', 'success']);
 });
 
 test('概览区分题数、击杀率、练习覆盖率和复习次数，空库比例不冒充零', () => {
@@ -30,11 +32,14 @@ test('概览区分题数、击杀率、练习覆盖率和复习次数，空库�
   assert.deepEqual(k.slice(4).map(r => r.hint || ''), ['答对 26 / 答错 16', '', '最长 3 天', '从未复习 10', '', '自 2026-09-01', '近 7 天 12']);
   assert.equal(S.kpis({}).find(r => r.key === 'active').hint, '');
   assert.equal(S.kpis({}).find(r => r.key === 'coverage').value, '—');
+  assert.equal(S.kpis({ avg_mastery: null }).find(r => r.key === 'mastery').value, '—');
 });
 
 test('barSets: bands, tones, relative width, score filter and forecast order', () => {
   const b = S.barSets(A);
   assert.equal(b.recall.length, 10);
+  assert.equal(b.mastery.length, 10);
+  assert.deepEqual(b.mastery.map(r => r.tone), ['danger', 'danger', 'danger', 'danger', 'warning', 'warning', 'warning', 'warning', 'success', 'success']);
   assert.deepEqual(b.recall.slice(0, 2).map(r => [r.label, r.value, r.pct, r.tone]), [['0-10%', 20, 100, 'danger'], ['10-20%', 7, 35, 'danger']]);
   assert.deepEqual(b.difficulty.map(r => [r.label, r.tone]), [['1-4', 'info'], ['4-7', 'info']]);
   assert.deepEqual(b.stability.map(r => r.label), ['0-1 天', '2-6 天']);
@@ -53,10 +58,12 @@ test('hours, alerts, labelCounts, trend, scatterBins, subjectsSorted', () => {
   const t = S.trend({ '2026-09-03': 2, '2026-09-01': 5 });
   assert.deepEqual([t.points.map(p => p.date), t.total, t.last, t.max], [['2026-09-01', '2026-09-03'], 7, 2, 5]);
   assert.deepEqual(S.trend({}), { points: [], total: 0, last: 0, max: 0 });
-  const bins = S.scatterBins([{ difficulty: 5, recall: 0.1 }, { difficulty: 5.4, recall: 0.15 }, { difficulty: 12, recall: 1 }, { difficulty: null, recall: 0.2 }]);
+  const bins = S.scatterBins([{ difficulty: 5, mastery: 0.1 }, { difficulty: 5.4, mastery: 0.15 }, { difficulty: 12, mastery: 1 }, { difficulty: null, mastery: 0.2 }].map(row => ({ ...row, mastery_semantics: 'answer-v1' })));
   assert.deepEqual(bins.map(o => [o.key, o.count]), [['5_0', 2], ['10_4', 1]]);
   assert.equal(Math.round(bins[0].avg * 1000), 125);
-  assert.deepEqual(S.subjectsSorted([{ subject: '物理' }, {}, { subject: '化学' }]).map(s => s.subject), ['化学', '物理']);
+  assert.deepEqual(S.subjectsSorted([{ subject: '物理', avg_mastery: .4 }, {}, { subject: '化学', avg_mastery: .8 }, { subject: '数学', avg_mastery: null }]).map(s => s.subject), ['化学', '物理']);
+  assert.deepEqual(S.scatterBins([{ difficulty: 5, mastery: null, recall: null, mastery_semantics: 'answer-v1' },
+    { difficulty: 5, mastery: .95, recall: .95 }, { difficulty: 5, mastery: .1, mastery_semantics: 'answer-v1', suspended: true }]), []);
 });
 
 test('SVG builders: trend path and peak, radar points, scatter bubbles; no inline style', () => {
@@ -66,11 +73,11 @@ test('SVG builders: trend path and peak, radar points, scatter bubbles; no inlin
   assert.match(svg, /class="dat-trend__peak"/);
   assert.match(svg, /2026-09-02：4 次/);
   assert.match(svg, /aria-label="每日练习趋势：合计 5 次，单日最高 4 次"/);
-  const radar = radarSvg([{ subject: '化学', avg_recall: 0.9 }, { subject: '数学', avg_recall: 0.3 }, { subject: '物理', avg_recall: 0.6 }]).text;
+  const radar = radarSvg([{ subject: '化学', avg_mastery: 0.9 }, { subject: '数学', avg_mastery: 0.3 }, { subject: '物理', avg_mastery: 0.6 }]).text;
   assert.equal((radar.match(/<circle/g) || []).length, 3);
   assert.match(radar, /data-tone="success"><title>化学 · 90%/);
-  const sc = scatterSvg(S.scatterBins([{ difficulty: 5, recall: 0.8 }])).text;
-  assert.match(sc, /data-tone="success"><title>难度 5 · 回忆 80–100% · 1 题（均 80%）/);
+  const sc = scatterSvg(S.scatterBins([{ difficulty: 5, mastery: 0.8, mastery_semantics: 'answer-v1' }])).text;
+  assert.match(sc, /data-tone="success"><title>难度 5 · 掌握度 80–100% · 1 题（均 80%）/);
   const forecast = loadForecastSvg(A.forecast.days).text;
   assert.match(forecast, /2026-09-01：需复习 10 题，预计练 14 题/);
   assert.equal(forecast.match(/class="dat-load__due"/g).length, 2);

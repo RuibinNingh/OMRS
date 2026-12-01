@@ -3,15 +3,20 @@
  * 提供攻克概览、分档配色、Top 15、24 小时热力、到期预测、预警、顽固题与屡练不熟。
  * 颜色一律用语气名（success / warning / danger / info / accent / muted），由 CSS 映射到 token，不写行内样式。
  */
+import { formatMastery } from '../../core/format.js';
+import { masteryOf } from '../../domain/items.js';
+
 export const state = { phase: 'idle', analytics: null, error: '', exporting: false, exportError: '',
   filter: 'killed', subject: '', query: '', page: 1 };
 
 const num = (value, fallback = 0) => { const n = Number(value); return Number.isFinite(n) ? n : fallback; };
 export const pct = value => (value === null || value === undefined ? '—' : `${(num(value) * 100).toFixed(0)}%`);
-/** 正确率 / 回忆的语气：≥80% 好、≥50% 中、其余差；没有数据是 muted。 */
+/** 正确率的语气：≥80% 好、≥50% 中、其余差；没有数据是 muted。 */
 export const accTone = value => (value === null || value === undefined ? 'muted' : value >= 0.8 ? 'success' : value >= 0.5 ? 'warning' : 'danger');
-/** 回忆十档直方图的第 i 档：0–2 危险、3–5 拉升、6–7 稳定、8–9 掌握。 */
+/** 记忆预测分布的语气保持独立，不用作掌握度分档。 */
 export const recallTone = i => (i < 3 ? 'danger' : i < 6 ? 'warning' : i < 8 ? 'info' : 'success');
+export const masteryTone = value => (value == null ? 'muted' : value < 0.4 ? 'danger' : value < 0.8 ? 'warning' : 'success');
+export const masteryBandTone = i => (i < 4 ? 'danger' : i < 8 ? 'warning' : 'success');
 
 export function kpis(ov = {}) {
   return [
@@ -23,7 +28,7 @@ export function kpis(ov = {}) {
     { key: 'accuracy', label: '总体正确率', value: pct(ov.accuracy) },
     { key: 'streak', label: '当前连续', value: `${num(ov.current_streak)} 天`, hint: `最长 ${num(ov.longest_streak)} 天` },
     { key: 'leech', label: '顽固题', value: String(num(ov.leech)), hint: `从未复习 ${num(ov.never_reviewed)}` },
-    { key: 'recall', label: '平均回忆', value: pct(ov.avg_recall) },
+    { key: 'mastery', label: '平均掌握度', value: formatMastery(ov.avg_mastery) },
     { key: 'active', label: '活跃天数', value: String(num(ov.active_days)), hint: ov.first_review ? `自 ${ov.first_review}` : '' },
     { key: 'recent', label: '近 30 天复习', value: String(num(ov.reviews_last_30)), hint: `近 7 天 ${num(ov.reviews_last_7)}` },
   ];
@@ -39,11 +44,13 @@ const keysOf = obj => Object.keys(obj || {});
 export function barSets(a) {
   const d = a.distributions || {};
   const recall = d.recall_histogram || {};
+  const mastery = d.mastery_histogram || {};
   const stability = d.stability_histogram || {};
   const difficulty = d.difficulty_histogram || {};
   const bs = a.accuracy?.by_score || {};
   const wd = a.behavior?.by_weekday || {};
   return {
+    mastery: bars(keysOf(mastery).map((key, i) => ({ key, label: `${key}%`, value: mastery[key], tone: masteryBandTone(i) }))),
     recall: bars(keysOf(recall).map((key, i) => ({ key, label: `${key}%`, value: recall[key], tone: recallTone(i) }))),
     stability: bars(keysOf(stability).map(key => ({ key, label: `${key} 天`, value: stability[key], tone: 'accent' }))),
     difficulty: bars(keysOf(difficulty).map(key => ({ key, label: key, value: difficulty[key], tone: 'info' }))),
@@ -93,12 +100,12 @@ export function trend(daily) {
     max: Math.max(0, ...points.map(p => p.value)) };
 }
 
-/** 难度 × 回忆气泡：难度取整到 1–10，回忆分 5 档；每格给题数与平均回忆。 */
+/** 难度 × 掌握度气泡：新题无数值，不计入分档和均值。 */
 export function scatterBins(items, bands = 5) {
   const bins = {};
-  (items || []).filter(p => p && p.difficulty != null && p.recall != null).forEach(p => {
+  (items || []).filter(p => p && !p.suspended && !p.archived && p.difficulty != null && masteryOf(p) != null).forEach(p => {
     const d = Math.max(1, Math.min(10, Math.round(num(p.difficulty, 5))));
-    const m = Math.max(0, Math.min(1, num(p.recall)));
+    const m = Math.max(0, Math.min(1, masteryOf(p)));
     const b = Math.min(bands - 1, Math.floor(m * bands));
     const key = `${d}_${b}`;
     bins[key] ||= { key, d, b, count: 0, sum: 0 };
@@ -108,4 +115,4 @@ export function scatterBins(items, bands = 5) {
   return Object.values(bins).map(o => ({ ...o, avg: o.sum / o.count })).sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
 }
 
-export const subjectsSorted = rows => [...(rows || [])].filter(s => s && s.subject).sort((a, b) => String(a.subject).localeCompare(String(b.subject), 'zh-CN'));
+export const subjectsSorted = rows => [...(rows || [])].filter(s => s && s.subject && s.avg_mastery != null).sort((a, b) => String(a.subject).localeCompare(String(b.subject), 'zh-CN'));

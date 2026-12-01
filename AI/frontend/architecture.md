@@ -138,7 +138,7 @@ assets/app/
 
 框选的 `tests/e2e/boxdetect.py` 用独立服务模块及明确 cwd 启动真实 ONNX，临时 Vault 从冻结快照取样，并通过 open_app 进入主工作台；切换实验后先等待实验身份更新，再核对答案评分。训练面板／控制浏览器测试验证新启动提示和既有积累／切换／回退。所有子进程同时清除两项生产控制环境，服务随机端口；原工具兼容与输出等价另由 `tests/boxdetect_compare.py` 验证。
 
-今日推荐独立加载。共享题目筛选读回忆。
+今日推荐独立加载。共享掌握度筛选读取真实mastery，记忆预测独立。
 
 ## 7. 静态资源缓存
 
@@ -180,7 +180,7 @@ WebGL场景、公式atlas、原参考图与压缩静态图放在 `assets/vendor/
 
 `features/trainpanel/control.js` 和 `try.js` 保留兼容实现，但当前训练页入口不挂载服务控制或实时测试；服务连接和已登记本机进程控制在设置页，模型管理和整图测试在 `/boxdetect/`。`tests/app/traincontrol.test.mjs` 验证兼容模块的请求绑定与评测分母文案，`tests/e2e/traincontrol.py` 验证设置中的固定进程控制。
 
-助手页面的 Node 与浏览器回归位于 `tests/app/assistant.test.mjs`、`tests/e2e/assistant.py`、`tests/e2e/assistant_p3.py` 与 `tests/e2e/assistant_usage.py`；这些测试覆盖运行过程折叠、移动输入和用量显示。
+助手页面的回归与状态契约见 `AI/frontend/assistant.md`。
 
 路由单测的窗口替身按 URL 解析历史地址并保留 pathname/search/hash，覆盖锁屏入口查询串与当前页恢复；MCP 草稿/设置浏览器验收使用实际页面导航。
 
@@ -245,3 +245,6 @@ main登记problems页面；domain/problems统一读写API和受管附件，domai
 问题接口和错因草稿统一调用`core/request-id.js`，安全随机源为getRandomValues。`tests/e2e/problems_http.py`把`http://omrs-lan.test/**`代理到合成Vault的随机回环服务，保持原Host、Origin、PIN登录与Cookie，不替换浏览器crypto；明确检查非安全上下文、randomUUID不可用及getRandomValues可用。
 
 提醒素材的控制器分工、对话框与浏览器回归见`AI/frontend/review.md`。
+
+
+`domain/items.js` 校验answer-v1后读取掌握度，共享严格低掌握与按池排序；`core/format.js::formatMastery`向下显示整数。综合浏览器入口为 `tests/e2e/mastery_value.py`。

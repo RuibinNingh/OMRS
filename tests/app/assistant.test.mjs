@@ -3,12 +3,114 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyEvent, newRun, runFrom, ctxUsed, dayGroup, tokOf, fmtS, avgTps, fmtTps, rateEstimated, runNow, REASON } from '../../assets/app/features/assistant/state.js';
 import { renderMd, renderInline, plainOf } from '../../assets/app/features/assistant/md.js';
-import { dockView, userView, turnView } from '../../assets/app/features/assistant/view.js';
+import { dockView, userView, turnView, SUGS } from '../../assets/app/features/assistant/view.js';
 import { inspView } from '../../assets/app/features/assistant/insp-view.js';
-import { confirmOf, toolPreview } from '../../assets/app/features/assistant/tools-view.js';
+import { confirmOf, toolArgs, toolPreview } from '../../assets/app/features/assistant/tools-view.js';
+import { reviewCard } from '../../assets/app/features/assistant/review-cards.js';
+import { inlinePreview } from '../../assets/app/features/assistant/review-preview.js';
 import { detectCardState } from '../../assets/app/features/assistant/draft-cards.js';
 import { normalizeJpegBytes } from '../../assets/app/features/assistant/attachments.js';
 import { usageRecord, usageTotals } from '../../assets/app/features/assistant/usage.js';
+
+const answerItem = overrides => ({ uid: '掌握题1', mastery_semantics: 'answer-v1', mastery: 0, recall: .9,
+  value_pool: 'review', value_rank: 2, value_score: 0, value_reason: '记忆预测低于目标', in_plan: false,
+  ...overrides });
+
+test('读题、搜题与推荐以真实掌握度和池内价值为主，记忆预测独立显示', () => {
+  const item = answerItem({ mastery: .3999, sections: { 题目: '求最小值', 错因: '' }, records: [], due: '逾期 3 天' });
+  const detail = String(toolPreview({ name: 'get_question', result: item }));
+  assert.match(detail, /aria-label="掌握度 39%"/);
+  assert.match(detail, /价值[\s\S]*?0 · 需复习/);
+  assert.match(detail, /需复习池内第 2 名/);
+  assert.match(detail, /记忆预测[\s\S]*?90%/);
+  assert.match(detail, /逾期 3 天/);
+  assert.ok(detail.indexOf('掌握度') < detail.indexOf('记忆预测'));
+  const search = String(toolPreview({ name: 'search_questions', result: { total: 1, items: [{ ...item, snippet: '最小值' }] } }));
+  const recommend = String(toolPreview({ name: 'get_recommendations', result: { today: { items: [item] } } }));
+  for (const rendered of [search, recommend]) {
+    assert.match(rendered, /aria-label="掌握度 39%"/);
+    assert.match(rendered, /价值 0 · 需复习/);
+    assert.match(rendered, /数值只在同池内比较/);
+    assert.match(rendered, /记忆预测 90%/);
+  }
+});
+
+test('掌握度零值、新题和缺语义标记的旧工具快照不混用', () => {
+  const rows = [answerItem(), answerItem({ uid: '新题1', mastery: null, recall: null, value_pool: 'new', value_score: 100 }),
+    answerItem({ uid: '旧题1', mastery_semantics: undefined, mastery: .96, recall: .97, value_pool: null, value_score: null })];
+  const result = String(toolPreview({ name: 'get_recommendations', result: { today: { items: rows } } }));
+  assert.match(result, /aria-label="掌握度 0%"/);
+  assert.match(result, /aria-label="掌握度 新题"/);
+  assert.match(result, /aria-label="掌握度 —"/);
+  assert.doesNotMatch(result, /96%/);
+  assert.match(result, /价值 —/);
+  assert.ok(result.indexOf('掌握题1') < result.indexOf('新题1'));
+  assert.ok(result.indexOf('新题1') < result.indexOf('旧题1'));
+});
+
+test('搜索参数以闭区间说明真实掌握度，零题量与独立记忆预测零边界不丢失', () => {
+  const args = toolArgs({ name: 'search_questions', args: { mastery_min: 0, mastery_max: 0, recall_min: 0, recall_max: 0 } });
+  assert.match(args, /掌握度 ≤ 0%/);
+  assert.match(args, /掌握度 ≥ 0%/);
+  assert.match(args, /记忆预测 ≤ 0%/);
+  assert.match(args, /记忆预测 ≥ 0%/);
+  assert.match(toolArgs({ name: 'get_recommendations', args: { count: 0 } }), /^0 道以内/);
+  assert.match(SUGS.label.text, /掌握度不高于 30%/);
+});
+
+test('概况的掌握度均值与弱类不拿旧记忆预测字段补值，空样本显示未知', () => {
+  const overview = { total: 3, suspended: 0, leech: 0, killed: 1, avg_mastery: .3999, mastery_sample_count: 2,
+    low_mastery: 1, weakest: [{ path: '数学 / 函数', avg: .3999, mastery_sample_count: 2 }] };
+  const rendered = String(toolPreview({ name: 'get_overview', result: overview }));
+  assert.match(rendered, /平均掌握度[\s\S]*?39%/);
+  assert.match(rendered, /按分类平均掌握度/);
+  assert.doesNotMatch(rendered, /平均回忆|40%<\/b>/);
+  const empty = String(toolPreview({ name: 'get_overview', result: { ...overview, avg_mastery: null, mastery_sample_count: 0, weakest: [] } }));
+  assert.match(empty, /平均掌握度[\s\S]*?—/);
+  const old = String(toolPreview({ name: 'get_overview', result: { ...overview, mastery_sample_count: undefined, avg_mastery: .96, weakest: [] } }));
+  assert.doesNotMatch(old, /96%/);
+});
+
+test('反馈确认和逐题回执校验answer-v1，新题到零掌握与旧回执分别呈现', () => {
+  const preview = { items: [answerItem({ is_correct: false, sub_score: 2, mastery_before: null, mastery_after: 0, state: '真不会', next_review_date: '2026-12-06' })] };
+  const confirmation = String(confirmOf({ name: 'record_feedback', args: { user_statement: '这题答错2分', items: [{ uid: '掌握题1' }] }, preview }).body);
+  assert.match(confirmation, /掌握度 新题 → 0%/);
+  assert.match(confirmation, /当前价值/);
+  assert.match(confirmation, /0 · 需复习/);
+  assert.match(confirmation, /价值来自当前快照/);
+  const receipt = String(toolPreview({ name: 'record_feedback', result: { items: preview.items } }));
+  assert.match(receipt, /掌握度 新题 → 0%/);
+  const old = { ...preview.items[0], mastery_semantics: undefined, mastery_before: .94, mastery_after: .96 };
+  const legacy = String(toolPreview({ name: 'record_feedback', result: { items: [old] } }));
+  assert.match(legacy, /掌握度 — → —/);
+  assert.doesNotMatch(legacy, /94%|96%/);
+  const pending = { tool: 'record_feedback', status: 'pending_confirmation', preview, payload: { user_statement: '这题答错2分', items: [{ uid: '掌握题1' }] } };
+  assert.match(String(inlinePreview(pending, {})), /掌握度 新题 → 0%/);
+});
+
+test('完成的反馈卡在处理收起时仍展示真实回执，展开不重复渲染', () => {
+  const result = { recorded: 1, items: [{ uid: '掌握题1', mastery_semantics: 'answer-v1', mastery_before: 0, mastery_after: 1,
+    next_review_date: '2026-12-20', state: '已击杀' }] };
+  const step = { kind: 'tool', id: 'feedback', callId: 'feedback', name: 'record_feedback', operationId: 'op-feedback',
+    status: 'done', level: 'confirm', result: { operation_id: 'op-feedback' } };
+  const run = newRun({ id: 'feedback-run', status: 'done' });
+  run.steps = [step];
+  const state = { reviews: { 'op-feedback': { item: { tool: 'record_feedback', status: 'applied', result } } },
+    reviewOpen: new Set(), reviewClosed: new Set(), traceClosed: new Set(['feedback-run']), open: new Set(), closed: new Set() };
+  const shown = String(turnView(state, run, 0));
+  assert.match(shown, /掌握度 0% → 100%/);
+  state.reviewOpen.add('op-feedback');
+  const expanded = String(reviewCard(state, run, step));
+  assert.equal((expanded.match(/掌握度 0% → 100%/g) || []).length, 1);
+});
+
+test('复习计划预览区分需复习与提前巩固，不把来源说成掌握度', () => {
+  const rendered = String(inlinePreview({ tool: 'create_review_session', status: 'pending_confirmation',
+    preview: { items: [{ uid: '题1', source: 'proficiency' }, { uid: '题2', source: 'due' }] } }, {}));
+  assert.match(rendered, /来源：提前巩固/);
+  assert.match(rendered, /来源：需复习／新题/);
+  assert.doesNotMatch(rendered, /来源：回忆/);
+});
 
 test('两轮缓存按输入加权，显式零和缺失分开，总量不重复加子集', () => {
   const events = [

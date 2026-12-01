@@ -55,7 +55,7 @@ function rowHtml(r) {
   return html`<div class="${cls('brd-row', r.missing && 'is-missing', r.suspended && 'is-suspended')}" data-key="${r.key}" data-board-row="${r.uid}" data-board-key="${r.key}" data-board-index="${r.index}" draggable="true" tabindex="-1"${r.selected ? html` aria-current="true"` : ''}>
     <span class="brd-row__grip" aria-hidden="true" title="拖动调整顺序">⠿</span><span class="brd-row__no">${r.no}</span>
     <div class="brd-row__main"><div class="brd-row__head"><strong class="brd-row__uid">${r.name}</strong>${flags(r.flags)}</div>
-      <div class="brd-row__meta"><span>${r.category || r.subject || '未分科'}</span>${r.difficulty ? html`<span>难度 ${r.difficulty}</span>` : ''}<span class="brd-labels" ${r.missing ? '' : html`data-lbl-target="${r.key}"`}>${labelDots(r.labels)}</span></div></div>
+      <div class="brd-row__meta"><span>${r.category || r.subject || '未分科'}</span>${!r.missing ? html`<span>掌握度 ${r.mastery}</span><span title="${r.valueReason}">价值 ${r.value}</span><span>${r.dueText}</span>` : ''}<span class="brd-labels" ${r.missing ? '' : html`data-lbl-target="${r.key}"`}>${labelDots(r.labels)}</span></div></div>
     <div class="${cls('brd-row-gap', !r.gap.inherited && 'is-own')}" title="${r.gap.inherited ? '跟随板的默认留白' : '这道题单独设置的留白'}">
       <button type="button" data-action="board.gapStep" data-arg="${r.key}:-1" aria-label="减少一行留白"${off(locked || r.gap.lines <= 0)}>−</button>
       <span data-board-gap-view="${r.uid}">${r.gap.lines}<small>行</small></span>

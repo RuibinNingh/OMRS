@@ -19,6 +19,10 @@ test('材料提示与提示词按题图选项切换', () => {
   assert.match(buildReportAiPrompt(false), /不要猜测题图/);
   assert.match(buildReportAiPrompt(true), /api\/image/);
   assert.match(buildReportAiPrompt(true), /禁止虚构/);
+  assert.match(buildReportAiPrompt(false), /掌握度、复习价值/);
+  assert.match(buildReportAiPrompt(false), /记忆预测只作次要时间信息/);
+  assert.match(buildReportAiPrompt(false), /同一题池内比较/);
+  assert.doesNotMatch(buildReportAiPrompt(false), /回忆/);
 });
 
 test('文件大小格式与页面契约', () => {

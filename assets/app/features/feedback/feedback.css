@@ -70,6 +70,7 @@
 .fbw-panel__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-2); margin: 0; padding: 0; border: 0; }
 .fbw-panel__title { margin: 0; color: var(--fg-1); font-size: var(--text-lg); font-weight: var(--weight-semibold); line-height: var(--leading-tight); }
 .fbw-panel__uid { overflow: hidden; color: var(--fg-3); font-family: var(--font-mono); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
+.fbw-panel__metrics { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0; color: var(--fg-2); font-size: var(--text-xs); }
 .fbw-panel__empty { color: var(--fg-3); }
 .fbw-reflections { min-width: 0; }
 .fbw-reflections .reflections { padding: var(--sp-4) 0 0; background: transparent; }
@@ -122,10 +123,10 @@
 .fbw-result__empty { color: var(--fg-3); }
 .fbw-result__meta { margin: 0; color: var(--fg-2); font-size: var(--text-sm); }
 .fbw-result__list { display: flex; flex-direction: column; gap: var(--sp-1_5); margin: 0; padding: 0; list-style: none; }
-.fbw-result__row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-2); font-size: var(--text-xs); }
+.fbw-result__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); font-size: var(--text-xs); }
 .fbw-result__uid { overflow: hidden; color: var(--fg-1); font-family: var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
 .fbw-result__label { color: var(--fg-3); }
-.fbw-result__delta { color: var(--fg-2); font-family: var(--font-mono); }
+.fbw-result__delta { display: grid; grid-column: 1 / -1; gap: var(--sp-0_5); min-width: 0; color: var(--fg-2); font-family: var(--font-mono); }
 .fbw-result__row.is-err .fbw-result__delta { color: var(--danger-fg); }
 
 /* ── >1160：整屏工作台，题目列表 | 题面 | 判定，各自滚动 ── */

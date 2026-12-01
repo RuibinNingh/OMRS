@@ -7,23 +7,23 @@ import { progress } from '../../ui/progress.js';
 import { skeleton } from '../../ui/skeleton.js';
 import { stat } from '../../ui/stat.js';
 import { formatSize, matches, treeSummary } from './state.js';
-import { formatPercent } from '../../core/format.js';
+import { formatMastery } from '../../core/format.js';
+import { masteryOf, VALUE_POOL_LABELS } from '../../domain/items.js';
 
-const tone = value => value > .8 ? 'success' : value > .4 ? 'warning' : 'danger';
-const recallOf = item => Math.max(0, Math.min(1, Number(item?.recall) || 0));
+const tone = value => value >= .8 ? 'success' : value >= .4 ? 'warning' : 'danger';
 
 function fileRow(file, env) {
   const item = file.kind === 'question' ? env.byUid.get(String(file.uid)) : null;
   const openable = !!(file.kind === 'question' && file.uid && item);
-  const recall = item?.recall != null ? recallOf(item) : null;
+  const mastery = masteryOf(item);
   const due = item ? env.dueDays(item) : null;
   const badge = item && due != null && due <= 0
     ? html`<span class="catw-badge" data-tone="${due < 0 ? 'danger' : 'warning'}">${due < 0 ? `逾期${Math.abs(due)}天` : '今日到期'}</span>`
     : file.kind === 'question' && file.indexed === false
       ? html`<span class="catw-badge" data-tone="muted">未入库</span>` : '';
   const content = html`${icon(file.kind === 'image' ? 'image' : 'file')}<span class="catw-name">${file.name}</span>
-    ${badge}<span class="catw-meter">${recall != null ? progress({ value: recall, max: 1, label: `${file.name} 回忆`, tone: tone(recall), size: 'sm' }) : ''}</span>
-    <span class="catw-number">${recall != null ? formatPercent(recall) : file.size ? formatSize(file.size) : ''}</span>`;
+    ${badge}<span class="catw-meter">${mastery != null ? progress({ value: mastery, max: 1, label: `${file.name} 掌握度`, tone: tone(mastery), size: 'sm' }) : ''}</span>
+    <span class="catw-number">${item ? formatMastery(mastery, { newLabel: item.recall === null ? '新题' : '—' }) : file.size ? formatSize(file.size) : ''}${item ? html`<small class="catw-value" title="${VALUE_POOL_LABELS[item.value_pool] || ''} ${item.value_reason || ''}">价值 ${item.value_score ?? '—'}</small>` : ''}</span>`;
   return html`<div class="catw-file" data-key="file:${file.path}">
     ${openable ? html`<button class="catw-row catw-row--file" data-action="catalog.open" data-arg="${file.uid}" title="打开题目 ${file.name}">${content}</button>`
       : html`<div class="catw-row catw-row--file">${content}</div>`}
@@ -33,7 +33,7 @@ function fileRow(file, env) {
 function folder(node, env) {
   const open = env.query || env.open.has(node.path);
   const statRow = env.stats.get(node.path);
-  const average = statRow?.reviewed ? Math.max(0, Math.min(1, statRow.recallSum / statRow.reviewed)) : null;
+  const average = statRow?.reviewed ? Math.max(0, Math.min(1, statRow.masterySum / statRow.reviewed)) : null;
   const children = (node.children || []).filter(child => matches(child, env.query));
   const files = (node.files || []).filter(file => env.showAll || file.kind === 'question')
     .filter(file => !env.query || node.name.toLocaleLowerCase().includes(env.query)
@@ -44,8 +44,8 @@ function folder(node, env) {
       <span class="catw-badges">${node.question_count ? html`<span class="catw-badge">${node.question_count} 题</span>` : ''}
         ${statRow?.due ? html`<span class="catw-badge" data-tone="warning">${statRow.due} 待复习</span>` : ''}
         ${statRow?.leech ? html`<span class="catw-badge" data-tone="danger">${statRow.leech} 顽固</span>` : ''}</span>
-      <span class="catw-meter">${average != null ? progress({ value: average, max: 1, label: `${node.name} 平均回忆`, tone: tone(average), size: 'sm' }) : ''}</span>
-      <span class="catw-number">${average != null ? formatPercent(average) : ''}</span>
+      <span class="catw-meter">${average != null ? progress({ value: average, max: 1, label: `${node.name} 平均掌握度`, tone: tone(average), size: 'sm' }) : ''}</span>
+      <span class="catw-number">${formatMastery(average)}</span>
     </button>${button({ label: `复制${node.name}的相对路径`, icon: 'copy', iconOnly: true, size: 'sm', action: 'catalog.copy', arg: node.path, title: '复制相对路径' })}</div>
     ${open ? html`<div class="catw-children">${each(children, child => child.path, child => folder(child, env))}
       ${each(files, file => file.path, file => fileRow(file, env))}</div>` : ''}

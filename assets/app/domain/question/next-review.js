@@ -1,4 +1,10 @@
 import { parseDay } from '../../core/date.js';
+import { formatMastery } from '../../core/format.js';
+
+export function masteryChangeText(row) {
+  if (row?.mastery_semantics !== 'answer-v1') return '掌握度 — → —';
+  return `掌握度 ${formatMastery(row.old_mastery ?? row.mastery_before, { newLabel: '新题' })} → ${formatMastery(row.new_mastery ?? row.mastery_after)}`;
+}
 
 export function reviewDayLabel(value) {
   const day = parseDay(value);

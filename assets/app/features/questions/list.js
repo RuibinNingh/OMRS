@@ -8,20 +8,33 @@ import { questionKey } from '../../domain/question/ref.js';
  * - 战绩带：详情已在缓存里就直接画（画廊为预览本来就拉一次详情，拉完 index.js 再重绘一次），不额外发请求。
  */
 import { html, raw, each, cls } from '../../core/html.js';
+import { formatMastery, formatPercent } from '../../core/format.js';
 import { icon } from '../../ui/icon.js';
 import { progress } from '../../ui/progress.js';
 import { empty } from '../../ui/empty.js';
 import { labelChips } from '../../domain/labels/index.js';
 import { entryDateMeta } from '../../domain/entry-date-field.js';
+import { masteryOf, VALUE_ORDER_HINT, VALUE_POOL_LABELS } from '../../domain/items.js';
+import { dueLabel } from '../../domain/question/review-cycle.js';
 import { qvGalleryIdHtml, qRecordsFromDetail, qHistoryStats, qStreakHtml } from '../../domain/question/index.js';
 import { COLUMN_LABELS, dueInfo, statusOf, reviveOf, masteryPct, masteryTone, galleryFlags, galleryCardOpts } from './state.js';
 
 const num = (value, fallback = 0) => { const n = Number(value); return Number.isFinite(n) ? n : fallback; };
 
 export function masteryCell(item, { short = false } = {}) {
-  if (item.recall == null) return html`<span class="qlb-muted">未练习</span>`;
+  const mastery = masteryOf(item);
+  if (mastery == null) return html`<span class="qlb-muted">${item.mastery_semantics === 'answer-v1' ? '新题' : '—'}</span>`;
   const pct = masteryPct(item);
-  return html`<span class="${cls('qlb-mastery', short && 'qlb-mastery--short')}">${progress({ value: pct, max: 100, label: `回忆 ${pct}%`, tone: masteryTone(pct), size: 'sm' })}<span class="qlb-num">${pct}%</span></span>`;
+  const text = formatMastery(mastery);
+  return html`<span class="${cls('qlb-mastery', short && 'qlb-mastery--short')}">${progress({ value: mastery * 100, max: 100, label: `掌握度 ${text}`, tone: masteryTone(mastery), size: 'sm' })}<span class="qlb-num">${pct}%</span></span>`;
+}
+
+export function valueCell(item) {
+  const value = item.value_score;
+  if (value == null || value === '' || !Number.isFinite(Number(value))) return html`<span class="qlb-muted">—</span>`;
+  const pool = VALUE_POOL_LABELS[item.value_pool] || '';
+  const detail = `${pool}${item.value_rank ? ` · 基础第 ${item.value_rank} 位` : ''}${item.value_reason ? ` · ${item.value_reason}` : ''}`;
+  return html`<span class="qlb-num" data-value-pool="${item.value_pool || ''}" title="${detail}" aria-label="${pool}价值 ${value}，${VALUE_ORDER_HINT}">${value}</span>`;
 }
 
 export function statusCell(item) {
@@ -39,8 +52,10 @@ const CELLS = {
     ${env.showEntryDate ? html`<span class="qlb-meta">${entryDateMeta(item)}</span>` : ''}`,
   labels: item => html`<span class="q-label-cell qlb-labels" data-lbl-target="${item.uid}">${labelChips(item.labels || [], { add: true, max: 4 })}</span>`,
   mastery: item => masteryCell(item),
-  due: (item, env) => { const due = dueInfo(env.dueDays(item)); return html`<span class="qlb-due" data-tone="${due.tone}">${due.text}</span>`; },
+  value: item => valueCell(item),
+  due: (item, env) => { const due = dueInfo(env.dueDays(item)); return html`<span class="qlb-due" data-tone="${due.tone}">${dueLabel(item, env.today)}</span>`; },
   status: item => statusCell(item),
+  recall: item => html`<span class="qlb-num">${formatPercent(item.recall)}</span>`,
   difficulty: item => html`<span class="qlb-num">${item.difficulty ?? ''}</span>`,
   stability: item => html`<span class="qlb-num">${item.stability == null ? '—' : `${Math.round(item.stability)} 天`}</span>`,
   attempts: item => html`<span class="qlb-num">${item.attempts ?? 0}</span>`,
@@ -91,6 +106,8 @@ function galleryCard(item, env) {
   <div class="qlb-gcard__preview" data-key="pv:${item.uid}:${opts.clamp}" data-morph="skip" data-qv-host data-uid="${item.uid}"></div>
   <footer class="qlb-gcard__foot">
     ${masteryCell(item, { short: true })}
+    <span class="qlb-muted">${dueLabel(item, env.today)}</span>
+    <span class="qlb-muted">价值 ${valueCell(item)}</span>
     ${item.difficulty != null && item.difficulty !== '' ? html`<span class="qlb-muted">难度 ${item.difficulty}</span>` : ''}
     ${env.showEntryDate ? html`<span class="qlb-muted" data-key="entry-date">${entryDateMeta(item)}</span>` : ''}
     ${foot ? html`<span class="qlb-streak">${foot.streak ? raw(foot.streak) : ''}<span class="qlb-muted">${foot.text}</span>${foot.warn ? html`<span class="qlb-warn">${foot.warn}</span>` : ''}</span>` : ''}

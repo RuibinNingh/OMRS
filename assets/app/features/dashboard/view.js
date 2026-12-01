@@ -84,9 +84,9 @@ function heatCard(h) {
 function weakCard(rows) {
   const body = rows.length
     ? html`<ul class="dsh-weak">${each(rows, r => r.key, r => html`<li><button type="button" class="dsh-weak__row" data-action="dashboard.weak" data-arg="${r.key}" title="在题库里筛出该科目">
-      <span class="dsh-weak__name">${r.key}</span>${progress({ value: r.pct, max: 100, label: `${r.key} 回忆`, tone: r.tone, size: 'sm' })}<span class="dsh-weak__pct">${r.pct}%</span><span class="dsh-weak__count">${r.count} 题</span>
-    </button></li>`)}</ul><p class="dsh-card__foot">按回忆排序，题量 ≥ 5 才纳入。点一行跳到题库对应筛选。</p>`
-    : empty({ icon: 'chart', title: '还没有题量 ≥ 5 的科目', hint: '某个科目录满 5 道题后，这里按回忆从低到高排出来。', compact: true });
+      <span class="dsh-weak__name">${r.key}</span>${progress({ value: r.pct, max: 100, label: `${r.key} 掌握度`, tone: r.tone, size: 'sm' })}<span class="dsh-weak__pct">${r.pct}%</span><span class="dsh-weak__count">${r.count} 题</span>
+    </button></li>`)}</ul><p class="dsh-card__foot">按掌握度排序，已练样本 ≥ 5 才纳入。点一行跳到题库对应筛选。</p>`
+    : empty({ icon: 'chart', title: '还没有已练样本 ≥ 5 的科目', hint: '某个科目练过 5 道题后，这里按掌握度从低到高排出来。', compact: true });
   return html`<section class="dsh-card" data-key="weak" aria-labelledby="dsh-weak-title">
   <div class="dsh-card__head"><h2 class="dsh-card__title" id="dsh-weak-title">最薄弱的科目</h2></div>${body}
 </section>`;

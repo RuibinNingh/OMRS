@@ -6,6 +6,8 @@ import { table } from '../../ui/table.js';
 import { reviewCycle } from '../../domain/question/review-cycle.js';
 import { pct } from './state.js';
 import { statusOf } from './progress.js';
+import { formatMastery } from '../../core/format.js';
+import { masteryOf, VALUE_POOL_LABELS } from '../../domain/items.js';
 
 export function questionsView(s, list) {
   return html`<div class="dat-filters" role="group" aria-label="按题目状态筛选">${each(list.counts, row => row.key, row => button({
@@ -20,7 +22,9 @@ export function questionsView(s, list) {
   ${table({ rowKey: 'uid', stack: true, rows: list.rows, empty: '没有符合条件的题目，可切换状态或清空搜索。', columns: [
     { key: 'uid', label: '题目', render: row => html`<b class="dat-uid">${row.uid}</b><span class="dat-question__meta">${row.subject} / ${row.category || '未分类'}</span>` },
     { key: 'status', label: '当前状态', render: row => { const status = statusOf(row); return html`<span class="dat-tone" data-tone="${status.tone}">${status.label}</span>`; } },
-    { key: 'recall', label: '回忆', num: true, render: row => pct(row.recall) },
+    { key: 'mastery', label: '掌握度', num: true, render: row => formatMastery(masteryOf(row), { newLabel: row.recall === null ? '新题' : '—' }) },
+    { key: 'value', label: '价值', num: true, render: row => html`<span title="${row.value_reason || ''}">${VALUE_POOL_LABELS[row.value_pool] || ''} ${row.value_score ?? '—'}</span>` },
+    { key: 'recall', label: '记忆预测', num: true, render: row => pct(row.recall) },
     { key: 'kill_count', label: '累计击杀', num: true, render: row => `${Number(row.kill_count) || 0} 次` },
     { key: 'cycle', label: '排期 / 复核', render: row => { const cycle = reviewCycle(row); return html`<span${cycle ? html` title="${cycle.title}"` : ''}>${cycle?.label || '下次复习'}</span><span class="dat-question__meta">${row.next_review_date || '待安排'}</span>`; } },
     { key: 'actions', label: '操作', render: row => html`<span class="dat-acts">${button({ label: '查看', size: 'sm', action: 'data.detail', arg: row.uid })}${button({ label: '加入展示板', size: 'sm', variant: 'ghost', action: 'data.board', arg: row.uid })}</span>` },

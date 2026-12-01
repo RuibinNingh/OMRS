@@ -45,6 +45,13 @@ export function formatPercent(value, { digits = 0, ratio = true } = {}) {
   return `${(ratio ? n * 100 : n).toFixed(digits)}%`;
 }
 
+/** 掌握度显示不向上跨档；新题标签由所在页面决定。 */
+export function formatMastery(value, { newLabel = '—' } = {}) {
+  if (value == null || value === '' || !Number.isFinite(Number(value))) return newLabel;
+  const m = Math.max(0, Math.min(1, Number(value)));
+  return `${m === 1 ? 100 : Math.floor(m * 100 + 1e-9)}%`;
+}
+
 /** formatNumber(1284) → '1,284' */
 export function formatNumber(value, { digits = 0 } = {}) {
   const n = Number(value);

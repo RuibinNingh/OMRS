@@ -1,5 +1,6 @@
 import { html, each } from '../../core/html.js';
-import { formatNumber, formatPercent } from '../../core/format.js';
+import { formatNumber, formatPercent, formatMastery } from '../../core/format.js';
+import { masteryOf, compareValue, VALUE_POOL_LABELS } from '../../domain/items.js';
 import { button } from '../../ui/button.js';
 import { empty } from '../../ui/empty.js';
 import { questionPips } from '../../ui/question-pips.js';
@@ -29,7 +30,7 @@ function summary(plan) {
   const details = html`<div class="sch-today__facts">
     <div class="sch-today__fact"><strong>${day}</strong>${plan.is_weekend ? html`<small>${weekendSource}</small>` : ''}</div>
     <div class="sch-today__fact" tabindex="0" title="按你的练习量自动调整：练得多就收紧，练得少就放宽">
-      <strong>目标回忆 ${target}</strong><span class="sch-today__target" data-level="${level}" aria-hidden="true"></span>
+      <strong>目标记忆预测 ${target}</strong><span class="sch-today__target" data-level="${level}" aria-hidden="true"></span>
       <small>${formatPercent(low)}–${formatPercent(high)}</small>
     </div>
     <div class="sch-today__fact"><button type="button" class="sch-today__fact-button" data-action="schedule.todayTips">${backlog}</button>
@@ -73,9 +74,8 @@ function quantity(state, suggested) {
   </div>`;
 }
 
-function battery(recall) {
-  const n = recallCells(recall);
-  return n == null ? tag({ label: '新', tone: 'accent' }) : html`<span class="sch-today__battery" role="img" aria-label="回忆约 ${formatPercent(recall)}">${Array.from({ length: 5 }, (_, i) => html`<i data-level="${i < n ? 1 : 0}" aria-hidden="true"></i>`)}</span>`;
+function battery(item) {
+  return html`<span class="schd-meta">掌握度 ${formatMastery(masteryOf(item), { newLabel: item.recall === null ? '新题' : '—' })}</span>`;
 }
 
 function card(item) {
@@ -83,7 +83,7 @@ function card(item) {
   const flags = item.reason?.flags || [];
   const leech = flags.some(flag => (flag?.code || flag) === 'leech');
   return html`<article id="${todayCardId(item)}" data-key="${key}" data-card-key="${key}" class="sch-today__card" tabindex="-1">
-    <header><strong>${item.uid}</strong>${battery(item.recall)}</header>
+    <header><strong>${item.uid}</strong>${battery(item)}<span class="schd-meta" title="${item.value_reason || ''}">价值 ${item.value_score ?? '—'} · ${VALUE_POOL_LABELS[item.value_pool] || '—'}</span></header>
     <div class="sch-today__preview" data-preview-uid="${item.uid}" data-key="today-preview-${key}" data-morph="skip"></div>
     <div class="sch-today__reasons">${tag({ label: item.reason?.text, tone: TONES[kind] })}
       ${leech ? tag({ label: `连错 ${item.wrong_streak} 次 · 建议整理`, tone: 'danger' }) : ''}
@@ -100,7 +100,7 @@ function groupList(items, groups, folded) {
   return html`<div id="today-groups" class="sch-today__groups">
     ${each(groups, group => group.subject, group => html`<details class="sch-today__group" data-key="${group.subject}"${folded.has(group.subject) ? '' : ' open'}>
       <summary data-action="schedule.todayFold" data-arg="${group.subject}">${group.subject} · ${group.count} 题 · 约 ${group.minutes} 分钟</summary>
-      <div class="sch-today__cards">${(byGroup.get(group.subject) || []).map(card)}</div>
+      <div class="sch-today__cards">${[...(byGroup.get(group.subject) || [])].sort(compareValue).map(card)}</div>
     </details>`)}
   </div>`;
 }

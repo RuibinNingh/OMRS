@@ -11,11 +11,14 @@ import { empty } from '../../ui/empty.js';
 import { status } from '../../ui/status.js';
 import { skeleton } from '../../ui/skeleton.js';
 import { labelChip } from '../../domain/labels/index.js';
-import { pct, accTone } from './state.js';
+import { pct, accTone, masteryTone } from './state.js';
+import { formatMastery } from '../../core/format.js';
+import { masteryOf } from '../../domain/items.js';
 import { trendSvg, radarSvg, scatterSvg, loadForecastSvg } from './charts.js';
 import { questionsView } from './questions-view.js';
 
 const tone = (value, text = pct(value)) => html`<span class="dat-tone" data-tone="${accTone(value)}">${text}</span>`;
+const mastery = (value, newLabel = '—') => html`<span class="dat-tone" data-tone="${masteryTone(value)}">${formatMastery(value, { newLabel })}</span>`;
 const none = (title, hint) => empty({ icon: 'chart', title, hint, compact: true });
 
 function card(key, title, body, { wide = false, sub } = {}) {
@@ -65,16 +68,16 @@ function charts(env) {
   ${card('subjects', '科目维度', html`${subjects.length >= 3 ? radarSvg(subjects) : html`<p class="dat-card__sub">科目少于 3 个，不画雷达图。</p>`}${table({ rowKey: 'subject', stack: true, empty: '暂无数据', rows: a.subjects || [], columns: [
     { key: 'subject', label: '科目', render: r => html`<b>${r.subject}</b>` }, { key: 'total', label: '题数', num: true }, { key: 'killed', label: '击杀', num: true },
     { key: 'attacking', label: '待攻克', num: true }, { key: 'leech', label: '顽固', num: true, render: r => (r.leech ? html`<span class="dat-tone" data-tone="danger">${r.leech}</span>` : '0') },
-    { key: 'avg_recall', label: '平均回忆', num: true, render: r => tone(r.avg_recall) },
+    { key: 'avg_mastery', label: '平均掌握度', num: true, render: r => mastery(r.avg_mastery) },
     { key: 'accuracy', label: '正确率', num: true, render: r => tone(r.accuracy) }] })}`, { sub: '最薄弱在前' })}
   ${card('categories', '分类维度', table({ rowKey: 'key', stack: true, empty: '暂无数据', rows: (a.categories || []).slice(0, 15).map(c => ({ ...c, key: `${c.subject}/${c.category}` })), columns: [
     { key: 'category', label: '分类' }, { key: 'subject', label: '科目' }, { key: 'total', label: '题数', num: true },
-    { key: 'avg_recall', label: '平均回忆', num: true, render: r => tone(r.avg_recall) }, { key: 'reviews', label: '复习', num: true },
+    { key: 'avg_mastery', label: '平均掌握度', num: true, render: r => mastery(r.avg_mastery) }, { key: 'reviews', label: '复习', num: true },
     { key: 'accuracy', label: '正确率', num: true, render: r => tone(r.accuracy) }, { key: 'leech', label: '顽固', num: true, render: r => String(r.leech || 0) }] }), { sub: '最薄弱的 15 个' })}
-  ${card('scatter', '难度与回忆', env.scatter.length
-    ? html`${scatterSvg(env.scatter)}<p class="dat-legend"><span data-tone="danger">低</span><span data-tone="warning">中</span><span data-tone="success">高</span><span>圆越大题目越多，颜色是该格的平均回忆</span></p>`
-    : none('还没有题目', '录入题目后，这里按难度和回忆把题目聚成气泡。'))}
-  ${card('recall', '回忆分布', barList(b.recall))}
+  ${card('scatter', '难度与掌握度', env.scatter.length
+    ? html`${scatterSvg(env.scatter)}<p class="dat-legend"><span data-tone="danger">低</span><span data-tone="warning">中</span><span data-tone="success">高</span><span>圆越大题目越多，颜色是该格的平均掌握度；新题不计入</span></p>`
+    : none('还没有已练题目', '完成练习后，这里按难度和掌握度把题目聚成气泡。'))}
+  ${card('mastery', '掌握度分布', barList(b.mastery))}
   ${card('stability', '稳定度分布', barList(b.stability))}
   ${card('difficulty', '难度分布', barList(b.difficulty))}
   ${card('score', '各主观分正确率', barList(b.score, '反馈'))}
@@ -94,13 +97,13 @@ function charts(env) {
   ${card('leeches', '顽固题', table({ rowKey: 'uid', stack: true, empty: '没有顽固题：最近没有连续答错的题', rows: a.weak_spots?.leeches || [], columns: [
     { key: 'uid', label: 'UID', render: uidCell }, { key: 'subject', label: '科目' }, { key: 'category', label: '分类' },
     { key: 'wrong_streak', label: '连错', num: true, render: r => html`<span class="dat-tone" data-tone="danger">${r.wrong_streak}</span>` },
-    { key: 'recall', label: '回忆', num: true, render: r => tone(r.recall) }, { key: 'attempts', label: '复习', num: true },
+    { key: 'mastery', label: '掌握度', num: true, render: r => mastery(masteryOf(r)) }, { key: 'attempts', label: '复习', num: true },
     { key: 'act', label: '操作', render: actions }] }), { wide: true, sub: '最近连续答错' })}
   ${card('struggling', '屡练不熟', table({ rowKey: 'uid', stack: true, empty: '没有屡练不熟的题', rows: a.weak_spots?.struggling || [], columns: [
     { key: 'uid', label: 'UID', render: uidCell }, { key: 'subject', label: '科目' }, { key: 'category', label: '分类' },
-    { key: 'recall', label: '回忆', num: true, render: r => tone(r.recall) }, { key: 'attempts', label: '复习', num: true },
+    { key: 'mastery', label: '掌握度', num: true, render: r => mastery(masteryOf(r)) }, { key: 'attempts', label: '复习', num: true },
     { key: 'fail_count', label: '答错', num: true, render: r => (r.fail_count ? html`<span class="dat-tone" data-tone="danger">${r.fail_count}</span>` : '0') },
-    { key: 'act', label: '操作', render: actions }] }), { wide: true, sub: '复习 ≥3 次且回忆 <40%' })}
+    { key: 'act', label: '操作', render: actions }] }), { wide: true, sub: '复习 ≥3 次且掌握度 <40%' })}
 </div>`;
 }
 

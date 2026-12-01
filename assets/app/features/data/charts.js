@@ -3,7 +3,8 @@
  * 只产出 html``；颜色、线宽、字号全部走 data.css 的类（svg 属性里不写颜色与字号），语气用 data-tone。
  */
 import { html, each } from '../../core/html.js';
-import { pct, accTone } from './state.js';
+import { masteryTone } from './state.js';
+import { formatMastery } from '../../core/format.js';
 
 const r1 = v => Math.round(v * 10) / 10;
 
@@ -43,30 +44,29 @@ export function radarSvg(subjects) {
   const point = (value, i) => ({ x: r1(cx + Math.cos(angle(i)) * r * value), y: r1(cy + Math.sin(angle(i)) * r * value) });
   const ring = level => subjects.map((_, i) => { const p = point(level, i); return `${p.x},${p.y}`; }).join(' ');
   const clamp = v => Math.max(0, Math.min(1, Number(v) || 0));
-  const dots = subjects.map((s, i) => ({ s, p: point(clamp(s.avg_recall), i) }));
-  return html`<svg viewBox="0 0 ${w} ${h}" class="dat-svg dat-svg--radar" role="img" aria-label="各科平均回忆">
+  const dots = subjects.map((s, i) => ({ s, p: point(clamp(s.avg_mastery), i) }));
+  return html`<svg viewBox="0 0 ${w} ${h}" class="dat-svg dat-svg--radar" role="img" aria-label="各科平均掌握度">
   ${[0.25, 0.5, 0.75, 1].map(level => html`<polygon points="${ring(level)}" class="dat-svg__grid"/><text x="${cx + 4}" y="${r1(cy - r * level + 4)}">${Math.round(level * 100)}%</text>`)}
   ${subjects.map((s, i) => { const end = point(1, i), label = point(1.18, i); const a = Math.abs(label.x - cx) < 8 ? 'middle' : label.x > cx ? 'start' : 'end';
     return html`<line x1="${cx}" y1="${cy}" x2="${end.x}" y2="${end.y}" class="dat-svg__grid"/><text x="${label.x}" y="${r1(label.y + 4)}" text-anchor="${a}" class="dat-svg__label">${s.subject}</text>`; })}
   <polygon points="${dots.map(d => `${d.p.x},${d.p.y}`).join(' ')}" class="dat-radar__area"/>
-  ${dots.map(({ s, p }) => html`<circle cx="${p.x}" cy="${p.y}" r="4.5" class="dat-svg__dot" data-tone="${accTone(s.avg_recall)}"><title>${s.subject} · ${pct(s.avg_recall)}</title></circle>`)}
-  <text x="${cx}" y="${h - 12}" text-anchor="middle">各科平均回忆</text>
+  ${dots.map(({ s, p }) => html`<circle cx="${p.x}" cy="${p.y}" r="4.5" class="dat-svg__dot" data-tone="${masteryTone(s.avg_mastery)}"><title>${s.subject} · ${formatMastery(s.avg_mastery)}</title></circle>`)}
+  <text x="${cx}" y="${h - 12}" text-anchor="middle">各科平均掌握度</text>
 </svg>`;
 }
 
-/** 难度 × 回忆气泡：bins = state.scatterBins()。 */
+/** 难度 × 掌握度气泡：bins = state.scatterBins()。 */
 export function scatterSvg(bins, bands = 5) {
   const sw = 640, sh = 300, pad = 36, baseY = sh - pad, plotW = sw - pad * 2, plotH = sh - pad * 2;
-  const tone = m => (m >= 0.7 ? 'success' : m >= 0.45 ? 'warning' : 'danger');
   const band = b => `${b * 20}–${b * 20 + 20}%`;
-  return html`<svg viewBox="0 0 ${sw} ${sh}" class="dat-svg" role="img" aria-label="难度与回忆分布">
+  return html`<svg viewBox="0 0 ${sw} ${sh}" class="dat-svg" role="img" aria-label="难度与掌握度分布">
   <rect x="${pad}" y="${pad}" width="${plotW}" height="${plotH}" rx="6" class="dat-scatter__plot"/>
   ${Array.from({ length: bands + 1 }, (_, i) => { const y = r1(baseY - (i / bands) * plotH); return html`<line x1="${pad}" y1="${y}" x2="${sw - pad}" y2="${y}" class="dat-svg__grid"/>`; })}
   ${[0, 20, 40, 60, 80, 100].map(v => html`<text x="${pad - 8}" y="${r1(baseY - (v / 100) * plotH + 4)}" text-anchor="end">${v}%</text>`)}
   ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => html`<text x="${r1(pad + ((v - 1) / 9) * plotW)}" y="${sh - 13}" text-anchor="middle">${v}</text>`)}
   <line x1="${pad}" y1="${baseY}" x2="${sw - pad}" y2="${baseY}" class="dat-svg__axis"/><line x1="${pad}" y1="${pad}" x2="${pad}" y2="${baseY}" class="dat-svg__axis"/>
-  <text x="${sw / 2}" y="${sh - 1}" text-anchor="middle" class="dat-svg__label">难度</text><text x="13" y="${sh / 2}" transform="rotate(-90 13,${sh / 2})" class="dat-svg__label">回忆</text>
-  ${each(bins, o => o.key, o => html`<circle cx="${r1(pad + ((o.d - 1) / 9) * plotW)}" cy="${r1(baseY - ((o.b + 0.5) / bands) * plotH)}" r="${r1(Math.max(4, Math.min(26, Math.sqrt(o.count) * 4.6)))}" class="dat-scatter__bubble" data-tone="${tone(o.avg)}"><title>难度 ${o.d} · 回忆 ${band(o.b)} · ${o.count} 题（均 ${(o.avg * 100).toFixed(0)}%）</title></circle>`)}
+  <text x="${sw / 2}" y="${sh - 1}" text-anchor="middle" class="dat-svg__label">难度</text><text x="13" y="${sh / 2}" transform="rotate(-90 13,${sh / 2})" class="dat-svg__label">掌握度</text>
+  ${each(bins, o => o.key, o => html`<circle cx="${r1(pad + ((o.d - 1) / 9) * plotW)}" cy="${r1(baseY - ((o.b + 0.5) / bands) * plotH)}" r="${r1(Math.max(4, Math.min(26, Math.sqrt(o.count) * 4.6)))}" class="dat-scatter__bubble" data-tone="${masteryTone(o.avg)}"><title>难度 ${o.d} · 掌握度 ${band(o.b)} · ${o.count} 题（均 ${formatMastery(o.avg)}）</title></circle>`)}
 </svg>`;
 }
 

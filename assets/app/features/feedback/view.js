@@ -14,9 +14,11 @@ import { labelChip, labelChips, listLabels } from '../../domain/labels/index.js'
 import {
   fbSessionProgress,
 } from './state.js';
-import { nextReviewSummary, nextReviewText } from '../../domain/question/next-review.js';
+import { masteryChangeText, nextReviewSummary, nextReviewText } from '../../domain/question/next-review.js';
 import { entryFeedbackState, feedbackStateLabel, progressText } from '../../domain/sessions.js';
 import { questionItem } from '../../domain/question/ref.js';
+import { formatMastery } from '../../core/format.js';
+import { masteryOf, VALUE_POOL_LABELS } from '../../domain/items.js';
 
 const TONE = { ok: 'success', warn: 'warning', danger: 'danger' };
 
@@ -183,6 +185,7 @@ function reflections(s, env) {
 function panel(s, env) {
   const entries = env.entries;
   const entry = entries[s.cursor];
+  const current = entry ? questionItem(entry.question_id || entry.uid, env.items) : null;
   const head = entry ? html`<header class="fbw-panel__head" data-key="head"><h3 class="fbw-panel__title">第 ${entry.number || s.cursor + 1} 题</h3><span class="fbw-panel__uid">${entry.uid || '待填 UID'}</span></header>` : html`<header class="fbw-panel__head" data-key="head"><h3 class="fbw-panel__title">判定</h3></header>`;
   const kind = entryFeedbackState(entry);
   const open = env.session && !['paused', 'completed'].includes(env.session.status);
@@ -218,6 +221,7 @@ function panel(s, env) {
   }
   return html`<div class="fbw-panel" data-key="panel" aria-label="判定 · 统计 · 提交">
     ${head}
+    ${current ? html`<p class="fbw-panel__metrics"><span>掌握度 ${formatMastery(masteryOf(current), { newLabel: current.recall === null ? '新题' : '—' })}</span><span title="${current.value_reason || ''}">${VALUE_POOL_LABELS[current.value_pool] || '基础'}价值 ${current.value_score ?? '—'}</span></p>` : ''}
     ${bodyBlock}
     ${canSkip || canUndo ? html`<div class="fbw-form__acts" data-key="disposition">
       ${kind === 'unresolved' ? button({ label: '去计划详情绑定', size: 'sm', action: 'feedback.openPlan', disabled: s.submitting }) : ''}
@@ -246,8 +250,8 @@ export function resultBody(result) {
     ${summary ? html`<p class="fbw-result__summary">${summary}</p>` : ''}
     <ul class="fbw-result__list">${each(result.rows, (r, i) => `${r.uid}:${i}`, r => {
       const ok = r.status === 'ok';
-      const detail = ok ? nextReviewText(r) : (r.msg || '失败');
-      return html`<li class="${cls('fbw-result__row', ok ? 'is-ok' : 'is-err')}"><span class="fbw-result__uid">${r.uid}</span>${r.label ? html`<span class="fbw-result__label">${r.label}</span>` : ''}<span class="fbw-result__delta">${detail}${ok && r.next_review_date ? html` <small>按当前节奏</small>` : ''}</span></li>`;
+      const detail = ok ? html`<span>${masteryChangeText(r)}</span><span>${nextReviewText(r)}${r.next_review_date ? html` <small>按当前节奏</small>` : ''}</span>` : (r.msg || '失败');
+      return html`<li class="${cls('fbw-result__row', ok ? 'is-ok' : 'is-err')}"><span class="fbw-result__uid">${r.uid}</span>${r.label ? html`<span class="fbw-result__label">${r.label}</span>` : ''}<span class="fbw-result__delta">${detail}</span></li>`;
     })}</ul>
   </div>`;
 }

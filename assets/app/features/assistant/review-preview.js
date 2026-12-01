@@ -20,7 +20,7 @@ export function inlinePreview(item, step) {
   }
   const args = item.payload?.arguments || item.payload?.args || item.payload || step?.args || {};
   if (isPending(item)) {
-    if (item.tool === 'create_review_session') return html`<div class="ast-op__rows">${(p.items || []).map(row => html`<div class="ast-op__row">${ref(row.uid)}<span class="ast-op__muted">来源：${row.source === 'proficiency' ? '回忆' : '到期推荐'}</span></div>`)}</div>`;
+    if (item.tool === 'create_review_session') return html`<div class="ast-op__rows">${(p.items || []).map(row => html`<div class="ast-op__row">${ref(row.uid)}<span class="ast-op__muted">来源：${row.source === 'proficiency' ? '提前巩固' : '需复习／新题'}</span></div>`)}</div>`;
     return confirmOf({ ...step, name: item.tool, args, preview: p }).body;
   }
   if (!['applied', 'unchanged', 'partial'].includes(item.status) || !Object.keys(r).length) return '';

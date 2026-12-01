@@ -7,6 +7,9 @@ import { questionKey } from '../../domain/question/ref.js';
  */
 import { boardStatusModel, boardExportItems, boardEmptyMessage, boardFormatTime, boardEffectiveGap, boardGapCm, boardColumnWidth, CUT_LINES } from './model.js';
 import { boardFolderTree } from '../../domain/board/model.js';
+import { formatMastery, formatPercent } from '../../core/format.js';
+import { masteryOf, VALUE_POOL_LABELS } from '../../domain/items.js';
+import { dueLabel } from '../../domain/question/review-cycle.js';
 
 /** 页面自己的 UI 状态：纸面缩放、就地改名、左栏（窄屏抽屉 boardsOpen / 宽屏收起 listHidden）、题目详情、
  *  详情里已显示答案的题（revealUid）与浮层。板详情、打印范围、选中题归 detail.js。 */
@@ -190,7 +193,7 @@ export function folderMenuItems(folder, folders = []) {
 
 export const NEW_MENU = Object.freeze([{ value: 'board', label: '新建展示板', icon: 'plus' }, { value: 'folder', label: '新建文件夹', icon: 'folder' }]);
 export const SORT_MENU = Object.freeze([
-  { value: 'subject', label: '按科目 / 分类' }, { value: 'mastery', label: '按回忆 ↑' }, { value: 'due', label: '按到期' },
+  { value: 'subject', label: '按科目 / 分类' }, { value: 'mastery', label: '按掌握度 ↑' }, { value: 'value', label: '按价值 ↓' }, { value: 'due', label: '按到期' },
   { value: 'added', label: '按加入时间' }, { value: 'reverse', label: '反转顺序' },
 ]);
 // ---------- 题目列表 / 详情与浮层 ----------
@@ -225,7 +228,8 @@ export function dueView(days) {
   return { text: `${d} 天后`, tone: d <= 3 ? 'warn' : d <= 7 ? 'info' : '' };
 }
 
-const pct = value => Math.round(num(value) * 100);
+const masteryText = item => formatMastery(masteryOf(item), { newLabel: item.recall === null ? '新题' : '—' });
+const valueText = item => `${VALUE_POOL_LABELS[item.value_pool] || ''} ${item.value_score ?? '—'}`.trim();
 
 /** 题目列表：snap = detail.js 的 snapshot()；dueDays(item) 由页面注入。 */
 export function contentView(snap, { dueDays = () => null } = {}) {
@@ -239,7 +243,8 @@ export function contentView(snap, { dueDays = () => null } = {}) {
     flags: itemFlags(item, hasPaper), labels: item.labels || [],
     subject: item.subject || '', category: item.category || '',
     difficulty: item.difficulty != null && item.difficulty !== '' ? String(item.difficulty) : '',
-    recall: pct(item.recall), due: item.missing ? null : dueView(dueDays(item)),
+    mastery: masteryText(item), value: valueText(item), valueReason: item.value_reason || '',
+    recall: formatPercent(item.recall), due: item.missing ? null : dueView(dueDays(item)), dueText: dueLabel(item),
     gap: gapReadout(item, detail.print),
   }));
   return { kind, rows, empty: !rows.length, count: rows.filter(row => !row.missing && !row.suspended).length,
@@ -262,8 +267,9 @@ export function inspectorView(snap) {
     flags: itemFlags(it, hasPaper),
     meta: [it.subject, it.category].filter(Boolean).join(' · ') + (it.difficulty != null && it.difficulty !== '' ? `${it.subject || it.category ? ' · ' : ''}难度 ${it.difficulty}` : ''),
     metaBits: [[it.subject, it.category].filter(Boolean).join(' / '), it.difficulty != null && it.difficulty !== '' ? `难度 ${it.difficulty}` : '',
-      it.missing ? '' : `回忆 ${pct(it.recall)}%`].filter(Boolean),
-    labels: it.labels || [], difficulty: it.difficulty, recall: pct(it.recall),
+      it.missing ? '' : `掌握度 ${masteryText(it)}`, it.missing ? '' : `价值 ${valueText(it)}`,
+      it.missing ? '' : dueLabel(it), it.missing ? '' : `记忆预测 ${formatPercent(it.recall)}`].filter(Boolean),
+    labels: it.labels || [], difficulty: it.difficulty, mastery: masteryText(it), recall: formatPercent(it.recall),
     own: it.gap_lines == null ? '' : String(Math.max(0, Math.min(48, num(it.gap_lines)))), inherited, gap: gapReadout(it, print),
     note: it.printed ? `已印在${it.printed_page ? `第 ${it.printed_page} 页` : '纸上'}：${locked ? '锁定时修改实际留白需确认，确认后清空纸面记录并重新打印全部。' : '改留白只影响下次「全部重印」和当前预览，补印新增时纸上的位置不变。'}` : '',
   };
@@ -307,7 +313,7 @@ export const ADD_VIEW_KEY = 'omrs-board-add-view';
 export const ADD_DEFAULTS = Object.freeze({ text: '', subject: '', category: '', ktag: '', tag: '', due: '', sort: 'mastery-asc', labels: [] });
 export const ADD_TAGS = Object.freeze([['', '全部状态'], ['待攻克', '待攻克'], ['已击杀', '已击杀'], ['易错', '易错坑']]);
 export const ADD_DUES = Object.freeze([['', '全部到期'], ['overdue', '逾期'], ['today', '今日'], ['7days', '7 天内']]);
-export const ADD_SORTS = Object.freeze([['mastery-asc', '回忆 ↑'], ['due-asc', '到期 ↑'], ['diff-desc', '难度 ↓'], ['date-desc', '最近复习']]);
+export const ADD_SORTS = Object.freeze([['mastery-asc', '掌握度 ↑'], ['value-desc', '价值 ↓'], ['recall-asc', '记忆预测 ↑'], ['due-asc', '到期 ↑'], ['diff-desc', '难度 ↓'], ['date-desc', '最近复习']]);
 
 /** 对话框筛选 → 全站共用的 filterItems() 条件（与旧 boardAddFilterState 同义：标记任一命中、停用题不列）。 */
 export function addFilters(f = ADD_DEFAULTS) {
@@ -322,7 +328,9 @@ export function addFilters(f = ADD_DEFAULTS) {
 export function addRows(visible, existing, selected) {
   return (visible || []).map(item => ({
     uid: item.uid, key: questionKey(item), in: existing.has(questionKey(item)), on: existing.has(questionKey(item)) || selected.has(questionKey(item)),
-    subject: item.subject || '', category: item.category || '', difficulty: item.difficulty ?? '', recall: pct(item.recall), labels: item.labels || [],
+    subject: item.subject || '', category: item.category || '', difficulty: item.difficulty ?? '',
+    mastery: masteryText(item), value: valueText(item), valueReason: item.value_reason || '',
+    recall: formatPercent(item.recall), dueText: dueLabel(item), labels: item.labels || [],
   }));
 }
 

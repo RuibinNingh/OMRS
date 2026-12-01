@@ -4,9 +4,9 @@ import { fallbackTree, folderStats, treeSummary, matches, formatSize, treePaths 
 import { view } from '../../assets/app/features/catalog/view.js';
 
 const items = [
-  { uid: '隐圆模型1', path: '错题/数学/隐圆模型/隐圆模型1.md', recall: .18, due_date: 'past' },
-  { uid: '隐圆模型2', path: '错题/数学/隐圆模型/隐圆模型2.md', recall: .88 },
-  { uid: '动能定理1', path: '错题/物理/动能定理/动能定理1.md', recall: .45, is_leech: true },
+  { uid: '隐圆模型1', path: '错题/数学/隐圆模型/隐圆模型1.md', mastery: .18, mastery_semantics: 'answer-v1', recall: .98, due_date: 'past' },
+  { uid: '隐圆模型2', path: '错题/数学/隐圆模型/隐圆模型2.md', mastery: .88, mastery_semantics: 'answer-v1', recall: .88 },
+  { uid: '动能定理1', path: '错题/物理/动能定理/动能定理1.md', mastery: .45, mastery_semantics: 'answer-v1', recall: .95, is_leech: true },
 ];
 const due = item => item.due_date === 'past' ? -1 : 9;
 const tree = fallbackTree(items);
@@ -21,11 +21,27 @@ test('后备树按题目路径建立层级并排序', () => {
   assert.equal(tree.file_count, 3);
 });
 
-test('文件夹统计叠加待复习、顽固题和衰减回忆', () => {
+test('文件夹统计叠加待复习、顽固题和真实掌握度', () => {
   const stats = folderStats(items, due);
-  assert.deepEqual(stats.get('错题/数学/隐圆模型'), { count: 2, reviewed: 2, recallSum: 1.06, killed: 0, due: 1, leech: 0 });
+  assert.deepEqual(stats.get('错题/数学/隐圆模型'), { count: 2, reviewed: 2, masterySum: 1.06, killed: 0, due: 1, leech: 0 });
   assert.equal(stats.get('错题/物理').leech, 1);
   assert.equal(stats.get('错题').count, 3);
+});
+
+test('目录均值排除新题与旧缓存，停用题不参与学习统计，零价值可见', () => {
+  const rows = [items[0], { ...items[1], mastery: 1 },
+    { uid: 'new', path: '错题/数学/隐圆模型/new.md', mastery: null, recall: null, mastery_semantics: 'answer-v1' },
+    { uid: 'old-cache', path: '错题/数学/隐圆模型/cache.md', mastery: .98, recall: .98 },
+    { ...items[2], suspended: true }];
+  const stats = folderStats(rows, due);
+  assert.equal(stats.get('错题').count, 4);
+  assert.equal(stats.get('错题').reviewed, 2);
+  assert.equal(stats.get('错题').masterySum, 1.18);
+  const data = [{ ...items[0], value_pool: 'early', value_score: 0 }];
+  const markup = String(view({ ...state(), tree: fallbackTree(data), stats: folderStats(data, due) }, data, due));
+  assert.match(markup, /掌握度/);
+  assert.match(markup, /价值 0/);
+  assert.doesNotMatch(markup, /回忆/);
 });
 
 test('已击杀题需要复核时计入待复习', () => {

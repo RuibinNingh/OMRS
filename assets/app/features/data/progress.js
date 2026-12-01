@@ -7,12 +7,12 @@ export const FILTERS = [
   { key: 'dormant', label: '休眠中', match: item => killed(item) && !item.is_revived },
   { key: 'revived', label: '复燃待复核', match: item => killed(item) && !!item.is_revived },
   { key: 'attacking', label: '待攻克', match: item => !killed(item) },
-  { key: 'never', label: '从未复习', match: item => number(item.attempts) === 0 },
+  { key: 'never', label: '从未复习', match: item => item.recall === null },
   { key: 'leech', label: '顽固题', match: item => !!item.is_leech },
 ];
 
 export function progressSummary(items = []) {
-  const active = items.filter(item => !item.suspended);
+  const active = items.filter(item => !item.suspended && !item.archived);
   const mastered = active.filter(killed);
   return {
     dormant: mastered.filter(item => !item.is_revived).length,
@@ -30,7 +30,7 @@ export function progressSummary(items = []) {
 
 /** 过滤在分页之前；筛选计数随科目和搜索变化，翻页仍能覆盖完整匹配结果。 */
 export function questionRows(items = [], { filter = 'killed', subject = '', query = '', page = 1 } = {}, size = 10) {
-  const active = items.filter(item => !item.suspended);
+  const active = items.filter(item => !item.suspended && !item.archived);
   const text = query.trim().toLocaleLowerCase();
   const scoped = active.filter(item => (!subject || item.subject === subject)
     && (!text || [item.uid, item.subject, item.category, ...(item.labels || [])].join(' ').toLocaleLowerCase().includes(text)));
@@ -47,5 +47,5 @@ export function questionRows(items = [], { filter = 'killed', subject = '', quer
 
 export function statusOf(item) {
   if (killed(item)) return { label: item.is_revived ? '复燃待复核' : '已击杀 · 休眠中', tone: item.is_revived ? 'warning' : 'success' };
-  return { label: number(item.attempts) ? '待攻克' : '待攻克 · 未复习', tone: 'muted' };
+  return { label: item.recall === null ? '待攻克 · 未复习' : '待攻克', tone: 'muted' };
 }

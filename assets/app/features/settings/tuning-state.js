@@ -5,8 +5,8 @@ export const BASIC_COUNT = 6;
 export const TUNING_FIELDS = [
   integer('weekday_capacity', '工作日题量', 0, 100),
   integer('weekend_capacity_default', '周末默认题量', 0, 100),
-  decimal('target_recall_min', '目标回忆下限', 0.5, 0.97),
-  decimal('target_recall_max', '目标回忆上限', 0.5, 0.97),
+  decimal('target_recall_min', '目标记忆预测下限', 0.5, 0.97),
+  decimal('target_recall_max', '目标记忆预测上限', 0.5, 0.97),
   decimal('new_share_min', '新题占比下限', 0, 1),
   decimal('new_share_max', '新题占比上限', 0, 1),
   { key: 'memory_weights', label: '记忆参数', kind: 'weights', hint: '用逗号分隔 19 个数，可恢复默认。保存后重算历史。' },
@@ -48,7 +48,7 @@ export function readTuning(valueOf) {
     tuning[field.key] = value;
   }
   if (tuning.high_score_threshold >= tuning.easy_score_threshold) throw new Error('高分阈值必须小于很熟阈值');
-  if (tuning.target_recall_min >= tuning.target_recall_max) throw new Error('目标回忆下限必须小于上限');
+  if (tuning.target_recall_min >= tuning.target_recall_max) throw new Error('目标记忆预测下限必须小于上限');
   if (tuning.new_share_min > tuning.new_share_max) throw new Error('新题占比下限不能超过上限');
   if (tuning.kappa_min >= 1) throw new Error('校准系数下限必须小于 1');
   return tuning;

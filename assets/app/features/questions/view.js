@@ -6,6 +6,7 @@
  */
 import { html, each, cls } from '../../core/html.js';
 import { entryDateField } from '../../domain/entry-date-field.js';
+import { VALUE_ORDER_HINT } from '../../domain/items.js';
 import { icon } from '../../ui/icon.js';
 import { select } from '../../ui/select.js';
 import { badge } from '../../ui/badge.js';
@@ -44,7 +45,7 @@ function counts(s, env) {
   const c = env.counts;
   const quick = (key, label, value, tone) => html`<button type="button" class="qlb-quick" data-action="questions.quick" data-arg="${key}" aria-pressed="${pressed(s.quick === key)}"${value && tone ? html` data-tone="${tone}"` : ''} title="点击筛选，再点取消">${label}<b>${value}</b></button>`;
   return html`<div class="qlb-counts" data-key="counts">
-  ${quick('due', '需复习', c.due, 'warning')}${quick('attack', '待攻克', c.attack)}${quick('leech', '顽固题', c.leech, 'warning')}${quick('suspended', '停用', c.suspended)}
+  ${quick('due', '需复习', c.due, 'warning')}${quick('lowMastery', '没掌握', c.lowMastery, 'danger')}${quick('attack', '待攻克', c.attack)}${quick('leech', '顽固题', c.leech, 'warning')}${quick('suspended', '停用', c.suspended)}
   <span class="qlb-total" role="status">共 <b>${c.total}</b> 题 · 显示 <b>${env.rows.length}</b>${env.sel.count ? html` · 已选 <b>${env.sel.count}</b>` : ''}</span>
 </div>`;
 }
@@ -94,7 +95,7 @@ function drawer(s, env) {
     : html`<p class="qlb-hint" data-key="nolabels">还没有标记 · 在题目上点「＋ 标记」即可创建</p>`}
   </div>
   ${dual('diff', '难度', live, '')}
-  ${dual('recall', '回忆', live, '%')}
+  ${dual('mastery', '掌握度', live, '%')}
   ${segs('due', '复习时间', DUE_OPTIONS, f.due)}
   ${entryDateField({ id: 'qlb-f-entry-date', action: 'questions.entryDate', filters: f, draft: s.dateDraft })}
   ${segs('tag', '状态', TAG_OPTIONS, f.tag)}
@@ -149,6 +150,7 @@ export function view(s, env) {
   <section class="qlb-card" data-key="card" aria-label="题目库">
     ${toolbar(s, env)}
     ${counts(s, env)}
+    ${s.filters.sort === 'value-desc' ? html`<p class="qlb-hint qlb-value-hint" data-key="value-hint">${VALUE_ORDER_HINT}</p>` : ''}
     ${chips(env)}
     <div class="qlb-body" data-key="body" data-drawer="${s.drawer ? '1' : '0'}">
       <div class="qlb-main" data-key="main-${env.prefs.view}">${list}</div>

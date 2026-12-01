@@ -374,3 +374,16 @@ test('反馈结果用后端下次见字段和档位，汇总忽略失败与沿�
   assert.match(markup, /格式不对/);
   assert.doesNotMatch(markup, /熟练度|复核第/);
 });
+
+test('反馈新回执掌握度按原值向下显示，缺标记的旧回执只显示未知', () => {
+  const rows = [
+    { uid: 'fresh', status: 'ok', old_mastery: null, new_mastery: 0, mastery_semantics: 'answer-v1' },
+    { uid: 'weak', status: 'ok', old_mastery: .3999, new_mastery: 1, mastery_semantics: 'answer-v1' },
+    { uid: 'legacy', status: 'ok', reused: true, old_mastery: .98, new_mastery: .99 },
+  ];
+  const markup = resultBody({ rows, okCount: 3, total: 3 }).text;
+  assert.match(markup, /掌握度 新题 → 0%/);
+  assert.match(markup, /掌握度 39% → 100%/);
+  assert.match(markup, /掌握度 — → —/);
+  assert.doesNotMatch(markup, /98%|99%/);
+});

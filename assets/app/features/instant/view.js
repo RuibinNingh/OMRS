@@ -1,4 +1,4 @@
-import { nextReviewSummary, nextReviewText } from '../../domain/question/next-review.js';
+import { masteryChangeText, nextReviewSummary, nextReviewText } from '../../domain/question/next-review.js';
 /**
  * 即时练习：视图模板（只产出 html``，由 index.js 用 morph 差量写入 #panel-instant）。
  * 约定：会出现 / 消失的块都带 data-key，morph 按 key 对齐，不会因为某块缺席而把后面的节点整排重建；
@@ -16,9 +16,12 @@ import { status } from '../../ui/status.js';
 import { kbd } from '../../ui/kbd.js';
 import { labelChip, labelChips } from '../../domain/labels/index.js';
 import { counts, currentItem, isJudged, nextOpenIndex, queueEntries, QUEUE_FILTERS } from './state.js';
-import { formatPercent } from '../../core/format.js';
+import { formatMastery, formatPercent } from '../../core/format.js';
+import { masteryOf, VALUE_POOL_LABELS } from '../../domain/items.js';
+import { dueLabel } from '../../domain/question/review-cycle.js';
 
-const pct = value => formatPercent(Number(value) || 0);
+const pct = value => formatPercent(value);
+const masteryText = item => formatMastery(masteryOf(item), { newLabel: item.recall === null ? '新题' : '—' });
 const SOURCE = { due: ['到期', 'warning'], proficiency: ['巩固', 'info'] };
 
 export function dueText(days) {
@@ -97,7 +100,7 @@ function navigation(s, row) {
 
 function cardHead(s, item, env) {
   const [source, tone] = SOURCE[item._source] || SOURCE.due;
-  const [due, dueCls] = dueText(env.dueDays(item));
+  const [, dueCls] = dueText(env.dueDays(item));
   const dueTone = { 'is-overdue': 'danger', 'is-due': 'warning' }[dueCls] || 'neutral';
   return html`<header class="inst-card__head" data-key="head">
     <div class="inst-card__pos">
@@ -105,8 +108,9 @@ function cardHead(s, item, env) {
       <span class="inst-card__uid">${item.uid}</span>${tag({ label: source, tone })}
     </div>
     <div class="inst-card__meta">
-      ${item.subject ? tag({ label: item.subject }) : ''}${item.category ? tag({ label: item.category }) : ''}
-      ${tag({ label: `难度 ${item.difficulty ?? '?'}` })}${tag({ label: `回忆 ${pct(item.recall)}` })}${tag({ label: due, tone: dueTone })}
+      <span class="inst-card__context">${item.subject ? tag({ label: item.subject }) : ''}${item.category ? tag({ label: item.category }) : ''}</span>
+      ${tag({ label: `掌握度 ${masteryText(item)}` })}${tag({ label: html`<span class="inst-card__pool">${VALUE_POOL_LABELS[item.value_pool] || '基础'}</span>价值 ${item.value_score ?? '—'}`, title: item.value_reason || '' })}${tag({ label: dueLabel(item), tone: dueTone })}
+      <span class="inst-card__secondary">${tag({ label: `难度 ${item.difficulty ?? '?'}` })}${tag({ label: `记忆预测 ${pct(item.recall)}` })}</span>
     </div>
   </header>`;
 }
@@ -159,14 +163,15 @@ function mainArea(s, env) {
 }
 
 function queueItem(s, item, i, env) {
+  item = env.item ? env.item(item) : item;
   const row = s.results[item.uid];
   const judged = isJudged(row);
   const state = row?.submitted ? 'submitted' : judged ? (row.correct ? 'ok' : 'no') : 'open';
   const mark = { submitted: ['check-circle', '已提交'], ok: ['check', '判对'], no: ['x', '判错'], open: [null, '未判定'] }[state];
-  const [due, dueCls] = dueText(env.dueDays(item));
+  const [, dueCls] = dueText(env.dueDays(item));
   return html`<li class="inst-q-item" data-key="${item.uid}"><button type="button" class="${cls('inst-q', `is-${state}`)}" data-action="instant.go" data-arg="${i}"${i === s.index ? html` aria-current="step"` : ''} title="${item.uid} · ${mark[1]}">
     <span class="inst-q__n">${i + 1}</span>
-    <span class="inst-q__main"><span class="inst-q__uid">${item.uid}</span><span class="inst-q__meta">回忆 ${pct(item.recall)} · <span class="${cls('inst-q__due', dueCls)}">${due}</span></span></span>
+    <span class="inst-q__main"><span class="inst-q__uid">${item.uid}</span><span class="inst-q__meta">掌握度 ${masteryText(item)} · 价值 ${item.value_score ?? '—'} · <span class="${cls('inst-q__due', dueCls)}">${dueLabel(item)}</span></span></span>
     <span class="inst-q__mark" aria-label="${mark[1]}">${mark[0] ? icon(mark[0]) : ''}</span>
   </button></li>`;
 }
@@ -190,7 +195,7 @@ function results(s) {
     ${nextReviewSummary(s.lastSubmit) ? html`<p class="inst-res__meta">${nextReviewSummary(s.lastSubmit)}</p>` : ''}
     <ul class="inst-res__list">${each(s.lastSubmit, (r, i) => `${r.uid}:${i}`, (r, i) => {
       const ok = r.status === 'ok';
-      return html`<li class="${cls('inst-res__row', ok ? 'is-ok' : 'is-err')}" data-key="${r.uid}:${i}"><span class="inst-res__uid">${r.uid}</span>${r.label ? tag({ label: r.label, tone: RESULT_TONE[r.label] || 'warning' }) : ''}<span class="inst-res__delta">${ok ? nextReviewText(r) : (r.msg || '失败')}${ok && r.next_review_date ? html` <small>按当前节奏</small>` : ''}</span></li>`;
+      return html`<li class="${cls('inst-res__row', ok ? 'is-ok' : 'is-err')}" data-key="${r.uid}:${i}"><span class="inst-res__uid">${r.uid}</span>${r.label ? tag({ label: r.label, tone: RESULT_TONE[r.label] || 'warning' }) : ''}<span class="inst-res__delta">${ok ? html`<span>${masteryChangeText(r)}</span><span>${nextReviewText(r)}${r.next_review_date ? html` <small>按当前节奏</small>` : ''}</span>` : (r.msg || '失败')}</span></li>`;
     })}</ul>
   </section>`;
 }

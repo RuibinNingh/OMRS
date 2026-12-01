@@ -31,6 +31,8 @@ import { stat } from '/assets/app/ui/stat.js';
 import { card } from '/assets/app/ui/card.js';
 import { tag } from '/assets/app/ui/tag.js';
 import { registerCoreTests } from '/tests/app/core_tests.js';
+import { qvHtml } from '/assets/app/domain/question/view.js';
+import { masteryChangeText } from '/assets/app/domain/question/next-review.js';
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -45,6 +47,16 @@ const key = (target, k) => target.dispatchEvent(new KeyboardEvent('keydown', { k
 const height = el => Math.round(el.getBoundingClientRect().height);
 const px = name => Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)));
 const topDialog = () => [...document.querySelectorAll('dialog.ui-dialog:not(.is-closing)')].pop();
+
+test('题目详情区分零掌握与记忆预测，旧回执不显示伪掌握度', () => {
+  const item = { uid: '合成零掌握', mastery_semantics: 'answer-v1', mastery: 0, recall: 1,
+    value_pool: 'early', value_score: 0, value_reason: '提前巩固', next_review_date: '2026-12-09' };
+  const node = mount(raw(qvHtml({ question: '合成题', answer: '合成答案' }, item, { showHistory: false })));
+  assert(node.querySelector('.qv-chips').textContent.includes('掌握度 0%'));
+  assert(node.querySelector('.qv-chips').textContent.includes('记忆预测 100%'));
+  assert(node.querySelector('.qv-chips').textContent.includes('价值 0'));
+  eq(masteryChangeText({ old_mastery: .4, new_mastery: .9 }), '掌握度 — → —');
+});
 
 test('html：插值默认转义，raw 显式放行，写入后不产生元素', () => {
   const evil = '<img src=x onerror="window.__xss=1">';

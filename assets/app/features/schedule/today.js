@@ -60,8 +60,9 @@ export function todayExplanation(plan) {
   const newCount = (composition.new_fresh || 0) + (composition.new_backlog || 0);
   return [
     `你${weekend} ${formatNumber(capacity.weekend, { digits: 0 })} 题，工作日 ${capacity.weekday} 题，未来 14 天预计练 ${readableDays(capacity.horizon_total)} 题。`,
-    `当前目标回忆为 ${formatPercent(plan.target_recall)}，低于它的旧题有 ${backlog.old} 道。`,
+    `当前目标记忆预测为 ${formatPercent(plan.target_recall)}，低于它的旧题有 ${backlog.old} 道。`,
     `每天约录入 ${formatNumber(plan.intake_per_day, { digits: 1 })} 道新题，积压 ${backlog.new} 道。今天排了 ${newCount} 道新题，先兼顾这周录入和等得最久的题。`,
+    `价值是池内基础顺位；本批还受新旧配额、活动计划占位、重练名额、科目均衡和补位约束，不承诺按价值截取前N题。`,
     `这批有 ${composition.relearn} 道重练题。校准参考最近 ${plan.kappa_samples} 次练习，系数为 ${formatNumber(plan.kappa, { digits: 2 })}。`,
   ];
 }
@@ -72,8 +73,8 @@ export function todayQuery(filters, count) {
   const values = {
     count, subject: sf.subject, category: sf.category, knowledge_tag: sf.knowledgeTag, label_mode: sf.labelMode,
     text: sf.text, tag: sf.tag, due_filter: sf.dueFilter, difficulty_min: sf.difficultyMin, difficulty_max: sf.difficultyMax,
-    recall_min: sf.masteryMin == null ? null : sf.masteryMin / 100,
-    recall_max: sf.masteryMax == null ? null : sf.masteryMax / 100,
+    mastery_min: sf.masteryMin == null ? null : sf.masteryMin / 100,
+    mastery_max: sf.masteryMax == null ? null : sf.masteryMax / 100,
     entry_from: sf.entryDateRange?.from, entry_to: sf.entryDateRange?.to,
   };
   for (const [key, value] of Object.entries(values)) if (value != null && value !== '') query.set(key, value);

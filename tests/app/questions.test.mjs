@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as S from '../../assets/app/features/questions/state.js';
 import { filterItems } from '../../assets/app/domain/items.js';
-import { tableView, galleryView, streakFoot } from '../../assets/app/features/questions/list.js';
+import { masteryCell, valueCell, tableView, galleryView, streakFoot } from '../../assets/app/features/questions/list.js';
 
 const base = { text: '', subject: '', category: '', tag: '', knowledgeTag: '', labels: [], labelMode: 'any',
   difficultyMin: 1, difficultyMax: 10, masteryMin: 0, masteryMax: 1, dueFilter: '', suspended: '', sort: 'mastery-asc' };
@@ -20,7 +20,7 @@ test('sliders at both ends and empty selects count as no filter', () => {
 test('active filters produce one chip per condition with readable labels', () => {
   const active = S.activeFilters({ ...base, subject: '数学', labels: ['考前必看', '压轴'], labelMode: 'all',
     difficultyMin: 3, masteryMax: 0.4, dueFilter: 'due', tag: '易错', suspended: 'suspended', text: 'sin' });
-  assert.deepEqual(active.map(entry => entry.label || entry.chip), ['搜索：sin', '科目：数学', '考前必看', '压轴', '标记：全部命中', '难度 3–10', '回忆 0–40%', '到期：需复习', '状态：易错坑', '题目：仅停用题目']);
+  assert.deepEqual(active.map(entry => entry.label || entry.chip), ['搜索：sin', '科目：数学', '考前必看', '压轴', '标记：全部命中', '难度 3–10', '掌握度 0–40%', '到期：需复习', '状态：易错坑', '题目：仅停用题目']);
   assert.equal(S.filterCount({ ...base, labels: ['A'] }), 1);
 });
 
@@ -55,8 +55,8 @@ test('gallery foot shows the plain count until the detail lands, then the streak
   assert.equal(filled.warn, '连错 2');
   assert.deepEqual(streakFoot(item, { history: HISTORY }, false), { text: '4 次' });
   assert.equal(streakFoot({ uid: 'x', attempts: 0 }, null), null);
-  const env = galleryEnv([{ uid: '电解池3', category: '电解池', recall: null, difficulty: 5, attempts: 0 }]);
-  assert.ok(String(galleryView(env.rows, env)).includes('未练习'));
+  const env = galleryEnv([{ uid: '电解池3', category: '电解池', mastery: null, mastery_semantics: 'answer-v1', recall: null, difficulty: 5, attempts: 0 }]);
+  assert.ok(String(galleryView(env.rows, env)).includes('新题'));
 });
 
 // ── 筛选 ──
@@ -101,7 +101,7 @@ test('clearFilter undoes exactly one condition; reset keeps the sort (and option
 test('dual slider keeps lo ≤ hi by pushing the other end', () => {
   assert.deepEqual(S.rangeValues('diff', 7, 5, 'lo'), { diffMin: 7, diffMax: 7 });
   assert.deepEqual(S.rangeValues('diff', 7, 5, 'hi'), { diffMin: 5, diffMax: 5 });
-  assert.deepEqual(S.rangeValues('recall', -5, 140, 'lo'), { masteryMin: 0, masteryMax: 100 });
+  assert.deepEqual(S.rangeValues('mastery', -5, 140, 'lo'), { masteryMin: 0, masteryMax: 100 });
 });
 
 test('quick filters reset everything but the search, toggle off on a second click, and leech is a post-filter', () => {
@@ -120,8 +120,8 @@ test('quick filters reset everything but the search, toggle off on a second clic
 });
 
 test('counts ignore suspended questions except the suspended count itself', () => {
-  const items = [{ uid: 'a', tag: '待攻克', recall: 0.5 }, { uid: 'b', is_leech: true, recall: 0.9 }, { uid: 'c', suspended: true, is_leech: true, tag: '待攻克', recall: 0.2 }];
-  assert.deepEqual(S.countsOf(items, 0.8), { total: 3, due: 1, attack: 1, leech: 1, suspended: 1 });
+  const items = [{ uid: 'a', tag: '待攻克', mastery: .1, mastery_semantics: 'answer-v1', recall: 0.5 }, { uid: 'b', is_leech: true, mastery: .8, mastery_semantics: 'answer-v1', recall: 0.9 }, { uid: 'c', suspended: true, is_leech: true, tag: '待攻克', mastery: .2, mastery_semantics: 'answer-v1', recall: 0.2 }];
+  assert.deepEqual(S.countsOf(items, 0.8), { total: 3, due: 1, lowMastery: 1, attack: 1, leech: 1, suspended: 1 });
 });
 
 // ── 预设与视图 ──
@@ -170,6 +170,115 @@ test('prefs persist under the legacy keys and fall back to defaults on garbage',
   assert.deepEqual([S.clampCols('x'), S.clampCols(-3), S.stepCols(0, 1), S.stepCols(0, -1), S.stepCols(1, -1), S.stepCols(6, 1)], [0, 0, 1, 6, 0, 6]);
 });
 
+test('legacy columns gain value once, while later hidden columns and existing gallery choices survive', () => {
+  const store = memory({
+    [S.PREF_KEYS.columns]: '["mastery","stability","due"]',
+    [S.PREF_KEYS.galleryCols]: '0', [S.PREF_KEYS.view]: 'gallery', [S.PREF_KEYS.density]: 'compact',
+  });
+  const upgraded = S.readPrefs(store);
+  assert.deepEqual(upgraded.columns, ['mastery', 'value', 'stability', 'due']);
+  assert.equal(upgraded.galleryCols, 0);
+  assert.equal(upgraded.view, 'gallery');
+  assert.equal(upgraded.density, 'compact');
+  assert.equal(store.map.get(S.PREF_VERSION_KEY), String(S.PREF_VERSION));
+  const hidden = { ...upgraded, columns: S.toggleColumn(upgraded.columns, 'value', false) };
+  assert.equal(S.writePrefs(store, hidden), true);
+  assert.ok(!S.readPrefs(store).columns.includes('value'));
+  const custom = S.readPrefs(memory({ [S.PREF_KEYS.columns]: '["mastery","due"]' }));
+  assert.deepEqual(custom.columns, ['mastery', 'due']);
+  assert.equal(S.readPrefs(memory()).galleryCols, 4);
+  assert.ok(S.columnList(S.readPrefs(memory({ [S.PREF_KEYS.columns]: '{broken' })).columns).includes('value'));
+});
+
+test('named views migrate their columns once and new snapshots retain explicit hidden columns', () => {
+  const store = memory({ [S.VIEWS_KEY]: JSON.stringify({
+    旧视图: { fields: { 'q-sort': 'mastery-asc' }, columns: ['mastery', 'stability'] },
+  }) });
+  const upgraded = S.readViews(store);
+  assert.deepEqual(upgraded.旧视图.columns, ['mastery', 'value', 'stability']);
+  assert.equal(upgraded.旧视图.masteryValueVersion, S.PREF_VERSION);
+  assert.equal(JSON.parse(store.map.get(S.VIEWS_KEY)).旧视图.masteryValueVersion, S.PREF_VERSION);
+  const applied = S.applySnapshot(upgraded.旧视图, S.defaultPrefs());
+  const hiddenPrefs = { ...applied.prefs, columns: S.toggleColumn(applied.prefs.columns, 'value', false) };
+  upgraded.旧视图 = S.snapshot(applied.filters, hiddenPrefs);
+  assert.equal(S.writeViews(store, upgraded), true);
+  assert.ok(!S.applySnapshot(S.readViews(store).旧视图, S.defaultPrefs()).prefs.columns.includes('value'));
+});
+
+test('blocked or full storage reports failure and reads back a usable default', () => {
+  const blocked = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('quota'); }, removeItem() { throw new Error('blocked'); } };
+  assert.deepEqual(S.readPrefs(blocked), S.defaultPrefs());
+  assert.deepEqual(S.readViews(blocked), {});
+  const filters = { ...S.defaultFilters(), text: '草稿', lowMastery: true };
+  const prefs = { ...S.defaultPrefs(), columns: ['mastery', 'value'] };
+  assert.equal(S.writePrefs(blocked, prefs), false);
+  assert.equal(S.writeViews(blocked, { 待保存: S.snapshot(filters, prefs) }), false);
+});
+
+test('default full mastery range keeps new questions, while explicit endpoints and strict low shortcuts do not', () => {
+  const answer = fields => ({ difficulty: 5, mastery_semantics: 'answer-v1', ...fields });
+  const items = [answer({ uid: 'new', mastery: null, recall: null }),
+    answer({ uid: 'zero', mastery: 0, recall: .9 }), answer({ uid: 'below', mastery: .3999, recall: 1 }),
+    answer({ uid: 'edge', mastery: .4, recall: .2 }), answer({ uid: 'done', mastery: 1, recall: .1 })];
+  const defaultFilters = S.toItemFilters(S.defaultFilters());
+  assert.ok(!Object.hasOwn(defaultFilters, 'masteryMin'));
+  assert.ok(!Object.hasOwn(defaultFilters, 'masteryMax'));
+  assert.deepEqual(filterItems(items, defaultFilters).map(item => item.uid), ['new', 'zero', 'below', 'edge', 'done']);
+  assert.deepEqual(filterItems(items, S.toItemFilters({ ...S.defaultFilters(), masteryMax: 0 })).map(item => item.uid), ['zero']);
+  assert.deepEqual(filterItems(items, S.toItemFilters({ ...S.defaultFilters(), masteryMin: 100 })).map(item => item.uid), ['done']);
+  const shortcut = S.filtersFromFields({ 'q-filter-low-mastery': '1', 'q-sort': 'mastery-asc' });
+  assert.deepEqual(filterItems(items, S.toItemFilters(shortcut)).map(item => item.uid), ['zero', 'below']);
+  assert.equal(S.activeFilters(S.toItemFilters(shortcut))[0].kind, 'lowMastery');
+  assert.equal(S.clearFilter(shortcut, 'lowMastery').lowMastery, false);
+  const low = S.applyQuick(S.defaultFilters(), '', 'lowMastery');
+  assert.equal(low.filters.lowMastery, true);
+  assert.equal(S.applyQuick(low.filters, 'lowMastery', 'lowMastery').filters.lowMastery, false);
+  assert.equal(S.applySnapshot(S.snapshot(shortcut, S.defaultPrefs()), S.defaultPrefs()).filters.lowMastery, true);
+});
+
+test('value ordering follows pool and rank instead of comparing percentages, with recall sorting kept separate', () => {
+  const items = [
+    { uid: 'new', difficulty: 5, value_pool: 'new', value_rank: 1, value_score: 100, recall: null },
+    { uid: 'review-second', difficulty: 5, value_pool: 'review', value_rank: 2, value_score: 1, recall: .1 },
+    { uid: 'early', difficulty: 5, value_pool: 'early', value_rank: 1, value_score: 30, recall: 1 },
+    { uid: 'review-first', difficulty: 5, value_pool: 'review', value_rank: 1, value_score: 100, recall: .2 },
+  ];
+  assert.deepEqual(filterItems(items, S.toItemFilters({ ...S.defaultFilters(), sort: 'value-desc' })).map(item => item.uid),
+    ['review-first', 'review-second', 'new', 'early']);
+  assert.deepEqual(filterItems(items, S.toItemFilters({ ...S.defaultFilters(), sort: 'recall-asc' })).map(item => item.uid),
+    ['new', 'review-second', 'review-first', 'early']);
+  assert.equal(S.SORTS.find(([key]) => key === 'mastery-asc')[1], '掌握度 ↑');
+  assert.ok(S.COLUMN_ORDER.includes('recall') && !S.DEFAULT_COLUMNS.includes('recall'));
+});
+
+test('mastery cells keep threshold precision and never use recall or old cached mastery as a fallback', () => {
+  for (const [mastery, text, tone] of [[0, '0%', 'danger'], [.3999, '39%', 'danger'], [.4, '40%', 'warning'], [.8, '80%', 'success'], [1, '100%', 'success']]) {
+    const item = { mastery, mastery_semantics: 'answer-v1', recall: 1 - mastery };
+    const cell = String(masteryCell(item));
+    assert.ok(cell.includes(text), cell);
+    assert.ok(cell.includes(`ui-progress--${tone}`), cell);
+    assert.equal(S.masteryPct(item), Number(text.slice(0, -1)));
+  }
+  assert.ok(String(masteryCell({ mastery: null, mastery_semantics: 'answer-v1', recall: null })).includes('新题'));
+  assert.ok(!String(masteryCell({ mastery: .99, recall: .99 })).includes('99%'));
+  const value = String(valueCell({ value_score: 0, value_pool: 'early', value_rank: 250, value_reason: '提前巩固' }));
+  assert.ok(value.includes('>0</span>'));
+  assert.ok(value.includes('提前巩固价值 0'));
+});
+
+test('table columns show actual mastery, optional memory prediction, zero value and overdue days independently', () => {
+  const rows = [{ uid: 'Q1', mastery: .2, mastery_semantics: 'answer-v1', recall: .9,
+    value_pool: 'review', value_rank: 1, value_score: 0, next_review_date: '2026-12-01' }];
+  const env = galleryEnv(rows, { columns: ['mastery', 'value', 'recall', 'due'],
+    today: new Date('2026-12-04T00:00:00'), dueDays: () => -3 });
+  const out = String(tableView(rows, env));
+  assert.ok(out.includes('掌握度') && out.includes('20%'));
+  assert.ok(out.includes('记忆预测') && out.includes('90%'));
+  assert.ok(out.includes('需复习价值 0'));
+  assert.ok(out.includes('逾期 3 天'));
+  assert.ok(!out.includes('回忆'));
+});
+
 // ── 选择、光标 ──
 test('selection state, select-all over the visible rows and cursor movement', () => {
   const sel = new Set(['a', 'z']);
@@ -186,7 +295,7 @@ test('selection state, select-all over the visible rows and cursor movement', ()
 
 // ── 展示用纯函数 ──
 test('due, status, revive, flags and menu items read the item the way the list shows it', () => {
-  assert.deepEqual(S.dueInfo(-3), { text: '需复习', tone: 'today' });
+  assert.deepEqual(S.dueInfo(-3), { text: '逾期 3 天', tone: 'overdue' });
   assert.equal(S.dueInfo(0).tone, 'today');
   assert.deepEqual([S.dueInfo(2).tone, S.dueInfo(6).tone, S.dueInfo(20).tone, S.dueInfo(null).tone], ['soon', 'week', 'later', 'none']);
   assert.deepEqual(S.statusOf({ tag: '#状态/已击杀' }), { label: '已击杀', kind: 'kill' });
@@ -195,11 +304,11 @@ test('due, status, revive, flags and menu items read the item the way the list s
   assert.equal(S.statusOf({}).label, '待攻克');
   assert.deepEqual(S.reviveOf({ is_revived: true, kill_count: 2, dormant_days: 45, next_revive_date: '2026-09-01' }), { label: '第 1 档', title: '复核第 1 档 · 间隔 45 天 · 下次复核 2026-09-01 · 累计击杀 2 次' });
   assert.equal(S.reviveOf({ is_revived: true, suspended: true }), null);
-  assert.deepEqual(S.galleryFlags({ is_leech: true }, -2, false).map(f => f.text), ['需复习', '顽固']);
+  assert.deepEqual(S.galleryFlags({ is_leech: true }, -2, false).map(f => f.text), ['逾期 2 天', '顽固']);
   assert.deepEqual(S.galleryFlags({ is_revived: true }, -30, false).map(f => f.text), ['第 1 档']);
   assert.deepEqual(S.galleryFlags({}, 4, false), []);
   assert.deepEqual(S.galleryFlags({}, 4, true).map(f => f.text), ['4 天后']);
-  assert.deepEqual([S.masteryTone(90), S.masteryTone(50), S.masteryTone(10)], ['success', 'warning', 'danger']);
+  assert.deepEqual([S.masteryTone(.9), S.masteryTone(.5), S.masteryTone(.1)], ['success', 'warning', 'danger']);
   const clampOf = p => S.galleryCardOpts({ ...S.defaultPrefs(), ...p }).clamp;
   assert.deepEqual([clampOf({}), clampOf({ density: 'compact' }), clampOf({ galleryDetail: true }), clampOf({ galleryDetail: true, density: 'compact' })], [5, 3, 8, 6]);
   assert.ok(S.rowMenuItems({ suspended: true }).some(i => i.value === 'resume'));
@@ -221,10 +330,10 @@ function galleryEnv(rows, extra = {}) {
 }
 
 test('table rows carry data-label for the narrow-screen card list, escape text and never write style=', () => {
-  const rows = [{ uid: '<b>x</b>', subject: '数学', category: '函数', recall: 0.5, labels: [], tag: '待攻克' }];
+  const rows = [{ uid: '<b>x</b>', subject: '数学', category: '函数', mastery: .2, mastery_semantics: 'answer-v1', recall: 0.5, labels: [], tag: '待攻克' }];
   const env = galleryEnv(rows, { selected: new Set(['<b>x</b>']), cursor: '<b>x</b>' });
   const out = String(tableView(rows, env));
-  assert.ok(out.includes('data-label="回忆"'));
+  assert.ok(out.includes('data-label="掌握度"'));
   assert.ok(out.includes('&lt;b&gt;x&lt;/b&gt;'));
   assert.ok(!out.includes('<b>x</b>'));
   assert.ok(!/\sstyle=/.test(out));
@@ -236,13 +345,13 @@ test('table rows carry data-label for the narrow-screen card list, escape text a
 });
 
 test('gallery preview hosts are morph-skipped and keyed by uid + clamp, so density changes remount them', () => {
-  const rows = [{ uid: '数列3', category: '数列', recall: 0.2, attempts: 2 }];
+  const rows = [{ uid: '数列3', category: '数列', mastery: .2, mastery_semantics: 'answer-v1', recall: 0.9, attempts: 2 }];
   const comfy = String(galleryView(rows, galleryEnv(rows)));
   const compact = String(galleryView(rows, galleryEnv(rows, { prefs: { ...S.defaultPrefs(), density: 'compact' } })));
   assert.ok(comfy.includes('data-morph="skip"') && comfy.includes('data-key="pv:数列3:5"'));
   assert.ok(compact.includes('data-key="pv:数列3:3"'));
   assert.ok(!/\sstyle=/.test(comfy));
-  assert.ok(comfy.includes('data-cols="auto"'));
+  assert.ok(comfy.includes('data-cols="4"'));
 });
 
 test('复核文案显示实际档位，累计击杀次数不冒充档位，休眠中也可看到复核信息', () => {

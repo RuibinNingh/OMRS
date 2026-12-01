@@ -8,7 +8,7 @@ const items = [
   { uid: 'A', subject: '数学', category: '代数', labels: ['重点'], recall: 1, is_killed: true, revive_stage: 2, kill_count: 3, attempts: 5, last_review: '2026-11-01' },
   { uid: 'B', subject: '物理', category: '力学', is_killed: true, is_revived: true, revive_stage: 1, kill_count: 1, attempts: 1, last_review: '2026-10-01' },
   { uid: 'C', subject: '数学', category: '几何', is_killed: false, kill_count: 2, attempts: 7, is_leech: true },
-  { uid: 'D', subject: '数学', category: '代数', attempts: 0 },
+  { uid: 'D', subject: '数学', category: '代数', attempts: 0, recall: null },
   { uid: 'E', subject: '数学', suspended: true, is_killed: true, is_revived: true, kill_count: 99 },
 ];
 

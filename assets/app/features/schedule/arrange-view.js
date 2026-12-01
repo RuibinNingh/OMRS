@@ -13,7 +13,9 @@ import { status } from '../../ui/status.js';
 import { labelChip, labelChips } from '../../domain/labels/index.js';
 import { entryDateField, entryDateMeta } from '../../domain/entry-date-field.js';
 import { todayView } from './today-view.js';
-import { formatPercent } from '../../core/format.js';
+import { formatMastery } from '../../core/format.js';
+import { masteryOf, VALUE_POOL_LABELS, VALUE_ORDER_HINT } from '../../domain/items.js';
+import { dueLabel } from '../../domain/question/review-cycle.js';
 import { DUE_OPTIONS, SORT_OPTIONS, MODE_OPTIONS, reason, revive } from './arrange.js';
 
 const opts = (values, all) => [{ value: '', label: all }, ...values.map(v => ({ value: v, label: v }))];
@@ -43,8 +45,8 @@ function setup(a, env) {
     ${entryDateField({ id: 'rec-filter-entry-date', action: 'schedule.entryDate', filters: f, draft: a.dateDraft })}
     ${numberField('难度下限', 'diffMin', 'rec-filter-diff-min-v2', f.diffMin, 1, 10, '1')}
     ${numberField('难度上限', 'diffMax', 'rec-filter-diff-max-v2', f.diffMax, 1, 10, '10')}
-    ${numberField('回忆下限 %', 'masteryMin', 'rec-filter-mastery-min-v2', f.masteryMin, 0, 100, '0')}
-    ${numberField('回忆上限 %', 'masteryMax', 'rec-filter-mastery-max-v2', f.masteryMax, 0, 100, '100')}
+    ${numberField('掌握度下限 %', 'masteryMin', 'rec-filter-mastery-min-v2', f.masteryMin, 0, 100, '0')}
+    ${numberField('掌握度上限 %', 'masteryMax', 'rec-filter-mastery-max-v2', f.masteryMax, 0, 100, '100')}
     ${field('排序', 'sort', select({ id: 'rec-filter-sort-v2', options: pairs(SORT_OPTIONS), value: f.sort }))}
     ${field('标记匹配', 'labelMode', select({ id: 'rec-v2-label-mode', options: [{ value: 'any', label: '匹配任一标记' }, { value: 'all', label: '匹配全部标记' }], value: f.labelMode }))}
     <div class="schd-labels" aria-label="复习标记筛选"><span class="schd-field__cap">标记</span>${env.labels.length ? each(env.labels, l => l.name, l => html`<button type="button" class="schd-lblf" aria-pressed="${f.labels.includes(l.name) ? 'true' : 'false'}" data-action="schedule.label" data-arg="${l.name}">${labelChip(l.name)}</button>`) : html`<span class="schd-meta">还没有标记</span>`}</div>
@@ -64,7 +66,7 @@ function candidate(item, i, a, env) {
     <p class="schd-meta">${item.subject} · ${item.category} · 难度 ${item.difficulty}${labelChips(item.labels || [])}</p>
     ${env.showEntryDate ? html`<p class="schd-meta">${entryDateMeta(item)}</p>` : ''}</div>
   ${env.gallery ? html`<div class="schd-cand__preview" data-preview-uid="${item.uid}" data-key="pv-${item.uid}" data-morph="skip"></div>` : ''}
-  <div class="schd-cand__info">${tag({ label: item.reason?.text || reason(item, env.dueDays(item)), tone: item._source === 'due' ? 'warning' : 'neutral' })}${item.recall != null ? html`<span class="schd-meta">回忆约 ${formatPercent(item.recall)}</span>` : ''}</div>
+  <div class="schd-cand__info"><span class="schd-meta">掌握度 ${formatMastery(masteryOf(item), { newLabel: item.recall === null ? '新题' : '—' })}</span><span class="schd-meta" title="${VALUE_ORDER_HINT} · ${item.value_reason || ''}">价值 ${item.value_score ?? '—'} · ${VALUE_POOL_LABELS[item.value_pool] || '—'}</span><span class="schd-meta">${dueLabel(item)}</span></div>
   ${button({ label: '预览', size: 'sm', action: 'schedule.preview', arg: item.uid })}
 </div>`;
 }

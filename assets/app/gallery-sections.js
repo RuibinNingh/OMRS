@@ -75,7 +75,7 @@ export const SECTIONS_A = [
     cell('禁用', select({ id: 'gs-4', options: SUBJECTS, label: '科目', disabled: true })),
     cell('错误', field({ label: '分类', id: 'gs-5', error: '请选择分类', control: select({ id: 'gs-5', options: ['请选择…', '词汇', '电磁学'], invalid: true }) })),
     cell('长选项溢出（容器 160px）', narrow(select({ id: 'gs-6', options: [LONG, '短选项'], label: '长选项' }))),
-    cell('同一行同一档（D2）：输入 · 选择 · 按钮 · 分段', row(input({ id: 'gs-7', placeholder: '搜索', label: '搜索' }), select({ id: 'gs-8', options: ['熟练度 ↑', '熟练度 ↓'], label: '排序' }), button({ label: '筛选', icon: 'filter' }), seg('gs-seg')), { wide: true }),
+    cell('同一行同一档（D2）：输入 · 选择 · 按钮 · 分段', row(input({ id: 'gs-7', placeholder: '搜索', label: '搜索' }), select({ id: 'gs-8', options: ['掌握度 ↑', '掌握度 ↓'], label: '排序' }), button({ label: '筛选', icon: 'filter' }), seg('gs-seg')), { wide: true }),
   ] },
   { id: 'switch', title: '开关 Switch', desc: 'role=switch 的原生复选框：空格切换，标签可点。', cells: [
     cell('关 · 开', stack(switchControl({ id: 'gw-1', label: '只看逾期' }), switchControl({ id: 'gw-2', label: '只看逾期', checked: true }))),

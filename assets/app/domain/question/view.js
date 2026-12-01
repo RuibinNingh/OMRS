@@ -1,4 +1,4 @@
-import { reviewCycle } from './review-cycle.js';
+import { reviewCycle, dueLabel } from './review-cycle.js';
 /**
  * 共享题目视图 qview 的纯函数部分（从旧 assets/qview.js 迁入）：题目详情 + 投影条目 → HTML 字符串，node 下可单测。
  * 挂载、失效重绘、题目弹窗在 mount.js。工具按钮只带 data-qv-act，由 mount.js 的委托处理器分发，HTML 里不拼函数名。
@@ -10,7 +10,8 @@ import { renderMd, mdLineBreakMode } from './markdown.js';
 import { richMarkdown } from '../rich-markdown.js';
 import { notesWithoutCause } from './notes.js';
 import { qRecordsFromDetail, qHistoryStats } from './records.js';
-import { dueDays, itemOf } from '../items.js';
+import { dueDays, itemOf, masteryOf, masteryLevel, VALUE_POOL_LABELS } from '../items.js';
+import { formatMastery, formatPercent } from '../../core/format.js';
 import { formatLedgerTime, ledgerTimeZone } from '../history.js';
 
 const num = (value, fallback = 0) => { const n = Number(value); return Number.isFinite(n) ? n : fallback; };
@@ -22,7 +23,7 @@ export const QV_DEFAULTS = Object.freeze({
   showNotes: true,
   showHistory: true,    // 题目详情最下面的「记录」通栏模块
   showCreation: true,   // 记录下面的录入日期 / Ledger 创建时间；缩略卡关闭
-  showMeta: true,       // 头部 UID / 科目 / 难度 / 回忆 / 复习日期
+  showMeta: true,       // 头部 UID / 科目 / 掌握度 / 价值 / 次要记忆预测
   bare: false,          // true 时去掉正文的边框底色，供画廊缩略卡嵌套
   actions: [],          // 'edit' | 'board' | 'labels' | 'suspend' | 'delete' | 'open'
   clamp: 0,             // >0 时正文按行数截断（1–12）
@@ -44,14 +45,16 @@ export function qvChips(detail, item) {
   push(detail.category || item.category || '');
   const difficulty = detail.difficulty ?? item.difficulty;
   if (String(difficulty ?? '').trim()) push(`难度 ${difficulty}`);
-  const days = dueDays(item);
-  const cycle = reviewCycle(item);
+  const metric = { ...detail, ...item };
+  const days = dueDays(metric);
+  const cycle = reviewCycle(metric);
+  const m = masteryOf(metric);
+  push(`掌握度 ${formatMastery(m, { newLabel: metric.recall === null ? '新题' : '—' })}`, masteryLevel(metric) === 'low' ? 'warn' : '');
+  push(`价值 ${metric.value_score ?? '—'}${VALUE_POOL_LABELS[metric.value_pool] ? ` · ${VALUE_POOL_LABELS[metric.value_pool]}` : ''}`);
   if (item.suspended) push('已停用', 'muted');
-  if (cycle) push(`${cycle.label} · ${days > 0 ? `约 ${days} 天后复核` : '需复核'}`, days <= 0 ? 'warn' : '');
-  else if (item.recall != null) {
-    const when = days == null ? '' : days <= 0 ? ' · 需复习' : ` · 约 ${days} 天后需复习`;
-    push(`回忆约 ${(num(item.recall, 0) * 100).toFixed(0)}%${when}`, days != null && days <= 0 ? 'warn' : '');
-  } else if (item.recall === null) push('新题', 'muted');
+  push(`${cycle ? `${cycle.label} · ` : ''}${dueLabel(metric)}`, days != null && days <= 0 ? 'warn' : '');
+  if (metric.recall != null) push(`记忆预测 ${formatPercent(metric.recall)}`, 'muted');
+  if (metric.value_reason) push(metric.value_reason, 'muted');
   const uid = detail.uid || item.uid || '';
   // 标记以题目列表为准：打标记是乐观更新列表后立刻重绘，这时重新拉到的详情可能还是保存前的（请求先于保存到达服务端）
   const labels = chipsHtml(Array.isArray(item.labels) ? item.labels : (detail.labels || []), { lg: true, add: true, uid });

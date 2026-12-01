@@ -186,7 +186,7 @@
       let cls, txt;
       if (it.verdict === "right") {
         if (s == null) { rubric.className = "rubric"; rubric.textContent = "打个分：完全掌握给高分，靠印象/猜中给低分"; return; }
-        if (s >= HIGH) { cls = "ok"; txt = "高分待确认 · 思路与过程清晰，再答对一次即「已击杀」"; }
+        if (s >= HIGH) { cls = "ok"; txt = "已击杀 · 思路与过程清晰，提交后掌握度为100%"; }
         else { cls = "warm"; txt = "磨合中 · 答案对但还不熟，理解或过程仍有水分"; }
       } else {
         if (s == null) { rubric.className = "rubric"; rubric.textContent = "打个分：只差一步给高分，毫无头绪给低分"; return; }

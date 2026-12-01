@@ -45,7 +45,7 @@ test('今日推荐独立请求保留筛选、0 题覆盖和重复标签，不下
   assert.deepEqual(Object.fromEntries(url.searchParams), {
     due_count: '0', prof_count: '0', count: '0', subject: '数学', knowledge_tag: '圆', label_mode: 'all',
     text: 'abc', tag: '已击杀', due_filter: '3days', difficulty_min: '3', difficulty_max: '10',
-    recall_max: '0.35', entry_from: '2026-11-01', entry_to: '2026-11-30', label: '月考',
+    mastery_max: '0.35', entry_from: '2026-11-01', entry_to: '2026-11-30', label: '月考',
   });
   assert.deepEqual(url.searchParams.getAll('label'), ['错题', '月考']);
   assert.equal(new URL(todayQuery(emptyFilters(), null), 'http://localhost').searchParams.has('count'), false);
@@ -58,5 +58,6 @@ test('解释面板用后端给的 14 天练习量、积压和本批构成', () =
   assert.match(lines[0], /周末默认练 25.*200/);
   assert.match(lines[1], /78%.*20 道/);
   assert.match(lines[2], /2.1.*40 道.*5 道/);
-  assert.match(lines[3], /1 道.*32 次.*0.97/);
+  assert.match(lines[3], /基础顺位.*配额.*科目均衡/);
+  assert.match(lines[4], /1 道.*32 次.*0.97/);
 });

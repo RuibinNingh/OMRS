@@ -1,4 +1,5 @@
 /** 目录树的纯投影：磁盘结构与题目学习状态分别计算。 */
+import { masteryOf } from '../../domain/items.js';
 
 const number = (value, fallback = 0) => {
   const n = Number(value);
@@ -42,6 +43,7 @@ export function fallbackTree(items) {
 export function folderStats(items, daysUntilDue) {
   const stats = new Map();
   for (const item of items || []) {
+    if (item.suspended || item.archived) continue;
     const parts = partsOf(item);
     if (parts.length < 2) continue;
     const due = daysUntilDue(item);
@@ -49,9 +51,9 @@ export function folderStats(items, daysUntilDue) {
     let path = '';
     for (const part of parts.slice(0, -1)) {
       path = path ? `${path}/${part}` : part;
-      const row = stats.get(path) || { count: 0, reviewed: 0, recallSum: 0, killed: 0, due: 0, leech: 0 };
+      const row = stats.get(path) || { count: 0, reviewed: 0, masterySum: 0, killed: 0, due: 0, leech: 0 };
       row.count += 1;
-      if (item.recall != null) { row.recallSum += number(item.recall); row.reviewed += 1; }
+      if (masteryOf(item) != null) { row.masterySum += masteryOf(item); row.reviewed += 1; }
       if (killed) row.killed += 1;
       if (due != null && due <= 0) row.due += 1;
       if (item.is_leech) row.leech += 1;

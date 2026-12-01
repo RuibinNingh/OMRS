@@ -2,6 +2,8 @@
  * 仪表盘：模块状态 + 纯函数（「今天」卡、概览数字、30 天热力、最薄弱科目、最近动态），node 单测全覆盖。
  * 数据来自 store.data（domain/data.js 的快照）与 Session 列表；不新增接口、不写 Ledger。
  */
+import { masteryOf, isLowMastery } from '../../domain/items.js';
+import { formatMastery } from '../../core/format.js';
 import { dayKey } from './plan.js';
 
 export const state = {
@@ -41,7 +43,7 @@ export function kpis(data) {
     { key: 'total', label: '总题数', value: String(total) },
     { key: 'killed', label: '已击杀', value: String(killed), hint: total ? `${(killed / total * 100).toFixed(0)}% 击杀率` : '' },
     { key: 'attack', label: '待攻克', value: String(num(d.attacking)) },
-    { key: 'avg', label: '平均回忆', value: `${(num(d.avg_recall) * 100).toFixed(0)}%` },
+    { key: 'avg', label: '平均掌握度', value: formatMastery(d.avg_mastery) },
     { key: 'suspended', label: '停用题目', value: String(num(d.suspended)), hint: '不参与复习' },
   ];
 }
@@ -60,20 +62,22 @@ export function heatmap(activity, today = new Date()) {
     ticks: [days[0].label, '今天'] };
 }
 
-/** 最薄弱的科目：按回忆升序，题量 ≥ min 才纳入，最多 6 个。 */
+/** 最薄弱的科目：按掌握度升序，题量 ≥ min 才纳入，最多 6 个。 */
 export function weakSubjects(items, min = 5) {
   const groups = {};
-  (items || []).filter(item => !item.suspended && item.recall != null).forEach(item => {
+  (items || []).filter(item => !item.suspended && !item.archived && masteryOf(item) != null).forEach(item => {
     const key = String(item.subject || '').trim();
     if (!key) return;
-    groups[key] ||= { key, count: 0, sum: 0 };
+    groups[key] ||= { key, count: 0, sum: 0, low: 0 };
     groups[key].count += 1;
-    groups[key].sum += num(item.recall);
+    groups[key].sum += masteryOf(item);
+    groups[key].low += Number(isLowMastery(item));
   });
   return Object.values(groups).filter(r => r.count >= min).map(r => {
-    const pct = Math.round(clamp(r.sum / r.count * 100, 0, 100));
-    return { key: r.key, count: r.count, pct, tone: pct < 35 ? 'danger' : pct < 60 ? 'warning' : 'success' };
-  }).sort((a, b) => a.pct - b.pct || a.key.localeCompare(b.key, 'zh-CN')).slice(0, 6);
+    const avg = r.sum / r.count;
+    const pct = Math.floor(clamp(avg * 100, 0, 100) + 1e-9);
+    return { key: r.key, count: r.count, low: r.low, avg, pct, tone: avg < .4 ? 'danger' : avg < .8 ? 'warning' : 'success' };
+  }).sort((a, b) => a.avg - b.avg || a.key.localeCompare(b.key, 'zh-CN')).slice(0, 6);
 }
 
 /** 行动推荐的「展开 / 收起」：默认显示前 4 条。 */

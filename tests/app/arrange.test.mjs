@@ -11,9 +11,9 @@ const pick = (items, patch) => A.filterCandidates(items, { ...A.emptyFilters(), 
 
 test('shared filter contract: suspended hidden, text and knowledge tag', () => {
   const items = [
-    { uid: 'circle-1', subject: '数学', category: '几何', knowledge_tags: ['圆'], recall: 0.2, difficulty: 5, suspended: false },
-    { uid: 'circle-paused', subject: '数学', category: '几何', knowledge_tags: ['圆'], recall: 0.1, difficulty: 5, suspended: true },
-    { uid: 'line-1', subject: '数学', category: '几何', knowledge_tags: ['直线'], recall: 0.1, difficulty: 5, suspended: false },
+    { uid: 'circle-1', subject: '数学', category: '几何', knowledge_tags: ['圆'], mastery_semantics: 'answer-v1', mastery: 0.2, recall: .99, difficulty: 5, suspended: false },
+    { uid: 'circle-paused', subject: '数学', category: '几何', knowledge_tags: ['圆'], mastery_semantics: 'answer-v1', mastery: 0.1, recall: .99, difficulty: 5, suspended: true },
+    { uid: 'line-1', subject: '数学', category: '几何', knowledge_tags: ['直线'], mastery_semantics: 'answer-v1', mastery: 0.1, recall: .99, difficulty: 5, suspended: false },
   ];
   assert.deepEqual(pick(items, { text: ' Circle ', ktag: '圆' }), ['circle-1']);
 });
@@ -34,8 +34,8 @@ test('local dates: today and future across Shanghai and negative UTC offsets', (
 });
 
 test('label any / all, 0% mastery is a real bound, invalid ranges give nothing and a message', () => {
-  const items = [{ uid: 'both', difficulty: 5, recall: 0, labels: ['考前', '易错'] }, { uid: 'one', difficulty: 5, recall: 0.5, labels: ['易错'] },
-    { uid: 'none', difficulty: 5, recall: 0, labels: [] }];
+  const items = [{ uid: 'both', difficulty: 5, mastery_semantics: 'answer-v1', mastery: 0, recall: .99, labels: ['考前', '易错'] }, { uid: 'one', difficulty: 5, mastery_semantics: 'answer-v1', mastery: 0.5, recall: .99, labels: ['易错'] },
+    { uid: 'none', difficulty: 5, mastery_semantics: 'answer-v1', mastery: 0, recall: .99, labels: [] }];
   const base = { labels: ['考前', '易错'], sort: 'priority', mode: 'due' };
   assert.deepEqual(pick(items, base), ['both', 'one']);
   assert.deepEqual(pick(items, { ...base, labelMode: 'all' }), ['both']);
@@ -47,8 +47,8 @@ test('label any / all, 0% mastery is a real bound, invalid ranges give nothing a
 });
 
 test('priority sort keeps server rank, then orders by mode (balanced rotates subjects, due first)', () => {
-  const items = [{ uid: 'm1', subject: '数学', _source: 'due', recall: 0.9 }, { uid: 'm2', subject: '数学', _source: 'due', recall: 0 },
-    { uid: 'p1', subject: '物理', _source: 'due', recall: 0 }, { uid: 'early1', subject: '数学', _source: 'proficiency' }, { uid: 'early2', subject: '物理', _source: 'proficiency' }];
+  const items = [{ uid: 'm1', subject: '数学', _source: 'due', mastery_semantics: 'answer-v1', mastery: 0.9, recall: .99 }, { uid: 'm2', subject: '数学', _source: 'due', mastery_semantics: 'answer-v1', mastery: 0, recall: .99 },
+    { uid: 'p1', subject: '物理', _source: 'due', mastery_semantics: 'answer-v1', mastery: 0, recall: .99 }, { uid: 'early1', subject: '数学', _source: 'proficiency' }, { uid: 'early2', subject: '物理', _source: 'proficiency' }];
   assert.deepEqual(A.orderItems(items, 'balanced').map(i => i.uid), ['m1', 'p1', 'm2', 'early1', 'early2']);
   assert.deepEqual(A.orderItems(items, 'due').map(i => i.uid), ['m1', 'm2', 'p1', 'early1', 'early2']);
   assert.deepEqual(A.orderItems(items, 'weak').map(i => i.uid), ['early1', 'early2', 'm1', 'm2', 'p1']);

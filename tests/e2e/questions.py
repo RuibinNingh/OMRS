@@ -168,7 +168,7 @@ def run_mobile(browser, base, uid, results):
       const small = [...document.querySelectorAll('#panel-questions button, #panel-questions select, .qlb-check')].filter(e => e.offsetParent)
         .filter(e => e.getBoundingClientRect().height < 40).map(e => e.className);
       return { display: getComputedStyle(row).display, width: r.width, heads, small, label: getComputedStyle(row.querySelector('td[data-col="mastery"]'), '::before').content }; }""")
-    check("手机：表格降级为卡片列表（D4），每格带小标题", cards["display"] == "grid" and cards["heads"] == "absolute" and "回忆" in cards["label"], json.dumps(cards, ensure_ascii=False))
+    check("手机：表格降级为卡片列表（D4），每格带小标题", cards["display"] == "grid" and cards["heads"] == "absolute" and "掌握度" in cards["label"], json.dumps(cards, ensure_ascii=False))
     check("手机：可点目标都 ≥40px", not cards["small"], ", ".join(cards["small"][:4]))
     ph = page.evaluate("() => { const i = document.getElementById('qlb-search'); return i.scrollWidth <= i.clientWidth + 1 && i.clientWidth > 200; }")
     check("手机：搜索框占满一行，提示文字不截断", ph)

@@ -94,7 +94,13 @@ main()
             check('桌面对话栏可以展开', page.locator('.ast-rail').is_visible())
             page.locator('[data-action="assistant.toggleRail"]').click()
 
+            def wait_for_notifications():
+                # 真实移开指针让悬停暂停的通知继续计时；不强点穿透通知。
+                page.mouse.move(0, 0)
+                page.wait_for_function('() => !document.querySelector(".ui-toast")', timeout=10000)
+
             def choose(mode):
+                wait_for_notifications()
                 page.locator('.ast-mode').click()
                 page.get_by_role('menuitem', name={'hold': '滞留模式', 'danger': '危险模式', 'manual': '手动模式'}[mode], exact=False).click()
                 page.wait_for_function('(mode) => document.querySelector(".ast-mode")?.textContent.includes(mode)',
@@ -199,6 +205,7 @@ main()
                 for theme in ('light', 'dark'):
                     page.set_viewport_size({'width': width, 'height': 900})
                     page.evaluate('(theme) => document.documentElement.dataset.theme=theme', theme)
+                    wait_for_notifications()
                     page.locator('.ast-mode').click()
                     menu = page.get_by_role('menu', name='选择权限模式')
                     menu.wait_for()
