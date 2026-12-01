@@ -1,0 +1,113 @@
+"""固定双层调度的选题集合，并复现固定价值顺序的契约冲突。"""
+
+from datetime import date, timedelta
+import tempfile
+import unittest
+
+from omrs.ledger import append_commit, verify_ledger
+from omrs.planner import plan_batch
+from omrs.planner_repository import load_plan
+from omrs.projection_runtime import invalidate
+from omrs.projections import rebuild_projection
+from omrs.sessions import create_session_from_selection
+
+
+TODAY = date(2026, 12, 5)
+
+# 在 v2.17.0 的未修改选题实现上取得，期望值不由待测算法生成。
+EXPECTED_UIDS = {
+    5: "backlog-12 fresh-00 old-14 old-15 old-16",
+    10: """backlog-11 backlog-12 fresh-00 fresh-01
+           old-14 old-15 old-16 old-17 old-18 old-19""",
+    11: """backlog-12 fresh-00 fresh-01
+           old-14 old-15 old-16 old-17 old-18 old-19 old-20 old-21""",
+    20: """backlog-10 backlog-11 backlog-12 fresh-00 fresh-01 fresh-02
+           old-14 old-15 old-16 old-17 old-18 old-19 old-20
+           old-21 old-22 old-23 old-24 old-25 old-26 old-27""",
+    30: """backlog-06 backlog-07 backlog-08 backlog-09 backlog-10 backlog-11 backlog-12
+           fresh-00 fresh-01 fresh-02 fresh-03 fresh-04 fresh-05 fresh-06
+           old-14 old-15 old-16 old-17 old-18 old-19 old-20 old-21
+           old-22 old-23 old-24 old-25 old-26 old-27 old-28 old-29""",
+}
+
+
+def make_vault(vault):
+    """只在临时目录构造旧题、新题、三科、顽固题和活动计划。"""
+    questions, mastery = [], []
+
+    def question(uid, subject, age):
+        questions.append({
+            "question_id": uid, "uid": uid, "subject": subject, "category": "合成题",
+            "file_path": f"错题/{subject}/合成题/{uid}.md", "difficulty": 5,
+            "current_tag": "#状态/待攻克",
+            "metadata": {"录入日期": (TODAY - timedelta(days=age)).isoformat()},
+        })
+
+    for index in range(30):
+        uid = f"old-{index:02}"
+        question(uid, ("数学", "物理", "化学")[index % 3], 100)
+        mastery.append({
+            "question_id": uid, "Attempts": "1", "Interval": "1",
+            "Last_Review": (TODAY - timedelta(days=40)).isoformat(),
+        })
+    for index in range(7):
+        question(f"fresh-{index:02}", "数学", index)
+    for index in range(13):
+        question(f"backlog-{index:02}", "物理", 40 + index)
+    append_commit(vault, "test", "legacy.bootstrap", "合成选题基线", {
+        "questions": questions, "mastery_rows": mastery,
+    })
+    for ago in (5, 4, 3):
+        append_commit(vault, "test", "review.batch_submit", "合成连续答错", {"feedbacks": [{
+            "question_id": "old-29", "uid": "old-29", "sub_score": 2, "is_correct": False,
+            "review_date": (TODAY - timedelta(days=ago)).isoformat(),
+        }]})
+    rebuild_projection(vault)
+    create_session_from_selection(vault, [
+        {"uid": f"old-{index:02}", "source": "due"} for index in range(14)
+    ])
+
+
+class MasteryValueBaselineTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.vault = directory.name
+        self.addCleanup(invalidate, self.vault)
+        make_vault(self.vault)
+        self.plan = load_plan(self.vault, today=TODAY)
+
+    def test_fixture_covers_the_selection_constraints(self):
+        self.assertEqual(self.plan.state["suggested_count"], 11)
+        self.assertEqual(self.plan.state["pending_in_plans"], 14)
+        self.assertAlmostEqual(self.plan.state["new_share"], 9 / 29)
+        self.assertEqual({item["subject"] for item in self.plan.items}, {"数学", "物理", "化学"})
+        self.assertEqual(sum(item["recall"] is None for item in self.plan.items), 20)
+        self.assertEqual(sum(item["recall"] is not None and item["recall"] < self.plan.state["target_recall"]
+                             for item in self.plan.items), 30)
+        self.assertEqual([item["uid"] for item in self.plan.items if item["is_leech"]], ["old-29"])
+        self.assertTrue(verify_ledger(self.vault)["valid"])
+
+    def test_v217_uid_sets_for_requested_and_suggested_counts(self):
+        for count in (5, 10, 20, 30, self.plan.state["suggested_count"]):
+            with self.subTest(count=count):
+                items = plan_batch(self.plan, count)["items"]
+                actual = {item["uid"] for item in items}
+                self.assertEqual(actual, set(EXPECTED_UIDS[count].split()))
+                self.assertEqual(len(items), count)
+                self.assertTrue(actual.isdisjoint(self.plan.pending_uids))
+
+    def test_count_dependent_quotas_cannot_be_prefixes_of_one_order(self):
+        smaller = plan_batch(self.plan, 10)
+        larger = plan_batch(self.plan, self.plan.state["suggested_count"])
+        smaller_uids = {item["uid"] for item in smaller["items"]}
+        larger_uids = {item["uid"] for item in larger["items"]}
+        self.assertEqual(sum(item["kind"].startswith("new_") for item in smaller["items"]), 4)
+        self.assertEqual(sum(item["kind"].startswith("new_") for item in larger["items"]), 3)
+        # 固定顺序的前 10 名必定包含于前 11 名；这里现有选题集合不满足该必要条件。
+        self.assertEqual(smaller_uids - larger_uids, {"backlog-11"})
+        self.assertEqual(larger_uids - smaller_uids, {"old-20", "old-21"})
+
+
+if __name__ == "__main__":
+    unittest.main()

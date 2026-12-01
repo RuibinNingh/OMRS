@@ -2,6 +2,8 @@
 
 > 由 `python3 tests/check_docs.py --write-log-index` 按文件名倒序生成，勿手改。新增任务只需在本目录新建 `YYYY-MM-DD_<topic>.md`。
 
+- [2026-12-01_mastery-value](2026-12-01_mastery-value.md)：恢复掌握度与价值预测执行
+- [2026-12-01_mastery-value-plan](2026-12-01_mastery-value-plan.md)：恢复掌握度与价值预测规划
 - [2026-11-30_adaptive-schedule](2026-11-30_adaptive-schedule.md)：双层调度实施
 - [2026-11-30_adaptive-schedule-release](2026-11-30_adaptive-schedule-release.md)：双层调度生产发布
 - [2026-11-30_adaptive-schedule-plan](2026-11-30_adaptive-schedule-plan.md)：双层调度规划

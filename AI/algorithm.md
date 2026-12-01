@@ -4,7 +4,7 @@
 > - 职责：反馈记忆转换、击杀与复核档位、回忆与日期派生、复习推荐与顽固题识别
 > - 入口：`omrs/memory_model.py`、`omrs/scheduling.py`、`omrs/common.py` 的 `DEFAULT_TUNING`
 > - 不变量：反馈先写入 Ledger。响应、增量投影、有效历史重放与助手预演共用确定性的反馈转换。
-> - 必跑测试：`tests/test_memory_model.py`、`tests/test_adaptive_replay.py`、`tests/test_revive_cycle.py`、`tests/test_recommendations.py`、`tests/test_leech_streak.py`
+> - 必跑测试：`tests/test_memory_model.py`、`tests/test_adaptive_replay.py`、`tests/test_revive_cycle.py`、`tests/test_recommendations.py`、`tests/test_leech_streak.py`、`tests/test_mastery_value_baseline.py`
 > - 相关：`AI/ledger.md`、`AI/data.md`
 
 ## 1. 记忆状态
@@ -36,6 +36,8 @@
 按未来 14 天练习量、近 28 天录入速度、初练积压和将跌破目标的旧题数，求容量可覆盖的最高目标回忆。默认目标在 75%–92% 间，新题常规占比在 25%–60% 间。筛选只影响选题，控制器始终计算全量在用题。
 
 旧题价值随当前回忆降低而增加，连错过多时降权，标记可加权。同一科目每多取一题，剩余旧题价值乘以 0.85。新题留常规名额，约一半给近 7 天录入的题，另一半给最早等待的题。小批次的常规新题名额向上取整，大批次四舍五入，再应用占比上限和新题保底。剩余名额按缺额回流，依次可补提早巩固和因重练上限暂未选入的题。
+
+题量变化时重新计算配额，较小批次的集合不保证包含于较大批次。例如新题占比为 `9/29`、旧题充足时，10 题批次给新题 4 个名额，11 题批次只给 3 个。因此当前选题不是从一个固定全局顺序截取前 N 题；不同题量的固定集合由 `tests/test_mastery_value_baseline.py` 的临时 Vault 回归覆盖。
 
 批次按科目编排，同组依次处理重练、复习（含击杀复核）、新错题、积压新题、提前巩固。每题返回理由、回忆、稳定度、难度和下次复习日。新题的回忆为空。调度、即时练习、统计、复盘、助手、MCP 和 CLI 使用共享选题实现或读模型。
 
