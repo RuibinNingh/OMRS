@@ -1,11 +1,12 @@
-"""固定双层调度的选题集合，并复现固定价值顺序的契约冲突。"""
+"""固定双层调度的选题集合，复核修订后的按池价值契约。"""
 
 from datetime import date, timedelta
 import tempfile
 import unittest
 
 from omrs.ledger import append_commit, verify_ledger
-from omrs.planner import plan_batch
+from omrs.common import DEFAULT_TUNING
+from omrs.planner import _rank_old, _round, build_plan, plan_batch, sort_new
 from omrs.planner_repository import load_plan
 from omrs.projection_runtime import invalidate
 from omrs.projections import rebuild_projection
@@ -97,16 +98,65 @@ class MasteryValueBaselineTests(unittest.TestCase):
                 self.assertEqual(len(items), count)
                 self.assertTrue(actual.isdisjoint(self.plan.pending_uids))
 
-    def test_count_dependent_quotas_cannot_be_prefixes_of_one_order(self):
-        smaller = plan_batch(self.plan, 10)
-        larger = plan_batch(self.plan, self.plan.state["suggested_count"])
-        smaller_uids = {item["uid"] for item in smaller["items"]}
-        larger_uids = {item["uid"] for item in larger["items"]}
-        self.assertEqual(sum(item["kind"].startswith("new_") for item in smaller["items"]), 4)
-        self.assertEqual(sum(item["kind"].startswith("new_") for item in larger["items"]), 3)
-        # 固定顺序的前 10 名必定包含于前 11 名；这里现有选题集合不满足该必要条件。
-        self.assertEqual(smaller_uids - larger_uids, {"backlog-11"})
-        self.assertEqual(larger_uids - smaller_uids, {"old-20", "old-21"})
+    def test_pool_prefixes_for_requested_and_suggested_counts(self):
+        # 活动计划占用题不参与本次选题；对相同候选池比较顺序。
+        available = [item for item in self.plan.items if item["uid"] not in self.plan.pending_uids]
+        new = sort_new([item for item in available if item["recall"] is None], self.plan)
+        review = [item for item in available if item["recall"] is not None
+                  and item["recall"] < self.plan.state["target_recall"]]
+        ordered, _ = _rank_old(review, len(review), len(review), self.plan)
+        for count in (5, 10, 20, 30, self.plan.state["suggested_count"]):
+            with self.subTest(count=count):
+                selected = plan_batch(self.plan, count)["items"]
+                new_uids = {item["uid"] for item in selected if item["recall"] is None}
+                review_uids = {item["uid"] for item in selected if item["recall"] is not None
+                               and item["recall"] < self.plan.state["target_recall"]}
+                self.assertEqual(new_uids, {item["uid"] for item in new[:len(new_uids)]})
+                _, skipped = _rank_old(review, len(review_uids),
+                                       _round(count * self.plan.tuning["relearn_cap"]), self.plan)
+                reviewed_or_skipped = review_uids | {item["uid"] for item, _ in skipped}
+                self.assertEqual(reviewed_or_skipped,
+                                 {item["uid"] for item, _ in ordered[:len(reviewed_or_skipped)]})
+
+
+def relearn_decay_plan():
+    """无并列、无活动计划，最近答错日期均不晚于上次复习日期。"""
+    rows = []
+    for uid, subject, stability, ago, relearn in (
+        ("A1", "数学", .14, 7, True), ("A2", "数学", .15, 7, True),
+        ("A3", "数学", .16, 7, True), ("A4", "数学", .17, 7, True),
+        ("A5", "数学", .75, 30, False), ("B1", "物理", 2.7, 30, False),
+        ("B2", "物理", 2.71, 30, False), ("C1", "化学", 2.8, 30, False),
+    ):
+        last = (TODAY - timedelta(days=ago)).isoformat()
+        rows.append({
+            "uid": uid, "question_id": uid, "subject": subject, "difficulty": 5,
+            "entry_date": (TODAY - timedelta(days=100)).isoformat(), "attempts": 1,
+            "stability": stability, "last_review_at": last,
+            "last_wrong_at": last if relearn else "", "wrong_streak": int(relearn),
+        })
+    return build_plan(rows, TODAY, DEFAULT_TUNING)
+
+
+class PoolOrderBoundaryTests(unittest.TestCase):
+    def test_relearn_cap_changes_subject_decay_without_any_tie(self):
+        plan = relearn_decay_plan()
+        actual = plan_batch(plan, 5)["items"]
+        selected, skipped = _rank_old(plan.items, 5, 2, plan)
+        ordered, _ = _rank_old(plan.items, len(plan.items), len(plan.items), plan)
+        self.assertEqual({item["uid"] for item in actual}, {"A1", "A2", "A5", "B1", "C1"})
+        self.assertEqual([item["uid"] for item, _ in selected], ["A1", "A2", "A5", "B1", "C1"])
+        self.assertEqual([item["uid"] for item, _ in skipped], ["A3", "A4"])
+        self.assertEqual([item["uid"] for item, _ in ordered],
+                         ["A1", "A2", "A3", "B1", "C1", "A4", "B2", "A5"])
+        seen = {item["uid"] for item, _ in selected + skipped}
+        prefix = {item["uid"] for item, _ in ordered[:len(seen)]}
+        # 记录停止条件的反例；不把不可能满足的验收伪装成通过。
+        self.assertEqual(prefix - seen, {"B2"})
+        self.assertEqual(seen - prefix, {"A5"})
+        possible_scores = sorted(item["_value"] * plan.tuning["subject_decay"] ** count
+                                 for item in plan.items for count in range(len(plan.items)))
+        self.assertGreater(min(b - a for a, b in zip(possible_scores, possible_scores[1:])), 1e-9)
 
 
 if __name__ == "__main__":

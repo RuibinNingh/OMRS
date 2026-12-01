@@ -12,6 +12,12 @@
 
 从 `baef4cd` 创建 `/root/workspace/apps/OMRS-mastery-value`，分支 `codex/mastery-value`；新 worktree 开工时无未提交改动。没有读取或写入生产 Vault，没有连接生产端口、重启服务、修改 systemd／Nginx、合入 main 或推送。
 
+### 第二轮继续执行
+
+用户要求：「把主工作区 /root/workspace/apps/OMRS 中未提交的这三个文件原样复制进 worktree」，并要求「连续执行阶段 1 → 4，按 plan.md 规定的粒度提交，每个提交门禁全绿。只在 plan.md 第 10 节列出的停止条件处停下，其余情况不要停下来问。」本轮开始时 worktree 干净，HEAD 为 `c6fecc4`；主工作区有日志索引、计划索引、plan.md 的修改，以及未跟踪的 spec-ui.md 与规划修订日志。
+
+原样复制 `plan.md`、`spec-ui.md`、`AI/logs/2026-12-01_mastery-value-plan-2.md`，更新 worktree 计划索引、进度和日志索引，提交为 `ab7883e`（`docs: 修订价值契约并新增界面改版规格`）。三个复制文件逐字节比较与 SHA-256 一致，未修改主工作区的未提交文件。通读修订后的执行说明和页面规格后继续阶段 0，以下保留首轮事实，本轮结果单独追加。
+
 ## 行为变化
 
 无运行时行为变化，版本仍为 v2.17.0，阶段 1–3 未开始。阶段 0 事实复核发现执行说明的两项硬约束无法同时满足，按第 10 节停止条件 1 收束：
@@ -37,12 +43,39 @@
 
 已完成开工隔离和 count 为 5、10、20、30、11 的现有选题集合回归固定；阶段 0 全量门禁基线尚未完成。规划者需要修订价值契约：建议优先保留用户确认有效的现有选题，让价值表达排序依据，批次继续按题量配额选题；若坚持所有题量都等于固定排序前缀，则必须明确允许改变现有选题。本次执行不替规划者做该决策。合入 main 与生产部署仍需用户另行授权。
 
+### 第二轮：按池验收仍触发停止条件 1
+
+无运行时行为变化，版本仍为 v2.17.0，修订后的阶段 1–4 未开始。原有 50 题合成 Vault 的固定 UID 集合全部保留，将跨题量冲突断言改为相同可选候选范围内的按池前缀验收，五种题量均通过；另补无活动计划、无新题的最小边界场景，复现新的硬约束冲突。
+
+| UID | 科目 | 稳定度 S | 距最近练习天数 | 最近一次练习为答错且在 7 天内 |
+|---|---|---|---|---|
+| A1 | 数学 | 0.14 | 7 | 是 |
+| A2 | 数学 | 0.15 | 7 | 是 |
+| A3 | 数学 | 0.16 | 7 | 是 |
+| A4 | 数学 | 0.17 | 7 | 是 |
+| A5 | 数学 | 0.75 | 30 | 否 |
+| B1 | 物理 | 2.7 | 30 | 否 |
+| B2 | 物理 | 2.71 | 30 | 否 |
+| C1 | 化学 | 2.8 | 30 | 否 |
+
+固定日期仍为 2026-12-05，所有题目已练且在 100 天前录入，使用默认调参，目标回忆为 0.92。状态中的稳定度均在合法范围，最近答错日期不晚于最后练习日期。count=5 时，`plan_batch` 实际选中 `A1 A2 A5 B1 C1`，重练上限为 `floor(5 × 0.3 + 0.5) = 2`，期间跳过 `A3 A4`。
+
+按修订后的定义，不设重练上限的 review 池顺序为 `A1 A2 A3 B1 C1 A4 B2 A5`。实际已选加跳过为 7 题，与该池前 7 名相比，多出 `A5`、缺少 `B2`。完整输入及输出在 `/tmp/omrs-mastery-value-resume-j33lwoq7/pool-boundary.json`，其中 `contract_satisfied` 明确为 false。
+
+根因是 `_rank_old` 跳过重练题时不增加 `subject_counts`，数学后续题使用的衰减次数较少；无上限排序会增加该计数。测试穷举这 8 题在可能科目已选数 0–7 下的入堆分数，所有分数均不并列，调整并列打破无法改变结果。这触发修订后第 10 节停止条件 1：
+
+> 按池的价值顺序在某个 count 下与选题结果不一致，并且只调整并列打破仍做不到。停下时报告具体 count 与差异。
+
+本轮没有自行修改该定义，也没有改选题逻辑来消除反例。建议下一次契约明确「池内基础顺位」与批次重练名额、科目均衡的关系，选题仍沿用原执行路径，以固定集合回归验证；只放宽新旧题的全局前缀要求，仍不足以覆盖本例。
+
 ## 影响文件
 
 - 新增 `tests/test_mastery_value_baseline.py`：固定 v2.17.0 对五种题量的 UID 集合，检查多科目、到期旧题、新题、顽固题、活动计划与哈希链，复现固定顺序不可能同时匹配 10／11 题集合的必要条件冲突。
 - 修改 `AI/algorithm.md`：补充当前题量配额不保证集合包含关系的可验证行为，登记回归入口；没有改变算法。
 - 修改 `AI/plans/mastery-value/progress.md` 与 `AI/plans/README.md`：记录停止条件、实测差异、验证范围和恢复入口，执行说明原文不变。
 - 新增本任务日志，`AI/logs/log.md` 由文档脚本生成。
+
+第二轮增加的变化：三个规划修订文件原样带入；修改 `tests/test_mastery_value_baseline.py` 为按池验收并增加无并列边界回归；更新算法当前行为与 `AI/optimization.md` 中用户要求保留的新题取整现象；更新计划状态和本日志。没有修改 `omrs/`、`assets/` 或版本文件。
 
 ## 已执行验证
 
@@ -56,9 +89,50 @@
 - `git diff --name-status baef4cd` 核对 6 个本次路径，未改 `omrs/`、`assets/`、执行说明或版本文件。首次 `git diff --cached --check` 提示新测试文件末尾多一个空行，已删除后复查。
 - 环境探测：系统 Python 具备 Playwright、Pillow 和 pytest，缺少 Segno；在证据目录创建了独立临时 venv，未安装依赖、未修改系统环境或仓库依赖。停止条件出现后没有继续为全量门禁准备环境。
 
+### 第二轮实际验证
+
+- `python3 tests/check_docs.py --diff HEAD`：规划修订提交前 183 份文档、0 处问题、0 条提醒；三个带入文件的字节与 SHA-256 比较通过。
+- `env -u OMRS_SYSTEMD_SERVICE -u OMRS_BOXDETECT_CONTROL python3 -m unittest tests.test_mastery_value_baseline -v`：4 项通过，包括五种题量的固定集合、基础按池验收、合法夹具与新的无并列边界反例。反例回归通过表示实测差异已固定，不表示按池前缀契约通过。
+- 在 `/tmp/omrs-mastery-value-resume-j33lwoq7/venv` 新建独立临时环境，继承系统测试依赖，仅安装 `segno==1.6.6`；未修改仓库或系统依赖。
+- 三页改前截图初轮使用 `tests/visual/run.py --audit-only --pages dashboard,questions,schedule`，浅深两主题、1440／390 两宽度，共 12 张，脚本错误与页面横向溢出均为 0。题库画廊另用临时截图脚本、同一隔离 Vault 补拍 4 张；`before/gallery-audit.json` 确认无脚本错误、横向溢出、小于门槛的点击目标或行内样式。证据为 `/tmp/omrs-mastery-value-resume-j33lwoq7/before/`。
+- `env -u OMRS_SYSTEMD_SERVICE -u OMRS_BOXDETECT_CONTROL /tmp/omrs-mastery-value-resume-j33lwoq7/venv/bin/python tests/run_gates.py --ref ab7883e --out /tmp/omrs-mastery-value-resume-j33lwoq7/baseline-gates`：完整执行 78 组，首次 77 组通过、1 组失败，整体退出码 1。原始分项结果为证据目录的 `baseline-gates/results.json`。
+
+| 门禁 | 实际结果 |
+|---|---|
+| 后端 unittest | 1277 项通过，含修改后的 4 项选题与边界回归 |
+| Pytest 报告导出 | 7 项通过 |
+| Node | 621 项通过 |
+| 组件浏览器 | 37 项通过 |
+| 展示板打印／A4 打印 | 7／10 项通过 |
+| UI／对比度 | 0 处问题；58 组、0 组不达标 |
+| E2E | 64 组均执行，首次 63 组通过、错因布局 1 组失败；该组不改代码的单独复跑通过 |
+| 网关／检测服务单测 | 64／21 项通过 |
+| 网关浏览器 | 6 项通过 |
+| 升级兼容 | 通过 |
+| 视觉 | 48 个前后场景执行，页面脚本错误 0 |
+| 文档 | 183 份、0 处问题、0 条提醒 |
+
+- 首次错因布局失败为 `tests/e2e/reflection_layout.py` 的「窄屏重新打开题干在首屏且编辑区在后」，此前 41 个检查通过。保存首次证据到 `reflection-layout-first/`，随后仅运行 `run_gates.py --only e2e-reflection_layout --ref ab7883e --out /tmp/omrs-mastery-value-resume-j33lwoq7/rerun-gates`，并将 `OMRS_REFLECTION_EVIDENCE` 指向独立的 `reflection-layout-rerun/`：44 项通过、退出码 0。首次失败日志与复跑 JSON 均保留；没有修改源码或反复重跑到通过。多次位置采样与动画时序为待核实原因，未据此宣称产品缺陷已修复；风险登记在 `AI/optimization.md`。
+- `tools/schedule_sim/simulate.py --check`：13 项通过，退出码 0，原始结果为 `simulation.log`。
+- 视觉以 `ab7883e` 为基线，48 个场景中 46 个无差异。两处差异均在历史页桌面图：浅色 0.005%、深色 0.004%。检查像素差异的区域为 `(1232,384)–(1245,394)`，对应隔离副本应用配置操作的时间从 13:57:15 变为 13:57:51；两侧代码相同，服务端写入时间不受浏览器 Date 冻结影响。细节对照图为 `baseline-gates/visual/history-difference-detail.png`，报告为 `baseline-gates/visual/report.html`。
+
+### 改前截图与页面规格对应
+
+下表路径均位于 `/tmp/omrs-mastery-value-resume-j33lwoq7/before/shots/`，同名 `light` 换为 `dark` 有对应深色图。仪表盘与调度页来自三页初轮截图，题库使用额外补拍的画廊图；另外保留了题库表格的改前图。
+
+| 页面与规格 | 1440 px 浅色 | 390 px 浅色 |
+|---|---|---|
+| 仪表盘，spec-ui.md 第 4 节 | `cur-dashboard-light-desktop.png` | `cur-dashboard-light-mobile.png` |
+| 调度页，spec-ui.md 第 2 节 | `cur-schedule-light-desktop.png` | `cur-schedule-light-mobile.png` |
+| 题库画廊，spec-ui.md 第 3 节 | `cur-questions-gallery-light-desktop.png` | `cur-questions-gallery-light-mobile.png` |
+
+调度页整页高度实测为 4620／7118 px，仪表盘为 1158／1826 px。这里只记录改前事实，不能将整页尺寸当作规格中「今日推荐整块」的改后尺寸，也不将基线截图当作新界面的验收。阶段 3 未实施，没有改后截图。
+
 ## 未执行验证
 
 - 第 9 节的全量后端、组件浏览器、E2E（含新增的 catalog、board、assistant、mcp）、合成模拟、视觉与 `run_gates`：阶段 0 事实复核已触发停止条件 1，未进入运行时修改；仅执行选题回归、Node、UI、对比度与文档检查，不能据此宣称全量门禁通过。
 - 阶段 1 的掌握度公式、ledger-v7 重放与修正一致性、击杀一致性和价值读取验收：未实施，当前矛盾会影响目标及验收，须先由规划者修订契约。
 - 阶段 2 的页面验收与 320／390／1024／1440 px 真实浏览器闭环：未改前端，不把现有 Node 回归视为浏览器验收。
 - 阶段 3 的生产 Vault 副本离线重放、推荐集合比较、最低掌握度 20 题与 v2.18.0 发布：未进入该阶段，未访问真实题库。
+
+第二轮尚未实施阶段 1–4：由新的停止条件 1 阻断，未生成 ledger-v7、页面改版或改后截图，也未访问生产 Vault、运行生产副本重放或生成最低掌握度 20 题。本轮已执行完整基线门禁和模拟，不将其等同于新功能验收。真实检测模型 E2E 依赖用户提供冻结数据集，统一门禁按默认边界未运行该项；本轮没有模型改动。
