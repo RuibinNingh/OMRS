@@ -4,6 +4,7 @@
 
 - [2026-12-01_mastery-value](2026-12-01_mastery-value.md)：恢复掌握度与价值预测执行
 - [2026-12-01_mastery-value-plan](2026-12-01_mastery-value-plan.md)：恢复掌握度与价值预测规划
+- [2026-12-01_mastery-value-plan-3](2026-12-01_mastery-value-plan-3.md)：完善掌握度与价值预测完整执行计划
 - [2026-12-01_mastery-value-plan-2](2026-12-01_mastery-value-plan-2.md)：恢复掌握度与价值预测规划修订
 - [2026-11-30_adaptive-schedule](2026-11-30_adaptive-schedule.md)：双层调度实施
 - [2026-11-30_adaptive-schedule-release](2026-11-30_adaptive-schedule-release.md)：双层调度生产发布
