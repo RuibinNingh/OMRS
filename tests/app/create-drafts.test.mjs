@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { draftPendingCount, editValue, updatePayload, draftProblems, commitProblem, draftIssue, insertBlock, moveBlockToSection, moveBlock, latestDetectResult } from '../../assets/app/features/ai-review/drafts-state.js';
 import { draftsView } from '../../assets/app/features/ai-review/drafts-view.js';
+import { createDrafts } from '../../assets/app/features/ai-review/drafts.js';
 
 const sample = () => ({ id: 'DR-1', revision: 3, status: 'cropping', subject: '数学', category: '函数', difficulty: 5,
   knowledge_points: ['导数'], labels: [], cause: '审题不清', note: '', source_images: [{ sha256: 'a'.repeat(64), ref: 'IMG-1' }],
@@ -182,4 +183,147 @@ test('MCP 审核来源保留完整原图，正文仍可编辑且错因提示待�
   assert.match(markup, /错因由外部助手提供，待核对/);
   assert.doesNotMatch(markup, /data-action="ai-review.draftSourceRemove"/);
   assert.match(markup, /data-action="ai-review.draftCommit"/);
+});
+
+const deferred = () => {
+  let resolve;
+  const promise = new Promise(done => { resolve = done; });
+  return { promise, resolve };
+};
+
+function controllerFixture(t, route) {
+  const draft = { ...sample(), status: 'review', jobs: [], training_tasks: [] };
+  draft.blocks[1].box = { x: 0, y: 0, w: 1, h: 1 };
+  const job = { id: 'job-extract', type: 'extract', status: 'queued', revision: draft.revision, result: [], errors: [] };
+  const failure = { ...job, status: 'error', errors: [{ block_id: 'q2', error: '模型没有返回可用文字' }] };
+  const host = { querySelector: () => null, querySelectorAll: () => [] };
+  const root = { querySelector: () => host,
+    ownerDocument: { hidden: false, defaultView: { addEventListener() {}, removeEventListener() {} } } };
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async path => {
+    calls.push(path);
+    const body = await route(path, { draft, job, failure });
+    return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => structuredClone(body) };
+  });
+  // 本组只验证真实控制器的请求与状态竞争；DOM 渲染由浏览器门禁覆盖。
+  const controller = createDrafts(root, { bus: { emit() {} } }, { isActive: () => false });
+  t.after(() => controller.dispose());
+  return { controller, draft, job, failure, calls };
+}
+
+test('先发队列刷新迟到时不再读取提取中的详情，原轮询仍报告失败且保留图片区块', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const listed = deferred(), releaseList = deferred();
+  t.after(() => releaseList.resolve());
+  let holdList = false, extracted = false;
+  const { controller, draft, job, calls } = controllerFixture(t, async (path, data) => {
+    if (path.startsWith('/api/drafts/list')) {
+      if (holdList) { holdList = false; listed.resolve(); await releaseList.promise; }
+      return { drafts: [data.draft] };
+    }
+    if (path === '/api/drafts/extract') { extracted = true; return { job: data.job }; }
+    if (path.startsWith('/api/drafts/job')) return { job: data.failure };
+    return { draft: { ...data.draft, jobs: extracted ? [data.failure] : [] } };
+  });
+  await controller.enter(draft.id);
+  const before = structuredClone(controller.state.value.blocks[1]);
+  holdList = true;
+  const refresh = controller.reload();
+  await listed.promise;
+  await controller.extract('q2');
+  releaseList.resolve();
+  await refresh;
+  assert.equal(controller.state.job?.id, job.id);
+  assert.equal(calls.filter(path => path.startsWith('/api/drafts/item')).length, 1);
+  t.mock.timers.tick(1200);
+  await new Promise(setImmediate);
+  assert.equal(controller.state.job, null);
+  assert.match(controller.state.message, /转文字未完成：模型没有返回可用文字/);
+  assert.deepEqual(controller.state.value.blocks[1], before);
+});
+
+test('先发详情读取迟到时复核忙碌状态，不覆盖正在提交的提取操作', async t => {
+  const detailEntered = deferred(), releaseDetail = deferred(), extractEntered = deferred(), releaseExtract = deferred();
+  t.after(() => { releaseDetail.resolve(); releaseExtract.resolve(); });
+  let holdDetail = false;
+  const { controller, draft } = controllerFixture(t, async (path, data) => {
+    if (path.startsWith('/api/drafts/list')) return { drafts: [data.draft] };
+    if (path === '/api/drafts/extract') { extractEntered.resolve(); await releaseExtract.promise; return { job: data.failure }; }
+    if (holdDetail) {
+      holdDetail = false; detailEntered.resolve(); await releaseDetail.promise;
+      return { draft: { ...data.draft, note: '迟到的旧详情', jobs: [data.failure] } };
+    }
+    return { draft: data.draft };
+  });
+  await controller.enter(draft.id);
+  holdDetail = true;
+  const refresh = controller.reload();
+  await detailEntered.promise;
+  const extract = controller.extract('q2');
+  await extractEntered.promise;
+  assert.equal(controller.state.busy, true);
+  releaseDetail.resolve();
+  await refresh;
+  assert.equal(controller.state.value.fields.note, '');
+  assert.equal(controller.state.busy, true);
+  releaseExtract.resolve();
+  await extract;
+  assert.match(controller.state.message, /转文字未完成/);
+  assert.equal(controller.state.busy, false);
+});
+
+test('同草稿后台刷新可以同步失败任务元数据，但保留已显示的错误和原图片框', async t => {
+  let extracted = false;
+  const { controller, draft } = controllerFixture(t, async (path, data) => {
+    if (path.startsWith('/api/drafts/list')) return { drafts: [data.draft] };
+    if (path === '/api/drafts/extract') { extracted = true; return { job: data.failure }; }
+    return { draft: { ...data.draft, jobs: extracted ? [data.failure] : [] } };
+  });
+  await controller.enter(draft.id);
+  const before = structuredClone(controller.state.value.blocks[1]);
+  await controller.extract('q2');
+  const message = controller.state.message;
+  assert.match(message, /转文字未完成/);
+  await controller.reload();
+  assert.equal(controller.state.draft.jobs[0].status, 'error');
+  assert.equal(controller.state.message, message);
+  assert.deepEqual(controller.state.value.blocks[1], before);
+  await controller.reloadDetail();
+  assert.equal(controller.state.message, '', '显式重新读取仍采用服务端快照并清理本地提示');
+});
+
+test('详情响应在提取已排队后到达时不取消作业，成功终态仍可强制同步文字', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const detailEntered = deferred(), releaseDetail = deferred();
+  t.after(() => releaseDetail.resolve());
+  let holdDetail = false, extracted = false, done = false;
+  const { controller, draft, job } = controllerFixture(t, async (path, data) => {
+    if (path.startsWith('/api/drafts/list')) return { drafts: [data.draft] };
+    if (path === '/api/drafts/extract') { extracted = true; return { job: data.job }; }
+    const completed = { ...data.job, status: 'done', result: [{ block_id: 'q2', status: 'done', kind: 'text' }] };
+    if (path.startsWith('/api/drafts/job')) { done = true; return { job: completed }; }
+    if (holdDetail) {
+      holdDetail = false; detailEntered.resolve(); await releaseDetail.promise;
+      return { draft: { ...data.draft, jobs: [data.failure] } };
+    }
+    return { draft: done ? { ...data.draft, revision: data.draft.revision + 1, jobs: [completed],
+      blocks: data.draft.blocks.map(row => row.id === 'q2' ? { ...row, kind: 'text', text: '真实提取结果', box: null, image_sha: null } : row) }
+      : { ...data.draft, jobs: extracted ? [data.job] : [] } };
+  });
+  await controller.enter(draft.id);
+  holdDetail = true;
+  const refresh = controller.reload();
+  await detailEntered.promise;
+  await controller.extract('q2');
+  assert.equal(controller.state.busy, false);
+  releaseDetail.resolve();
+  await refresh;
+  assert.equal(controller.state.job?.id, job.id);
+  assert.equal(controller.state.draft.jobs.length, 0);
+  t.mock.timers.tick(1200);
+  await new Promise(setImmediate);
+  assert.equal(controller.state.job, null);
+  assert.equal(controller.state.value.blocks[1].text, '真实提取结果');
+  assert.equal(controller.state.value.blocks[1].kind, 'text');
+  assert.equal(controller.state.message, '转文字完成');
 });

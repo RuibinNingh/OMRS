@@ -9,7 +9,7 @@
 - 题目弹窗（ui/dialog）：点行打开（模态、焦点陷阱、桌面题目与错因并排）→ ←/→ 翻页 → Esc 关闭、焦点回到行；挂载点 < 680px 单栏；
   超宽公式块内横滚；题图缺失降级；弹窗上叠标记选择器 / 选板浮层（进对话框、可操作、Esc / 点外面只关浮层）；
   Markdown 编辑器（第二个模态对话框：未保存时 Esc 不关、Ctrl+Enter 保存写回文件、焦点回到「编辑」）；
-- 画廊缩略卡：截断走 data-clamp、不写行内样式、详情到齐后脚注换成战绩带；
+- 画廊缩略卡：截断走 data-clamp、不写行内样式、固定三项脚注、元数据与战绩开关、复选框焦点下 Esc 关闭显示设置；
 - 手机：表格降级为卡片列表（D4）、可点目标 ≥40、弹窗单栏、无横向滚动；
 - 审计：桌面 / 手机 × 浅 / 深 × 表格 / 抽屉 / 画廊，字号 ≤6、小目标 0、无横向溢出；题目弹窗打开状态小目标 0（手机 40）、
   无横向溢出、不写行内样式；全程脚本错误为 0。
@@ -142,25 +142,44 @@ def run_container(page, results):
 def run_gallery(page, results):
     def check(name, ok, detail=""):
         results.append((name, bool(ok), detail))
-    page.click("[data-action='questions.view'][data-arg='gallery']")
-    check("画廊缩略卡题面就绪", wait(page, "() => document.querySelector('.qlb-gcard__preview .qv-clamp .q-md[data-clamp]')", 10000))
-    inline = page.evaluate("() => document.querySelectorAll('.qlb-gcard [style]:not(.katex *), .q-streak i[style]').length")
-    check("缩略卡与战绩带不写行内样式（KaTeX 输出与标记芯片颜色变量除外，后者第 3 轮随 domain/labels 去掉）", inline == 0, f"{inline} 处")
-    clamp = page.evaluate("() => getComputedStyle(document.querySelector('.qlb-gcard__preview .q-md[data-clamp]')).webkitLineClamp")
-    check("截断行数由 data-clamp 生效", clamp not in ("", "none"), clamp)
-    footer = page.evaluate("""() => [...document.querySelectorAll('.qlb-gcard')].every(card =>
-      [...card.querySelectorAll('.qlb-gcard__foot > [data-gallery-metric]')].map(node => node.dataset.galleryMetric).join(',') === 'mastery,due,value')""")
-    check("画廊默认三项脚注，难度次数日期与战绩收进元数据", footer and page.locator('.qlb-gcard__metadata, .qlb-streak').count() == 0)
-    page.click("#qlb-layout-btn")
-    page.locator('[data-change="questions.galleryDetail"]').check()
-    page.keyboard.press("Escape")
-    check("打开元数据后显示原战绩带（不额外请求）", wait(page, "() => document.querySelectorAll('.qlb-gcard .qlb-streak .q-streak').length > 0", 8000))
-    page.click("#qlb-layout-btn")
-    page.locator('[data-change="questions.galleryDetail"]').uncheck()
-    page.keyboard.press("Escape")
-    check("关闭元数据后恢复三项脚注与紧凑卡片", wait(page, "() => !document.querySelector('.qlb-gallery[data-detail], .qlb-gcard__metadata, .qlb-streak')"))
-    page.keyboard.press("v")
-    check("V 切回表格", wait(page, "() => document.querySelector('#panel-questions .qlb-table') && !document.querySelector('.qlb-gallery')"))
+
+    def escape_from_metadata(label):
+        metadata = page.locator('[data-change="questions.galleryDetail"]')
+        metadata.focus()
+        check(f"{label}：焦点在元数据复选框", metadata.evaluate("el => document.activeElement === el"))
+        page.keyboard.press("Escape")
+        check(f"{label}：Esc 关闭显示设置并返回按钮焦点", wait(page, """() =>
+          !document.getElementById('qlb-layout')
+          && document.getElementById('qlb-layout-btn')?.getAttribute('aria-expanded') === 'false'
+          && document.activeElement?.id === 'qlb-layout-btn'"""))
+
+    try:
+        page.click("[data-action='questions.view'][data-arg='gallery']")
+        check("画廊缩略卡题面就绪", wait(page, "() => document.querySelector('.qlb-gcard__preview .qv-clamp .q-md[data-clamp]')", 10000))
+        inline = page.evaluate("() => document.querySelectorAll('.qlb-gcard [style]:not(.katex *), .q-streak i[style]').length")
+        check("缩略卡与战绩带不写行内样式（KaTeX 输出与标记芯片颜色变量除外，后者第 3 轮随 domain/labels 去掉）", inline == 0, f"{inline} 处")
+        clamp = page.evaluate("() => getComputedStyle(document.querySelector('.qlb-gcard__preview .q-md[data-clamp]')).webkitLineClamp")
+        check("截断行数由 data-clamp 生效", clamp not in ("", "none"), clamp)
+        footer = page.evaluate("""() => [...document.querySelectorAll('.qlb-gcard')].every(card =>
+          [...card.querySelectorAll('.qlb-gcard__foot > [data-gallery-metric]')].map(node => node.dataset.galleryMetric).join(',') === 'mastery,due,value')""")
+        check("画廊默认三项脚注，难度次数日期与战绩收进元数据", footer and page.locator('.qlb-gcard__metadata, .qlb-streak').count() == 0)
+        page.click("#qlb-layout-btn")
+        page.locator('[data-change="questions.galleryDetail"]').check()
+        escape_from_metadata("打开元数据后")
+        check("打开元数据后显示原战绩带（不额外请求）", wait(page, "() => document.querySelectorAll('.qlb-gcard .qlb-streak .q-streak').length > 0", 8000))
+        page.click("#qlb-layout-btn")
+        page.locator('[data-change="questions.galleryDetail"]').uncheck()
+        escape_from_metadata("关闭元数据后")
+        check("关闭元数据后恢复三项脚注与紧凑卡片", wait(page, "() => !document.querySelector('.qlb-gallery[data-detail], .qlb-gcard__metadata, .qlb-streak')"))
+        page.keyboard.press("v")
+        check("V 切回表格", wait(page, "() => document.querySelector('#panel-questions .qlb-table') && !document.querySelector('.qlb-gallery')"))
+    finally:
+        # 即使画廊检查失败，后续表格主路径仍独立执行，首个失败照常留在结果中。
+        try:
+            page.click("[data-action='questions.view'][data-arg='table']")
+            check("画廊检查结束后恢复表格", wait(page, "() => document.querySelector('#panel-questions .qlb-table') && !document.querySelector('.qlb-gallery, #qlb-layout')"))
+        except Exception as error:  # noqa: BLE001 — 保留原失败，同时记录清理失败
+            check("画廊检查结束后恢复表格", False, str(error).splitlines()[0][:200])
 
 
 def run_mobile(browser, base, uid, results):

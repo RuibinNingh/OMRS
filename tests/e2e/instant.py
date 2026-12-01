@@ -3,7 +3,7 @@
     python3 tests/e2e/instant.py        # 全部通过退出码 0；没有 playwright 退出码 2
 
 自建 fixture Vault（tests/fixtures/make_vault.py）与隔离实例，不碰真实数据。覆盖：加载 → 翻答案 → 判定 → 打分 → 提交；
-判定不重建题面（挂载点与 KaTeX 节点都是原来那个）、焦点与滚动不丢；纯键盘；旧入口（仪表盘「专练」、INSTANT_QUEUE、标记变更）；
+判定不重建题面（挂载点与 KaTeX 节点都是原来那个）、焦点与滚动不丢；纯键盘；旧入口（跨页科目预设、INSTANT_QUEUE、标记变更）；
 空、错、离开再回来；桌面 / 手机 × 浅 / 深的审计：页面自身（不含题面 qview 子树）字号 ≤6 种、小于 28px 的可点目标为 0。
 """
 import importlib.util
@@ -150,17 +150,14 @@ def run_legacy_entries(page, base, results):
         results.append((name, bool(ok), str(detail)))
     ev = page.evaluate
     open_app(page, base + "?fresh=1", "dashboard")   # 整页重载：从干净的页面状态开始
-    page.wait_for_selector('#panel-dashboard [data-action="dashboard.run"]')
-    more = page.locator('#panel-dashboard [data-action="dashboard.more"]')
-    if more.count():
-        more.click()
-    btn = page.locator('#panel-dashboard [data-action="dashboard.run"]', has_text="专练").first
-    subject = (btn.text_content() or "").replace("专练", "").strip()
-    btn.click()
+    page.wait_for_function("() => window.__omrs && DATA?.items.length > 0")
+    subject = ev("DATA.items.find(item => !item.suspended && item.subject)?.subject")
+    # 主页已按规格移除重复的“专练”行动；旧跨页预设入口仍须真实加载和筛选队列。
+    page.evaluate("subject => instLoadPractice({'inst-subject': subject})", subject)
     wait(page, CARD)
     page.locator('[data-action="instant.settings"]').click()
     got = ev("[location.hash, document.getElementById('instant-subject').value, INSTANT_QUEUE.every(i => i.subject === document.getElementById('instant-subject').value)]")
-    check("仪表盘「专练 某科目」：切到 #/instant、带预设取题、队列全是该科目", got == ["#/instant", subject, True], got)
+    check("跨页科目预设：切到 #/instant、带预设取题、队列全是该科目", got == ["#/instant", subject, True], got)
     ev("(window.__omrs.router.go('instant'), instLoadPractice({'inst-subject': '不存在的科目'}))")
     empty = wait(page, "() => document.querySelector('#panel-instant .ui-empty') && document.body.textContent.includes('当前筛选下没有可练的题')")
     with page.expect_response(lambda response: '/api/recommend?' in response.url):

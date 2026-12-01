@@ -48,18 +48,16 @@ export function createDrafts(root, ctx, options = {}) {
     state.message = ''; state.conflict = false;
   }
   function markChanged() { dirty(); paint(); }
-  function setDraft(draft) {
+  function setDraft(draft, { message = '', conflict = false } = {}) {
     jobs.stop();
     if (state.draft?.id !== draft?.id) {
       blocks.dispose(); state.workspaceMode = 'review'; state.editingBlock = null; state.fieldsEditing = false;
       state.queueOpen = false;
     }
     state.draft = draft;
-    state.value = editValue(draft);
-    state.saved = JSON.stringify(state.value);
-    state.training = editTraining(draft);
-    state.trainingSaved = JSON.stringify(state.training);
-    state.dirty = false; state.message = ''; state.conflict = false;
+    state.value = editValue(draft); state.saved = JSON.stringify(state.value);
+    state.training = editTraining(draft); state.trainingSaved = JSON.stringify(state.training);
+    state.dirty = false; state.message = message; state.conflict = conflict;
     state.detailLoaded = true; state.detailError = '';
     const shas = (draft?.source_images || []).map(imageSha);
     if (!shas.includes(state.canvasSha)) state.canvasSha = shas[0] || null;
@@ -87,31 +85,33 @@ export function createDrafts(root, ctx, options = {}) {
     return false;
   }
   async function loadList({ reloadDetail = false } = {}) {
-    const request = ++listRequest;
+    const selectedId = state.selectedId, request = ++listRequest;
     const result = await readDraftQueue(state.filter, options.filterQueue);
     if (!alive || request !== listRequest) return false;
     if (!result.ok || !Array.isArray(result.data?.drafts)) {
       state.listError = responseError(result); state.listLoaded = true; paint(); return false;
     }
-    state.listError = ''; state.listLoaded = true;
-    state.list = result.data.drafts;
+    state.listError = ''; state.listLoaded = true; state.list = result.data.drafts;
     paint();
-    if (reloadDetail && state.selectedId && !state.dirty) await loadDetail(state.selectedId);
+    if (reloadDetail && selectedId && state.selectedId === selectedId && !state.dirty && !state.busy && !state.job) await loadDetail(selectedId);
     return true;
   }
   async function loadDetail(id, { force = false } = {}) {
     if (!id) { state.selectedId = null; setDraft(null); return false; }
     if (!force && state.selectedId === id && state.draft && state.dirty) return true;
-    const request = ++detailRequest, refreshing = state.draft?.id === id && Boolean(state.value);
+    const previousDraft = state.draft, refreshing = previousDraft?.id === id && Boolean(state.value), request = ++detailRequest;
+    if (refreshing && !force && (state.busy || state.job)) return false;
     state.selectedId = id; state.detailLoaded = refreshing; state.detailError = ''; paint();
     const result = await get(`/api/drafts/item?id=${encodeURIComponent(id)}`);
     if (!alive || request !== detailRequest || state.selectedId !== id || (state.dirty && !force)) return false;
+    // 请求发出后可能开始了保存或作业，迟到的后台详情不能替换当前操作拥有的状态。
+    if (refreshing && !force && (state.busy || state.job || state.draft !== previousDraft)) return false;
     if (!result.ok || !result.data?.draft) {
       if (!refreshing) { state.draft = null; state.value = null; }
       state.detailLoaded = true; state.detailError = responseError(result); paint(); return false;
     }
     if (!force && JSON.stringify(result.data.draft) === JSON.stringify(state.draft)) { state.detailLoaded = true; paint(); return true; }
-    setDraft(result.data.draft);
+    setDraft(result.data.draft, refreshing && !force ? { message: state.message, conflict: state.conflict } : {});
     selectDraftId(id); options.onSelection?.(state.draft);
     return true;
   }

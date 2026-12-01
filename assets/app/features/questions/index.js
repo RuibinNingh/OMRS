@@ -256,6 +256,7 @@ function createController(root, ctx) {
     cursorOpen: () => api.open(cursorUid()),
     focusSearch() { const el = root.querySelector('#qlb-search'); if (!el) return false; el.focus(); el.select(); return true; },
     escape(event) {
+      if (api.closeMenu(true)) return true;
       if (event.target?.id === 'qlb-search') {
         if (!event.target.value) { event.target.blur(); return true; }
         event.target.value = '';
@@ -263,7 +264,7 @@ function createController(root, ctx) {
         return true;
       }
       if (event.target?.closest?.('input, textarea, select')) return false;
-      return api.closeMenu(true) || api.clearSelection() || (s.drawer ? (api.drawer('0'), true) : false);
+      return api.clearSelection() || (s.drawer ? (api.drawer('0'), true) : false);
     },
   };
   return api;

@@ -298,7 +298,7 @@ MCP 扩展闭环由 tests/e2e/mcp_expansion.py 启动真实临时 Web/MCP 服务
 
 tests/run_gates.py显式包含services组（两服务单测和网关浏览器），E2E 跳过由主脚本调用的纸面、手机录题与空展示板辅助模块，网关联调分别传独立--out并执行直连／前缀。有跳过用例时记为 skipped。空筛选退出 2。摄像头专项独起 Chromium，其余子进程沿用浏览器配置。安装包真实推理和冻结检测材料仍需显式提供；--dataset必须同时传--train-dir，检测入口也拒绝默认训练目录。
 
-合成Vault夹具及视觉每一侧显式设置空train_dir并清空既有检测地址；录入策略测试只指向自身随机端口，不能探测8600等固定服务。草稿／录入／审核截图使用独立目录或OMRS_E2E_SHOTS；统一门禁为每项设置独立产物目录。门禁递归扫描AI分册及服务／工具文档，file::symbol引用先检查真实文件。
+合成／视觉夹具设置空train_dir与检测地址，只用随机端口。截图由OMRS_E2E_SHOTS分项保存；文档门禁递归检查分册和file::symbol路径。
 
 ## AI 框选服务面板隔离验证
 
@@ -324,3 +324,5 @@ tests/run_gates.py显式包含services组（两服务单测和网关浏览器）
 
 
 掌握度综合验收使用 `tests/e2e/mastery_value.py --stage data|full --out <目录>`，合法SVG夹具及固定日服务在 `tests/mastery_value_fixture.py`；临时Vault、随机端口、清除生产控制变量并禁止其它出站，详见 `AI/plans/mastery-value/validation.md`。
+
+离线演练 `tests/mastery_value_offline.py` 用纯rb守卫源，再仅在中转恢复WAL／backup，双版本比较SQL原提交、投影、配置和选题。源不打开SQLite；命令与边界见 `AI/plans/mastery-value/validation.md`。

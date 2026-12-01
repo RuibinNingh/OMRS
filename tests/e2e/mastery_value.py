@@ -2,6 +2,7 @@
 import argparse
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -380,7 +381,7 @@ def main():
     parser.add_argument('--before-only', action='store_true', help='只补拍指定参照并保留夹具，供当前树复用')
     parser.add_argument('--fixture-vault', help='复用本测试已保存的合成夹具')
     args = parser.parse_args()
-    out = Path(args.out or tempfile.mkdtemp(prefix='omrs-mastery-value-ui-')).resolve()
+    out = Path(args.out or os.environ.get('OMRS_E2E_SHOTS') or tempfile.mkdtemp(prefix='omrs-mastery-value-ui-')).resolve()
     out.mkdir(parents=True, exist_ok=True)
     checks, metrics = [], []
 
