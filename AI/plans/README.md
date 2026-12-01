@@ -128,6 +128,7 @@ AI/plans/<计划名>/
 
 | 计划 | 状态 | 说明 |
 |---|---|---|
+| `mastery-value/` | 规划完成，未开工 | 恢复按作答计算的掌握度、新增与今日推荐同序的价值预测，排题不变；执行者Codex完整模式，见progress.md |
 | `adaptive-schedule/` | 已发布 v2.17.0 并推送 GitHub | 双层调度：记忆层与执行层、今日推荐页面与全站回忆口径；执行者Codex完整模式，见progress.md |
 | `feedback-closeout/` | 隔离候选实现完成 | 原题号、单题跳过和结单。执行者 Codex，见 `feedback-closeout/progress.md` |
 | `mcp-draft-svg/` | 本地实现、验证与提交完成 | 源码及SVG文件随MCP新题进入草稿审核；未部署或推送，见progress.md |
