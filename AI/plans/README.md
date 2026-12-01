@@ -128,7 +128,7 @@ AI/plans/<计划名>/
 
 | 计划 | 状态 | 说明 |
 |---|---|---|
-| `mastery-value/` | 阶段 0 复核触发停止条件 1 | 已固定现有选题集合；固定全局价值前缀与不同题量配额冲突，待规划者修订契约；执行者 Codex 完整模式，见 progress.md |
+| `mastery-value/` | 阶段 0 停止后已修订契约，执行中 | 恢复掌握度，价值按池排序；调度页、题库卡片和主页卡片改版，执行者 Codex 完整模式，见 progress.md |
 | `adaptive-schedule/` | 已发布 v2.17.0 并推送 GitHub | 双层调度：记忆层与执行层、今日推荐页面与全站回忆口径；执行者Codex完整模式，见progress.md |
 | `feedback-closeout/` | 隔离候选实现完成 | 原题号、单题跳过和结单。执行者 Codex，见 `feedback-closeout/progress.md` |
 | `mcp-draft-svg/` | 本地实现、验证与提交完成 | 源码及SVG文件随MCP新题进入草稿审核；未部署或推送，见progress.md |
