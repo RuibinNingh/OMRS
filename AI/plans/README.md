@@ -128,7 +128,7 @@ AI/plans/<计划名>/
 
 | 计划 | 状态 | 说明 |
 |---|---|---|
-| `mastery-value/` | 已完成，本地v2.18.0验收通过 | 恢复掌握度、池内基础价值与三页改版；四个切片、79组门禁和离线副本验收完成，合入／部署另授权，见 progress.md |
+| `mastery-value/` | 已部署生产v2.18.0，未推送 | 恢复掌握度、池内基础价值与三页改版；本地79组、归档12组及生产数据／入口验收完成，见 progress.md |
 | `adaptive-schedule/` | 已发布 v2.17.0 并推送 GitHub | 双层调度：记忆层与执行层、今日推荐页面与全站回忆口径；执行者Codex完整模式，见progress.md |
 | `feedback-closeout/` | 隔离候选实现完成 | 原题号、单题跳过和结单。执行者 Codex，见 `feedback-closeout/progress.md` |
 | `mcp-draft-svg/` | 本地实现、验证与提交完成 | 源码及SVG文件随MCP新题进入草稿审核；未部署或推送，见progress.md |

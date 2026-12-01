@@ -17,7 +17,7 @@
 
 生产 Vault 为 `/root/workspace/apps/OMRS`。主站 unit 的 `10-release.conf` 选择源码归档，作业帮网关与框选服务各有独立进程，共用源码别名。用 `systemctl show` 与 `readlink /proc/<PID>/cwd` 核对真实运行目录。
 
-2026-11-30 23:02（上海时间）实测主站运行 v2.17.0，源码提交 `57c1235`，归档 `/root/workspace/apps/releases/omrs-57c1235`。作业帮和框选服务仍运行`/root/workspace/apps/releases/omrs-819d297`，稳定别名`omrs-9b29d49`指向该目录。
+2026-12-02 06:14（上海时间）实测主站v2.18.0，源码`8932f77`，归档`/root/workspace/apps/releases/omrs-8932f77`。网关和框选仍运行`/root/workspace/apps/releases/omrs-819d297`；稳定别名`omrs-9b29d49`指向该目录。
 
 主站和网关沿用归档中的 Python 虚拟环境链接，检测解释器为 `/root/omrs-train/.venv/bin/python`。隔离测试使用独立 Chromium，共享 CDP 9222 仅供可信本机隔离上下文。网关私有数据在 `/var/lib/omrs-zuoyebang`，框选私有数据在 `/var/lib/omrs-boxdetect`。
 
