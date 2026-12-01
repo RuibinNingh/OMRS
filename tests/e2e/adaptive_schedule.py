@@ -57,9 +57,22 @@ def count_request(url):
 
 
 def expect_count(page, count):
-    page.wait_for_function("(wanted) => document.querySelectorAll('#today-groups [data-card-key]').length === wanted",
+    page.wait_for_function("""(wanted) => document.querySelector('#today-panel')?.getAttribute('aria-busy') === 'false'
+                           && document.querySelectorAll('#today-groups [data-card-key]').length === wanted""",
                            arg=count)
-    assert page.locator(PIPS).count() == count
+    page.locator("#today-panel").evaluate("""async panel => {
+      await Promise.all(panel.getAnimations({subtree: true})
+        .filter(animation => animation.effect?.getTiming().iterations !== Infinity)
+        .map(animation => animation.finished.catch(() => {})));
+    }""")
+    page.wait_for_function("() => !document.querySelector('#today-pips [data-leaving]')")
+    categories = page.locator("#today-pips .ui-question-pips__legend li").count()
+    assert page.locator(PIPS).count() == (count if categories > 1 else 0)
+    if categories > 1:
+        keys = page.locator(PIPS).evaluate_all("pips => pips.map(pip => pip.dataset.pipKey)")
+        cards = page.locator(CARDS).evaluate_all("cards => cards.map(card => card.dataset.cardKey)")
+        assert len(set(keys)) == count and set(keys) == set(cards)
+        assert page.locator(PIPS).evaluate_all("pips => pips.every(pip => pip.getAttribute('aria-controls') === `today-card-${pip.dataset.pipKey}`)")
 
 
 def debounce_and_race(page, check):
@@ -102,18 +115,21 @@ def main_path(page, base, stubborn, check):
     expected = dashboard["plan"]["suggested_count"]
     expect_count(page, expected)
     check("题位条、题卡和推荐组成同源", sum(dashboard["plan"]["composition"].values()) == expected)
-    check("工作日默认 10 题，调度区显示积压", (dashboard["plan"]["is_weekend"] or expected == 10)
-          and "积压" in page.locator("#today-status").inner_text()
-          and "逾期" not in page.locator("#today-panel").inner_text())
-    check("节奏条显示 14 天含休息日", page.locator("#today-rhythm li").count() == 14
-          and "休" in page.locator("#today-rhythm").inner_text())
+    check("工作日默认10题，摘要只突出今天组成与开始入口", (dashboard["plan"]["is_weekend"] or expected == 10)
+          and f"今天{expected}题" in page.locator("#today-status").inner_text()
+          and "目标记忆预测" not in page.locator("#today-status").inner_text())
+    check("节奏条显示14天，休息日留空柱", page.locator("#today-rhythm li").count() == 14
+          and page.locator('#today-rhythm li[data-when="past"] [data-level="0"]').count() > 0
+          and "休" not in page.locator("#today-rhythm").inner_text())
     page.locator("#today-why").click()
     why = page.locator("dialog.ui-drawer[open]")
     why.wait_for()
-    check("解释展示练习量和排题缘由", "工作日" in why.inner_text() and "新题" in why.inner_text())
+    check("解释展示练习量、积压与基础价值的实际约束", all(text in why.inner_text()
+          for text in ("工作日", "新题", "积压", "配额", "计划占位", "重练名额", "科目均衡", "补位")))
     page.keyboard.press("Escape")
     why.wait_for(state="hidden")
     check("解释抽屉关闭后焦点还原", page.locator("#today-why").evaluate("el => el === document.activeElement"))
+    page.locator("#today-tips > summary").click()
     page.locator(f"{WELCOME} [data-action='schedule.todayDismiss']").click()
     page.locator(WELCOME).wait_for(state="hidden")
     page.reload()
@@ -124,6 +140,11 @@ def main_path(page, base, stubborn, check):
     pip = page.locator(PIPS).first
     pip.focus()
     check("聚焦题位同步突出题卡", page.locator(f"{CARDS}[data-active]").count() == 1)
+    target = pip.get_attribute("aria-controls")
+    pip.click()
+    page.locator(f"#{target} [data-preview-kind=full] .q-md").wait_for()
+    check("点击题位按稳定身份展开题干且只展开一道", page.locator(f"#{target} button[aria-expanded=true]").count() == 1
+          and page.locator("#today-groups [data-preview-kind=full]").count() == 1)
     page.locator("#today-tidy").click()
     tidy = page.locator("dialog.ui-drawer[open]")
     tidy.wait_for()
@@ -194,6 +215,8 @@ def screenshots(browser, base, out, check):
               animations: panel.getAnimations({subtree: true}).length
             })""")
             check(f"{width}px {theme} 无横向溢出且减少动效生效", not state["overflow"] and not state["animations"])
+            check(f"{width}px {theme} 节奏条保留业务日且窄屏只看今后7天",
+                  page.locator("#today-rhythm li:visible").count() == (7 if width <= 760 else 14))
             page.screenshot(path=str(out / f"adaptive-schedule-{theme}-{width}.png"), full_page=True)
         context.close()
 

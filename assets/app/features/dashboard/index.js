@@ -12,7 +12,7 @@ import { itemsOf, dueDays } from '../../domain/items.js';
 import { listSessions } from '../../domain/sessions.js';
 import { reloadData, lastError } from '../../domain/data.js';
 import { fetchRecent, projectRecent } from '../../domain/history.js';
-import { buildPlan } from './plan.js';
+import { buildPlan, lowMasteryPreset } from './plan.js';
 import * as S from './state.js';
 import { view } from './view.js';
 
@@ -82,7 +82,8 @@ function createController(root, ctx) {
       go(list?.[Number(order)]);
     },
     more() { s.showAll = !s.showAll; paint(); },
-    weak(subject) { go({ go: 'questions', preset: { 'q-filter-subj': subject, 'q-sort': 'mastery-asc' } }); },
+    weak(subject) { go({ go: 'questions', preset: lowMasteryPreset(subject) }); },
+    lowMastery() { go({ go: 'questions', preset: lowMasteryPreset() }); },
     page(id) { go({ go: 'page', page: id }); },
     async retry() { await reloadData(); },
     dispose() { clearTimeout(slow); recentToken += 1; },
@@ -108,6 +109,7 @@ export const page = {
     run: ({ arg }) => ctl?.run(arg),
     more: () => ctl?.more(),
     weak: ({ arg }) => ctl?.weak(arg),
+    lowMastery: () => ctl?.lowMastery(),
     go: ({ arg }) => ctl?.page(arg),
     retry: () => ctl?.retry(),
     recentRetry: () => ctl?.loadRecent(),

@@ -218,6 +218,9 @@ def run_legacy(page, base, results):
     page.click("#sch-tab-arrange")
     shown = wait(page, "() => !REC_LOADING && document.getElementById('rec-unified-list-v2').textContent.includes('查看已有计划')")
     page.unroute("**/api/recommend?*")
+    manual = page.locator("#rec-manual-pick")
+    if not manual.evaluate("el => el.open"):
+        manual.locator(":scope > summary").click()
     page.get_by_role("button", name="查看已有计划", exact=True).click()
     check("从别的工作区切回「安排复习」会重拉推荐；空推荐「查看已有计划」切到计划", shown and wait(page, "() => document.getElementById('sch-tab-plans')?.getAttribute('aria-selected') === 'true'"))
 
@@ -229,6 +232,7 @@ def run_arrange(page, base, port, results):
     ev = page.evaluate
     page.add_init_script("try{localStorage.removeItem('omrs-schedule-view')}catch(e){}")
     open_schedule(page, base)
+    check("手动挑题默认折叠、空选择不渲染底栏", ev("!document.querySelector('#rec-manual-pick').open && !document.querySelector('#rec-selection-bar-v2')"))
     n = ev("REC_DATA_V2.length")
     check("安排复习原生渲染：候选行数 = 可安排题数，摘要一致", ev("document.querySelectorAll('.schd-cand').length") == n
           and ev("document.getElementById('rec-summary-v2').textContent") == f"当前显示 {n} 题 · 可安排 {n} 题", n)
@@ -257,8 +261,8 @@ def run_arrange(page, base, port, results):
     sid = created.value.json()["session_id"]
     made = created.value.ok and wait_for_new_plan(page, sid, 10)
     page.click("#sch-tab-arrange")
-    cleared = wait(page, """() => document.querySelector('#rec-selected-count-v2')?.textContent === '已选 0 题'
-        && document.querySelector('#rec-confirm')?.disabled""")
+    cleared = wait(page, """() => !document.querySelector('#rec-selection-bar-v2')
+        && !document.querySelector('#rec-confirm')""")
     check("十题生成计划：双击只提交一次，自动打开新计划并清空选题",
           made and cleared and len(posts) == 1 and len(http(port, "/api/sessions")["sessions"]) == before + 1,
           {"session_id": sid, "opened": made, "cleared": cleared, "requests": len(posts)})

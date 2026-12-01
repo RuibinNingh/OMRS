@@ -67,7 +67,7 @@
 | POST | `/api/boxdetect/service/test` | `AI/api/extensions.md`、`AI/boxdetect.md` |
 | GET | `/api/boxdetect/status` | `AI/api/extensions.md`、`AI/boxdetect.md` |
 | GET/POST | `/api/config` | `AI/agent.md`、`AI/api/extensions.md`、`AI/api/mutations.md`等 |
-| POST | `/api/confirm-schedule` | `AI/api/boards.md`、`AI/api/mutations.md`、`AI/data.md`等 |
+| POST | `/api/confirm-schedule` | `AI/api/boards.md`、`AI/api/mutations.md`、`AI/data.md` |
 | POST | `/api/create` | `AI/api/mutations.md`、`AI/data.md`、`AI/frontend/create.md` |
 | POST | `/api/drafts/boxes` | `AI/api/extensions.md`、`AI/drafts.md` |
 | POST | `/api/drafts/cleanup` | `AI/api/extensions.md`、`AI/drafts.md` |

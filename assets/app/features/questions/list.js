@@ -5,7 +5,7 @@ import { questionKey } from '../../domain/question/ref.js';
  *   行 / 卡 tabindex="-1"：点击时焦点落在行上，题目弹窗关闭后焦点能回到行（不进 Tab 序列，键盘移动仍走行游标）。
  * - 表格在 ≤760px 由 questions.css 降级为卡片列表（D4）：每格带 data-label，勾选 / 题目 / 操作占第一行。
  * - 画廊的题面预览挂载点 data-morph="skip"，key 编码「uid + 截断行数」：只有换题或换密度时才换新挂载点，hydrate() 交给 domain 的 qvRender。
- * - 战绩带：详情已在缓存里就直接画（画廊为预览本来就拉一次详情，拉完 index.js 再重绘一次），不额外发请求。
+ * - 战绩带：打开元数据后使用已缓存的预览详情，不额外发请求；默认脚注固定掌握度、到期、价值。
  */
 import { html, raw, each, cls } from '../../core/html.js';
 import { formatMastery, formatPercent } from '../../core/format.js';
@@ -14,7 +14,7 @@ import { progress } from '../../ui/progress.js';
 import { empty } from '../../ui/empty.js';
 import { labelChips } from '../../domain/labels/index.js';
 import { entryDateMeta } from '../../domain/entry-date-field.js';
-import { masteryOf, VALUE_ORDER_HINT, VALUE_POOL_LABELS } from '../../domain/items.js';
+import { masteryLevel, masteryOf, VALUE_ORDER_HINT, VALUE_POOL_LABELS } from '../../domain/items.js';
 import { dueLabel } from '../../domain/question/review-cycle.js';
 import { qvGalleryIdHtml, qRecordsFromDetail, qHistoryStats, qStreakHtml } from '../../domain/question/index.js';
 import { COLUMN_LABELS, dueInfo, statusOf, reviveOf, masteryPct, masteryTone, galleryFlags, galleryCardOpts } from './state.js';
@@ -95,23 +95,22 @@ export function streakFoot(item, detail, on = true) {
 
 function galleryCard(item, env) {
   const prefs = env.prefs;
-  const flags = galleryFlags(item, env.dueDays(item), prefs.galleryDetail);
+  const flags = galleryFlags(item);
   const ktags = (item.knowledge_tags || []).filter(tag => tag && tag !== item.category);
+  const labels = (item.labels || []).filter(Boolean);
   const opts = galleryCardOpts(prefs);
-  const foot = streakFoot(item, env.detailOf(item.uid), prefs.streak);
-  return html`<article class="${cls('qlb-gcard', item.suspended && 'is-suspended')}" data-key="${item.uid}" data-q-row="${item.uid}" tabindex="-1" aria-selected="${env.selected.has(questionKey(item)) ? 'true' : 'false'}"${env.cursor === item.uid ? html` data-cursor="1"` : ''}>
+  const foot = prefs.galleryDetail ? streakFoot(item, env.detailOf(item.uid), prefs.streak) : null;
+  const status = statusOf(item);
+  return html`<article class="${cls('qlb-gcard', item.suspended && 'is-suspended')}" data-level="${masteryLevel(item)}" data-key="${item.uid}" data-q-row="${item.uid}" tabindex="-1" aria-label="${item.uid} · ${status.label}" aria-selected="${env.selected.has(questionKey(item)) ? 'true' : 'false'}"${env.cursor === item.uid ? html` data-cursor="1"` : ''}>
   <header class="qlb-gcard__head">${checkBox(questionKey(item), env.selected.has(questionKey(item)))}<span class="qlb-gcard__id">${raw(qvGalleryIdHtml(item.uid, item.category))}</span>
     <span class="qlb-gcard__flags">${flags.map(f => html`<span class="qlb-flag" data-tone="${f.tone}"${f.title ? html` title="${f.title}"` : ''}>${f.text}</span>`)}</span>${moreButton(item)}</header>
-  ${prefs.galleryDetail ? html`<p class="qlb-gcard__meta" data-key="meta">${item.subject || ''} · 上次复习 ${item.last_review || '—'}${ktags.length ? ` · ${ktags.join(' / ')}` : ''}</p>` : ''}
-  <div class="qlb-gcard__preview" data-key="pv:${item.uid}:${opts.clamp}" data-morph="skip" data-qv-host data-uid="${item.uid}"></div>
+  ${prefs.galleryDetail ? html`<div class="qlb-gcard__metadata" data-key="metadata"><p class="qlb-gcard__meta">${item.subject || ''} · 难度 ${item.difficulty ?? '—'} · ${item.attempts ?? 0} 次 · ${entryDateMeta(item)}</p><p class="qlb-gcard__meta">上次复习 ${item.last_review || '—'}${ktags.length ? ` · ${ktags.join(' / ')}` : ''}</p>${foot ? html`<span class="qlb-streak">${foot.streak ? raw(foot.streak) : ''}<span class="qlb-muted">${foot.text}</span>${foot.warn ? html`<span class="qlb-warn">${foot.warn}</span>` : ''}</span>` : ''}</div>` : ''}
+  <div class="qlb-gcard__preview" data-key="pv:${item.uid}:${opts.clamp}" data-morph="skip" data-qv-host data-preview-ready="0" data-uid="${item.uid}"></div>
+  ${labels.length ? html`<div class="q-label-cell qlb-gcard__labels" data-lbl-target="${item.uid}" aria-label="题目标记">${labelChips(labels, { max: 3 })}</div>` : ''}
   <footer class="qlb-gcard__foot">
-    ${masteryCell(item, { short: true })}
-    <span class="qlb-muted">${dueLabel(item, env.today)}</span>
-    <span class="qlb-muted">价值 ${valueCell(item)}</span>
-    ${item.difficulty != null && item.difficulty !== '' ? html`<span class="qlb-muted">难度 ${item.difficulty}</span>` : ''}
-    ${env.showEntryDate ? html`<span class="qlb-muted" data-key="entry-date">${entryDateMeta(item)}</span>` : ''}
-    ${foot ? html`<span class="qlb-streak">${foot.streak ? raw(foot.streak) : ''}<span class="qlb-muted">${foot.text}</span>${foot.warn ? html`<span class="qlb-warn">${foot.warn}</span>` : ''}</span>` : ''}
-    <span class="q-label-cell qlb-labels" data-lbl-target="${item.uid}">${labelChips(item.labels || [], { add: true, max: 3 })}</span>
+    <span data-gallery-metric="mastery" aria-label="掌握度">${masteryCell(item, { short: true })}</span>
+    <span data-gallery-metric="due" class="qlb-due" data-tone="${dueInfo(env.dueDays(item)).tone}">${dueLabel(item, env.today)}</span>
+    <span data-gallery-metric="value" class="qlb-muted">价值 ${valueCell(item)}</span>
   </footer>
 </article>`;
 }

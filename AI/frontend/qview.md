@@ -145,4 +145,4 @@ Markdown编辑器携带原文content_hash保存，成功后派发题目身份通
 
 ## 掌握度与价值口径
 
-题目详情主指标为真实掌握度、池内基础价值和短到期文案；记忆预测独立作为次要信息。新题显示“新题”，已练0显示0%，合法零价值显示0。review-cycle.js的dueLabel统一逾期、今日、未来与M/D复核，缺日期不补造；next-review.js的masteryChangeText仅对answer-v1反馈展示真实前后值，旧回执显示双“—”。
+题目详情主指标为真实掌握度、池内基础价值和短到期文案；记忆预测独立作为次要信息。新题显示“新题”，已练0显示0%，合法零价值显示0。review-cycle.js的shortDate提供合法M/D或空串，dueLabel统一逾期、今日、未来与M/D复核，缺日期不补造；next-review.js的masteryChangeText仅对answer-v1反馈展示真实前后值，旧回执显示双“—”。

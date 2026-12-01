@@ -14,8 +14,12 @@ from urllib.request import urlopen
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE_VERSION = "mastery-value-1"
+FIXTURE_VERSION = "mastery-value-3"
 DAY = date(2026, 12, 1)
+DIAGRAM = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100" width="300" height="100">'
+           '<title>运动方向示意图</title><rect width="300" height="100" fill="white"/>'
+           '<path d="M10 80L280 20" fill="none" stroke="black" stroke-width="1.2"/>'
+           '<text x="50" y="50" font-size="16">A → B</text></svg>')
 
 
 def seed(vault, today=DAY):
@@ -43,7 +47,9 @@ def seed(vault, today=DAY):
     # 正式题图检索同时兼容同级附件；不联网获取图片。
     for folder in (attachment,):
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / '示意图.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><path d="M10 80L280 20" stroke="black"/><text x="50" y="50">A → B</text></svg>')
+        from omrs.question_svg import inspect
+        inspect(DIAGRAM.encode())
+        (folder / '示意图.svg').write_text(DIAGRAM)
 
     def feedback(index, ago, score, correct):
         with patch('omrs.feedback.business_today', return_value=today - timedelta(days=ago)):

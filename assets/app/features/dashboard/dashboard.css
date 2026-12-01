@@ -26,6 +26,8 @@
 .dsh-today__unit { color: var(--fg-2); font-size: var(--text-md); font-weight: var(--weight-medium); }
 .dsh-today__split { display: flex; flex-wrap: wrap; gap: var(--sp-1_5); }
 .dsh-today__note { color: var(--fg-2); font-size: var(--text-sm); line-height: var(--leading-ui); }
+.dsh-today__progress { display: grid; gap: var(--sp-2); min-width: 0; color: var(--fg-2); font-size: var(--text-sm); line-height: var(--leading-ui); }
+.dsh-today__progress .ui-progress { width: 100%; max-width: 100%; }
 .dsh-today--error { grid-template-areas: "main acts"; align-items: center; }
 
 /* ── 行动推荐 ── */
@@ -47,12 +49,16 @@
 
 /* ── 概览 ── */
 .dsh-kpis { box-sizing: border-box; display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-4) var(--sp-5); border: 1px solid var(--border-1); border-radius: var(--r-lg); background: var(--surface-1); box-shadow: var(--elev-1); }
-.dsh-kpis__list { display: grid; flex: 1; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-4); min-width: 0; }
+.dsh-kpis__list { display: grid; flex: 1; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-4); min-width: 0; }
 .dsh-kpi { display: flex; flex-direction: column; gap: var(--sp-0_5); min-width: 0; }
 .dsh-kpi + .dsh-kpi { padding-left: var(--sp-4); border-left: 1px solid var(--border-1); }
 .dsh-kpi dt, .dsh-kpi__hint { color: var(--fg-3); font-size: var(--text-xs); line-height: var(--leading-ui); }
 .dsh-kpi dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1_5); }
 .dsh-kpi__value { color: var(--fg-1); font-size: var(--text-xl); font-weight: var(--weight-semibold); line-height: var(--leading-tight); font-variant-numeric: tabular-nums; }
+.dsh-kpi__open { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: var(--ctl-md); min-height: var(--ctl-md); padding: 0 var(--sp-1); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fg-1); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+.dsh-kpi__open:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.dsh-kpi__open:active { background: var(--accent-soft); }
+@media (hover: hover) and (pointer: fine) { .dsh-kpi__open:hover { background: var(--surface-2); } }
 .dsh-kpis__act { flex: none; }
 
 /* ── 近 30 天 / 最薄弱的科目 ── */
@@ -72,12 +78,12 @@
 .dsh-heat__legend { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); color: var(--fg-3); font-size: var(--text-xs); }
 .dsh-heat__legend .dsh-heat__cell { width: var(--sp-3); }
 .dsh-weak { display: flex; flex-direction: column; gap: var(--sp-0_5); }
-.dsh-weak__row { box-sizing: border-box; display: grid; grid-template-columns: minmax(3em, 5em) minmax(0, 1fr) 3em 3.5em; align-items: center; gap: var(--sp-3); width: 100%; min-height: var(--ctl-md); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fg-1); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--dur-1) var(--ease-out); }
+.dsh-weak__row { box-sizing: border-box; display: grid; grid-template-columns: minmax(3em, 5em) minmax(0, 1fr) 3em max-content; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--ctl-md); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fg-1); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--dur-1) var(--ease-out); }
 .dsh-weak__row:hover { background: var(--surface-2); }
 .dsh-weak__row:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--focus-ring); }
 .dsh-weak__name { overflow: hidden; font-size: var(--text-md); text-overflow: ellipsis; white-space: nowrap; }
 .dsh-weak__pct { font-size: var(--text-sm); font-weight: var(--weight-semibold); text-align: right; font-variant-numeric: tabular-nums; }
-.dsh-weak__count { color: var(--fg-3); font-size: var(--text-xs); text-align: right; font-variant-numeric: tabular-nums; }
+.dsh-weak__count { color: var(--fg-3); font-size: var(--text-xs); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ── 最近动态 ── */
 .dsh-recent { display: flex; flex-direction: column; }
@@ -94,8 +100,9 @@
 .dsh-recent__state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
 
 @media (max-width: 1160px) {
-  .dsh-act { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "icon body metric" ". acts acts"; }
-  .dsh-act__acts { justify-content: flex-start; }
+  .dsh-act { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "icon body acts"; }
+  .dsh-act__metric { display: none; }
+  .dsh-act__acts { justify-content: flex-end; }
   .dsh-kpis { flex-direction: column; align-items: stretch; }
   .dsh-kpis__list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .dsh-kpi + .dsh-kpi { padding-left: 0; border-left: 0; }
@@ -104,10 +111,11 @@
 
 @media (max-width: 760px) {
   .dsh-today { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "side" "acts"; padding: var(--sp-5) var(--sp-4); }
-  .dsh-today__acts .ui-btn { flex: 1 1 auto; }
+  .dsh-today__acts .ui-btn { flex: 0 0 auto; }
   .dsh-card { padding: var(--sp-4); }
   .dsh-act { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .dsh-act__acts .ui-btn { flex: 1 1 auto; }
+  .dsh-act__acts .ui-btn { flex: 0 0 auto; white-space: nowrap; }
+  .dsh-kpi__open { min-width: var(--ctl-lg); min-height: var(--ctl-lg); }
   .dsh-kpis { padding: var(--sp-4); }
   .dsh-kpis__list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dsh-kpis__act, .dsh-kpis__act .ui-btn { align-self: stretch; width: 100%; }

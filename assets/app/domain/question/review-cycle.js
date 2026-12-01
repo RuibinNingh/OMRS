@@ -6,8 +6,10 @@ export function reviewCycle(item) {
   const stage = Math.max(1, Math.min(5, Number(item.stage ?? item.revive_stage) || 1));
   const date = item.next_review_date || item.next_revive_date || item.due_date;
   const interval = Number(item.dormant_days) || Number(item.interval);
+  const shortDate = formatDate(date, 'short');
   return {
     label: `第 ${stage} 档`,
+    shortDate: shortDate === '—' ? '' : shortDate,
     title: `复核第 ${stage} 档${interval ? ` · 间隔 ${interval} 天` : ''} · ${date ? `下次复核 ${date}` : '待复核'} · 累计击杀 ${Number(item.kill_count) || 0} 次`,
   };
 }

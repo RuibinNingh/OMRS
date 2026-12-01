@@ -323,4 +323,4 @@ tests/run_gates.py显式包含services组（两服务单测和网关浏览器）
 调度模拟用 `python3 tools/schedule_sim/simulate.py --check`，默认用合成题库。
 
 
-掌握度综合验收使用 `tests/e2e/mastery_value.py --stage data|full --out <目录>`，夹具与固定业务日服务在 `tests/mastery_value_fixture.py`；临时Vault、随机端口、清除生产控制变量并禁止其它出站，详见 `AI/plans/mastery-value/validation.md`。
+掌握度综合验收使用 `tests/e2e/mastery_value.py --stage data|full --out <目录>`，合法SVG夹具及固定日服务在 `tests/mastery_value_fixture.py`；临时Vault、随机端口、清除生产控制变量并禁止其它出站，详见 `AI/plans/mastery-value/validation.md`。

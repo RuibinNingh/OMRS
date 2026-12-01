@@ -9,9 +9,10 @@ import { itemsOf, facets, filterAll, dueDays } from '../../domain/items.js';
 import { editEntryDate, showsEntryDate } from '../../domain/entry-date.js';
 import { listLabels } from '../../domain/labels/index.js';
 import { openSessions } from '../../domain/sessions.js';
-import { qvRender, qvSetContext, QV_CARD_OPTS } from '../../domain/question/index.js';
+import { ensureDetail, qvRender, qvSetContext, QV_CARD_OPTS } from '../../domain/question/index.js';
 import * as A from './arrange.js';
 import { createToday } from './today-ctl.js';
+import { questionSnippet } from './today.js';
 
 const a = A.arrange;
 const storage = () => { try { return globalThis.localStorage; } catch (error) { return null; } };
@@ -23,13 +24,14 @@ export function createArrange({ ctx, root, paint, openPlan }) {
   const filterProblem = () => A.filterError(A.sharedFilters(a.filters));
   const today = createToday({ root, paint, filters: () => a.filters, filterProblem, onSuspended: () => load(),
     onCapacity: () => ctx.router.go('settings?section=data&focus=weekday_capacity'), isSubmitting: () => a.submitting });
-  const mounted = new WeakSet();   // 已挂 qview 的画廊挂载点（不写属性：morph 会同步挂载点自身的属性）
+  const mounted = new WeakMap();   // 每个挂载点核对稳定身份与模式，晚到详情只更新原挂载点。
 
   function env() {
     const all = (a.data || []).filter(Boolean);
     const filtered = A.filterCandidates(all, a.filters, filterAll);
     const problem = filterProblem();
-    const shown = a.onlySelected ? filtered.filter(i => a.selected.has(questionKey(i))) : filtered;
+    const visible = a.onlySelected ? filtered.filter(i => a.selected.has(questionKey(i))) : filtered;
+    const shown = A.candidateDisplayOrder(visible, today.state.error ? [] : today.state.data?.items);
     qvSetContext('schedule-pick', shown.map(i => i.uid));
     const items = itemsOf(ctx.store.get().data).filter(i => !i.suspended);
     return {
@@ -45,8 +47,30 @@ export function createArrange({ ctx, root, paint, openPlan }) {
   function hydrate() {
     today.highlight();
     observer?.disconnect();
-    const hosts = [...root.querySelectorAll('[data-preview-uid]')].filter(el => !mounted.has(el));
-    const mount = el => { if (!el.isConnected || mounted.has(el)) return; mounted.add(el); qvRender(el, el.dataset.previewUid, { ...QV_CARD_OPTS, clamp: 8 }); };
+    const allHosts = [...root.querySelectorAll('[data-preview-uid]')];
+    for (const el of allHosts) if (mounted.get(el)?.ready) el.dataset.previewReady = 'true';
+    const hosts = allHosts.filter(el => !mounted.has(el));
+    const mount = el => {
+      if (!active || !el.isConnected || mounted.has(el)) return;
+      const uid = el.dataset.previewUid, questionId = el.dataset.questionId || '', kind = el.dataset.previewKind || 'gallery';
+      const identity = { uid, questionId, kind };
+      mounted.set(el, identity);
+      const current = () => active && el.isConnected && mounted.get(el) === identity && el.dataset.previewUid === uid
+        && (el.dataset.questionId || '') === questionId && (el.dataset.previewKind || 'gallery') === kind;
+      if (kind === 'snippet') {
+        ensureDetail(uid, questionId).then(detail => {
+          if (!current() || (questionId && detail?.question_id !== questionId)) return;
+          el.textContent = questionSnippet(detail);
+          el.title = el.textContent;
+          identity.ready = true;
+          el.dataset.previewReady = 'true';
+        });
+      } else {
+        qvRender(el, uid, { ...QV_CARD_OPTS, clamp: kind === 'full' ? 0 : 8, question_id: questionId }).then(() => {
+          if (current()) { identity.ready = true; el.dataset.previewReady = 'true'; }
+        });
+      }
+    };
     if (typeof IntersectionObserver === 'undefined') { hosts.forEach(mount); return; }
     observer = new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) { observer.unobserve(e.target); mount(e.target); } }), { rootMargin: '240px' });
     hosts.forEach(el => observer.observe(el));
@@ -129,10 +153,11 @@ export function createArrange({ ctx, root, paint, openPlan }) {
     resetFilters: () => changeFilter(() => { resetFilters(); a.onlySelected = false; }),
     showHidden: () => changeFilter(() => { resetFilters(); a.onlySelected = true; }),
     more: () => set(() => { a.more = !a.more; if (!a.more) a.dateDraft = null; }),
+    manual: () => set(() => { a.manual = !a.manual; }),
     smart: () => {
       const items = today.items();
       if (!items.length) return;
-      set(() => { a.selected = A.mergeSelection(a.selected, items); a.onlySelected = false; });
+      set(() => { a.selected = A.mergeSelection(a.selected, items); a.onlySelected = false; a.manual = true; });
       root.querySelector('#rec-summary-v2')?.scrollIntoView({ block: 'nearest' });
     },
     toggle: uid => set(() => { if (a.selected.has(uid)) a.selected.delete(uid); else { const item = (a.data || []).find(i => questionKey(i) === uid); if (item) a.selected.set(uid, item); } }),

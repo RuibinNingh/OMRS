@@ -1,12 +1,11 @@
 /**
- * 仪表盘：行动推荐的规则集（原 assets/actions.js 的 buildActionPlan，逻辑与文案原样搬来），纯函数，node 单测全覆盖。
+ * 仪表盘：只保留今日安排之外的整理、低掌握与练习量提示，纯函数由 Node 验证。
  * 输入 env = { items, data, sessions, dueDays(item), today }；每条建议 { key, level, icon, metric, title, detail, actions }，
  * actions 里是跳转描述 { label, primary, go, preset|page|session }，由 index.js 执行（不再是闭包）：
  *   go:'questions' 带题库预设（键沿用旧元素 id）；go:'instant' 带练习预设；go:'review' 打开复习调度的安排；
  *   go:'feedback' 带 Session；go:'page' 切到某页。
  */
-import { formatPercent } from '../../core/format.js';
-import { masteryOf } from '../../domain/items.js';
+import { masteryOf, isLowMastery } from '../../domain/items.js';
 import { daysBetween, dayKey } from '../../core/date.js';
 export { dayKey };
 export const LEVELS = {
@@ -17,7 +16,6 @@ export const LEVELS = {
 };
 
 const num = (value, fallback = 0) => { const n = Number(value); return Number.isFinite(n) ? n : fallback; };
-const pct = formatPercent;
 
 /** 'YYYY-MM-DD' 或 'YYYY/MM/DD' → 距 today 的整天数（不小于 0）；无法解析时给 fallback。与旧 daysSinceReview 一致。 */
 export function daysSince(value, today, fallback = 30) {
@@ -25,7 +23,7 @@ export function daysSince(value, today, fallback = 30) {
   return diff === null ? fallback : Math.max(0, diff);
 }
 export const isKilled = item => String(item.tag || '').includes('已击杀');
-export const activeItems = items => (items || []).filter(item => !item.suspended && (!isKilled(item) || item.is_revived));
+export const activeItems = items => (items || []).filter(item => !item.suspended && !item.archived);
 export const openSessions = sessions => (sessions || []).filter(session => (session.status || 'active') === 'active');
 
 export function recentReviewCount(trend, today, days) {
@@ -53,75 +51,35 @@ export function weakestGroup(items, field, minCount) {
     .map(row => ({ ...row, avg: row.sum / row.count })).sort((a, b) => a.avg - b.avg);
   return rows.length > 1 ? rows[0] : null;
 }
-export function buildPlan({ items = [], data = {}, sessions = [], dueDays, today = new Date() }) {
-  if (!items.length) {
-    return [{ key: 'empty', level: 'info', icon: 'plus', metric: '0', title: '题库还是空的', detail: '先录入几道错题，推荐、调度和复盘才有东西可算。',
-      actions: [{ label: '去录入题目', primary: true, go: 'page', page: 'create' }] }];
-  }
-  const active = activeItems(items);
-  const trend = data?.daily_trend || {};
-  const plan = [];
-  const backlog = data.review_alert?.plan?.backlog?.old ?? 0;
-  if (backlog) {
-    plan.push({ key: 'backlog', level: 'warn', icon: 'clock', metric: String(backlog), title: `${backlog} 道旧题需要复习`,
-      detail: '今日推荐同时为新错题和需要复习的旧题安排题位。',
-      actions: [{ label: '打开今日推荐', primary: true, go: 'review' },
-        { label: '查看清单', go: 'questions', preset: { 'q-filter-due': 'due', 'q-sort': 'mastery-asc' } }] });
-  }
-  const pending = openSessions(sessions).filter(session => num(session.progress?.pending ?? session.pending_count, num(session.count)) > 0);
-  if (pending.length) {
-    const total = pending.reduce((sum, session) => sum + num(session.progress?.pending ?? session.pending_count, num(session.count)), 0);
-    plan.push({ key: 'pending_feedback', level: 'warn', icon: 'check-circle', metric: String(pending.length), title: `${pending.length} 个 Session 还没录反馈`,
-      detail: `共 ${total} 道题。没有反馈就不会更新掌握度和复习日期，练了也不算数。`,
-      actions: [{ label: '去录反馈', primary: true, go: 'feedback', session: pending[0].session_id || '' }] });
-  }
+/** 题库预设会重置过滤条件；这里显式列出低掌握入口需要清除的冲突。 */
+export const lowMasteryPreset = (subject = '') => ({
+  'q-search': '', 'q-filter-subj': subject, 'q-filter-category': '', 'q-filter-ktag': '',
+  'q-filter-tag': '', 'q-filter-due': '', 'q-filter-suspended': '',
+  'q-filter-mastery-min': '0', 'q-filter-mastery-max': '100', 'q-filter-low-mastery': '1',
+  'q-filter-entry-date': '', 'q-filter-entry-date-from': '', 'q-filter-entry-date-to': '',
+  'q-sort': 'mastery-asc',
+});
+
+export function buildPlan({ items = [], data = {} }) {
+  const active = activeItems(items), plan = [];
   const leeches = active.filter(item => item.is_leech);
   if (leeches.length) {
-    plan.push({ key: 'leech', level: 'urgent', icon: 'refresh', metric: String(leeches.length), title: `${leeches.length} 道顽固题卡住了`,
-      detail: '这些题错的次数明显偏多。与其再刷一遍，不如回去补前置知识点，或者把解法重新拆一遍写进错因。',
-      actions: [{ label: '看顽固题清单', primary: true, go: 'page', page: 'data' },
-        { label: '按掌握度排题库', go: 'questions', preset: { 'q-sort': 'mastery-asc' } }] });
+    plan.push({ key: 'leech', level: 'urgent', icon: 'refresh', metric: String(leeches.length),
+      title: `${leeches.length} 道顽固题待整理`,
+      detail: '补前置知识，或把反复出错的步骤写进错因。',
+      actions: [{ label: '去整理', go: 'page', page: 'data' }] });
   }
-  const untouched = active.filter(item => num(item.attempts) === 0);
-  if (untouched.length >= 3) {
-    plan.push({ key: 'untouched', level: 'info', icon: 'inbox', metric: String(untouched.length), title: `${untouched.length} 道题录入后一次都没练`,
-      detail: '今日推荐会给新题留出一部分题位。',
-      actions: [{ label: '挑出来练一轮', primary: true, go: 'questions', preset: { 'q-sort': 'date-desc' } }] });
+  const low = active.filter(isLowMastery);
+  if (low.length) {
+    plan.push({ key: 'low_mastery', level: 'warn', icon: 'target', metric: String(low.length),
+      title: `${low.length} 道题还没掌握`, detail: '这些题已经练过，掌握度仍低于 40%。',
+      actions: [{ label: '看题目', go: 'questions', preset: lowMasteryPreset() }] });
   }
-  const cold = active.filter(item => item.last_review && daysSince(item.last_review, today, 0) > 30);
-  if (cold.length >= 3) {
-    plan.push({ key: 'cold', level: 'warn', icon: 'calendar', metric: String(cold.length), title: `${cold.length} 道题超过 30 天没碰`,
-      detail: '可按最近复习日期查看这些题。',
-      actions: [{ label: '按最近复习排序', primary: true, go: 'questions', preset: { 'q-sort': 'date-desc' } }] });
-  }
-  const last7 = recentReviewCount(trend, today, 7);
-  const idle = daysSinceLastReview(trend, today);
-  if (idle !== null && idle >= 3) {
-    plan.push({ key: 'idle', level: idle >= 7 ? 'warn' : 'info', icon: 'pause', metric: `${idle}天`, title: `已经 ${idle} 天没有练习记录`,
-      detail: '从 5 道题重新开始，按当前练习量排出这一批。',
-      actions: [{ label: '做 5 道找回手感', primary: true, go: 'instant', preset: { 'inst-count': '5' } }] });
-  } else if (last7 === 0 && idle === null) {
-    plan.push({ key: 'never', level: 'info', icon: 'play', metric: '0', title: '还没有任何练习记录',
-      detail: '首练反馈会为题目生成掌握度估计和下次复习日期。',
-      actions: [{ label: '开始第一轮练习', primary: true, go: 'instant', preset: {} }] });
-  }
-  const subject = weakestGroup(active, 'subject', 3);
-  if (subject && subject.avg < 0.55) {
-    plan.push({ key: 'weak_subject', level: 'info', icon: 'target', metric: pct(subject.avg), title: `${subject.key} 是目前最薄弱的科目`,
-      detail: `${subject.count} 道未击杀题，平均掌握度 ${pct(subject.avg)}，明显落后于其他科目。`,
-      actions: [{ label: `专练 ${subject.key}`, primary: true, go: 'instant', preset: { 'inst-subject': subject.key } },
-        { label: '看该科目题目', go: 'questions', preset: { 'q-filter-subj': subject.key } }] });
-  }
-  const category = weakestGroup(active, 'category', 3);
-  if (category && category.avg < 0.45) {
-    plan.push({ key: 'weak_category', level: 'info', icon: 'grid', metric: pct(category.avg), title: `分类「${category.key}」整体偏低`,
-      detail: `${category.count} 道题，平均掌握度 ${pct(category.avg)}。整块偏低往往是知识点没通，不是手生。`,
-      actions: [{ label: '专练这一类', primary: true, go: 'instant', preset: { 'inst-category': category.key } }] });
-  }
-  if (!plan.some(row => row.level === 'urgent' || row.level === 'warn')) {
-    plan.unshift({ key: 'all_good', level: 'good', icon: 'check', metric: String(last7), title: '没有积压，节奏正常',
-      detail: `近 7 天完成 ${last7} 次复习，旧题没有积压，可以用今日推荐加练。`,
-      actions: [{ label: '加练几道', primary: true, go: 'instant', preset: {} }] });
+  const capacity = data.review_alert?.plan?.warnings?.find(row => row.code === 'capacity_short');
+  if (capacity) {
+    plan.push({ key: 'capacity_short', level: 'warn', icon: 'calendar', metric: '',
+      title: '当前练习量不足', detail: capacity.text,
+      actions: [{ label: '调整题量', go: 'page', page: 'settings?section=data&focus=weekday_capacity' }] });
   }
   return plan.sort((a, b) => LEVELS[a.level].rank - LEVELS[b.level].rank);
 }

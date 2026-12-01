@@ -247,4 +247,4 @@ main登记problems页面；domain/problems统一读写API和受管附件，domai
 提醒素材的控制器分工、对话框与浏览器回归见`AI/frontend/review.md`。
 
 
-`domain/items.js` 校验answer-v1后读取掌握度，共享严格低掌握与按池排序；`core/format.js::formatMastery`向下显示整数。综合浏览器入口为 `tests/e2e/mastery_value.py`。
+`domain/items.js` 校验answer-v1后读取掌握度，共享严格低掌握与按池排序；`core/format.js::formatMastery`向下显示整数。综合验收 `tests/e2e/mastery_value.py` 测四宽度、三页尺寸；复核短日共享。

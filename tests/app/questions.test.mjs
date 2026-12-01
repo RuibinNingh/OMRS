@@ -302,15 +302,17 @@ test('due, status, revive, flags and menu items read the item the way the list s
   assert.equal(S.statusOf({ tag: '易错坑' }).kind, 'trap');
   assert.deepEqual(S.statusOf({ suspended: true, tag: '已击杀' }), { label: '停用', kind: 'suspended' });
   assert.equal(S.statusOf({}).label, '待攻克');
-  assert.deepEqual(S.reviveOf({ is_revived: true, kill_count: 2, dormant_days: 45, next_revive_date: '2026-09-01' }), { label: '第 1 档', title: '复核第 1 档 · 间隔 45 天 · 下次复核 2026-09-01 · 累计击杀 2 次' });
+  assert.deepEqual(S.reviveOf({ is_revived: true, kill_count: 2, dormant_days: 45, next_revive_date: '2026-09-01' }), { label: '第 1 档', shortDate: '9/1', title: '复核第 1 档 · 间隔 45 天 · 下次复核 2026-09-01 · 累计击杀 2 次' });
   assert.equal(S.reviveOf({ is_revived: true, suspended: true }), null);
-  assert.deepEqual(S.galleryFlags({ is_leech: true }, -2, false).map(f => f.text), ['逾期 2 天', '顽固']);
-  assert.deepEqual(S.galleryFlags({ is_revived: true }, -30, false).map(f => f.text), ['第 1 档']);
-  assert.deepEqual(S.galleryFlags({}, 4, false), []);
-  assert.deepEqual(S.galleryFlags({}, 4, true).map(f => f.text), ['4 天后']);
+  assert.deepEqual(S.galleryFlags({ is_leech: true }).map(f => f.text), ['顽固']);
+  assert.deepEqual(S.galleryFlags({ is_revived: true }).map(f => f.text), ['已击杀 · 日期未记录']);
+  assert.deepEqual(S.galleryFlags({}), []);
+  assert.deepEqual(S.galleryFlags({ tag: '易错坑' }).map(f => f.text), ['易错坑']);
+  assert.deepEqual(S.galleryFlags({ suspended: true, is_revived: true }).map(f => f.text), ['停用']);
   assert.deepEqual([S.masteryTone(.9), S.masteryTone(.5), S.masteryTone(.1)], ['success', 'warning', 'danger']);
   const clampOf = p => S.galleryCardOpts({ ...S.defaultPrefs(), ...p }).clamp;
   assert.deepEqual([clampOf({}), clampOf({ density: 'compact' }), clampOf({ galleryDetail: true }), clampOf({ galleryDetail: true, density: 'compact' })], [5, 3, 8, 6]);
+  assert.equal(S.galleryCardOpts(S.defaultPrefs()).showCreation, false);
   assert.ok(S.rowMenuItems({ suspended: true }).some(i => i.value === 'resume'));
   assert.ok(S.rowMenuItems({}).some(i => i.value === 'suspend'));
   assert.ok(S.rowMenuItems({}).find(i => i.value === 'delete').danger);
@@ -352,6 +354,59 @@ test('gallery preview hosts are morph-skipped and keyed by uid + clamp, so densi
   assert.ok(compact.includes('data-key="pv:数列3:3"'));
   assert.ok(!/\sstyle=/.test(comfy));
   assert.ok(comfy.includes('data-cols="4"'));
+  assert.ok(comfy.includes('data-preview-ready="0"'));
+});
+
+test('画廊色条与掌握度按原值分档，新题、零掌握和停用题各自表达', () => {
+  for (const [mastery, level, text] of [[null, 'new', '新题'], [0, 'low', '0%'], [.3999, 'low', '39%'], [.4, 'mid', '40%'], [.8, 'high', '80%'], [1, 'high', '100%']]) {
+    const rows = [{ uid: `题${level}`, mastery, mastery_semantics: 'answer-v1', recall: mastery == null ? null : .9 }];
+    const out = String(galleryView(rows, galleryEnv(rows)));
+    assert.match(out, new RegExp(`data-level="${level}"`));
+    assert.ok(out.includes(text), out);
+    if (mastery == null) assert.ok(!out.includes('>0%</span>'));
+  }
+  const suspended = [{ uid: '停用题', suspended: true, mastery: .2, mastery_semantics: 'answer-v1', value_score: null }];
+  const out = String(galleryView(suspended, galleryEnv(suspended)));
+  assert.match(out, /class="qlb-gcard is-suspended"/);
+  assert.ok(out.includes('停用') && out.includes('20%'));
+  assert.match(out, /data-gallery-metric="value"[^>]*>价值 <span class="qlb-muted">—<\/span>/);
+});
+
+test('画廊默认仅有三项固定脚注，元数据开启后才出现难度次数日期与战绩', () => {
+  const rows = [{ uid: '三角函数7', mastery: .2, mastery_semantics: 'answer-v1', recall: .9,
+    value_pool: 'review', value_rank: 1, value_score: 0, difficulty: 6, attempts: 3,
+    entry_date: '2026-04-01', next_review_date: '2026-12-01' }];
+  const env = galleryEnv(rows, { today: new Date('2026-12-04T00:00:00'), dueDays: () => -3,
+    detailOf: () => ({ records: LEDGER_RECORDS }) });
+  const out = String(galleryView(rows, env));
+  assert.deepEqual([...out.matchAll(/data-gallery-metric="([^"]+)"/g)].map(match => match[1]), ['mastery', 'due', 'value']);
+  assert.ok(out.includes('20%') && out.includes('逾期 3 天') && out.includes('需复习价值 0'));
+  assert.ok(!out.includes('qlb-gcard__metadata') && !out.includes('难度 6') && !out.includes('3 次') && !out.includes('录入日期') && !out.includes('q-streak'));
+  const detailed = String(galleryView(rows, { ...env, prefs: { ...S.defaultPrefs(), galleryDetail: true } }));
+  assert.ok(detailed.includes('data-detail="1"') && detailed.includes('难度 6') && detailed.includes('3 次') && detailed.includes('录入日期') && detailed.includes('2026-04-01'));
+  assert.ok(detailed.includes('q-streak'));
+  assert.deepEqual([...detailed.matchAll(/data-gallery-metric="([^"]+)"/g)].map(match => match[1]), ['mastery', 'due', 'value']);
+});
+
+test('画廊标记最多三项，剩余数量与菜单入口保留，不单独渲染加标记按钮', () => {
+  const rows = [{ uid: '有标记', labels: ['必看', '证明', '压轴', '易错', '考试'] }];
+  const out = String(galleryView(rows, galleryEnv(rows)));
+  assert.deepEqual([...out.matchAll(/data-lbl-name="([^"]+)"/g)].map(match => match[1]), ['必看', '证明', '压轴']);
+  assert.ok(out.includes('title="易错、考试">+2</span>'));
+  assert.ok(out.includes('data-action="questions.more"') && S.rowMenuItems(rows[0]).some(item => item.value === 'labels'));
+  assert.ok(!out.includes('data-lbl-add'));
+  const empty = [{ uid: '无标记', labels: [] }];
+  assert.ok(!String(galleryView(empty, galleryEnv(empty))).includes('qlb-gcard__labels'));
+});
+
+test('画廊击杀徽标显示短复核日期，完整周期留在说明且缺日期不编造', () => {
+  const item = { uid: '击杀题', tag: '已击杀', revive_stage: 2, kill_count: 99, dormant_days: 21, next_review_date: '2026-12-06' };
+  const flags = S.galleryFlags(item);
+  assert.equal(flags[0].text, '已击杀 · 12/6复核');
+  assert.match(flags[0].title, /第 2 档.*下次复核 2026-12-06.*累计击杀 99 次/);
+  for (const next_review_date of ['', '无效日期']) {
+    assert.equal(S.galleryFlags({ ...item, next_review_date })[0].text, '已击杀 · 日期未记录');
+  }
 });
 
 test('复核文案显示实际档位，累计击杀次数不冒充档位，休眠中也可看到复核信息', () => {

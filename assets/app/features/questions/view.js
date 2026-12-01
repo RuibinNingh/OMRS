@@ -26,9 +26,12 @@ function toolbar(s, env) {
   const f = s.filters;
   const n = env.filterCount;
   return html`<div class="qlb-bar" data-key="bar">
-  <label class="qlb-search">${icon('search')}<input class="qlb-search__input" type="search" id="qlb-search" value="${f.text}" placeholder="搜索 UID、分类、知识点、标记" data-input="questions.search" autocomplete="off" aria-label="搜索题目（按 / 聚焦）" aria-keyshortcuts="/"><span class="qlb-search__kbd">${kbd('/')}</span></label>
-  <button type="button" class="${cls('ui-btn', 'qlb-filter-btn', s.drawer && 'is-on')}" data-action="questions.drawer" aria-expanded="${pressed(s.drawer)}" aria-controls="qlb-drawer" title="高级筛选（F）">${icon('filter')}<span>筛选</span>${n ? badge(n, { tone: 'accent', label: `${n} 个条件` }) : ''}</button>
+  <div class="qlb-query">
+  <label class="qlb-search">${icon('search')}<input class="qlb-search__input" type="search" id="qlb-search" value="${f.text}" placeholder="搜索题目" data-input="questions.search" autocomplete="off" aria-label="搜索题目：UID、分类、知识点、标记（按 / 聚焦）" aria-keyshortcuts="/"><span class="qlb-search__kbd">${kbd('/')}</span></label>
   <span class="qlb-sort" data-change="questions.sort">${select({ id: 'qlb-sort', label: '排序', options: opts(SORTS), value: f.sort })}</span>
+  </div>
+  <div class="qlb-tools">
+  <button type="button" class="${cls('ui-btn', 'qlb-filter-btn', s.drawer && 'is-on')}" data-action="questions.drawer" aria-expanded="${pressed(s.drawer)}" aria-controls="qlb-drawer" title="高级筛选（F）">${icon('filter')}<span>筛选</span>${n ? badge(n, { tone: 'accent', label: `${n} 个条件` }) : ''}</button>
   <div class="qlb-seg" role="group" aria-label="视图（V 切换）">
     <button type="button" class="ui-btn qlb-seg__btn" data-action="questions.view" data-arg="table" aria-pressed="${pressed(env.prefs.view === 'table')}" title="表格（V 切换）">${icon('table')}<span>表格</span></button>
     <button type="button" class="ui-btn qlb-seg__btn" data-action="questions.view" data-arg="gallery" aria-pressed="${pressed(env.prefs.view === 'gallery')}" title="画廊（V 切换）">${icon('grid')}<span>画廊</span></button>
@@ -38,6 +41,7 @@ function toolbar(s, env) {
     ${s.menu ? layoutMenu(env) : ''}
   </div>
   <button type="button" class="ui-btn ui-btn--icon" data-action="app.scan" aria-label="重新扫描" data-tooltip="重新扫描：把在 Obsidian 里新增或改动的题目文件收进题库">${icon('refresh')}</button>
+  </div>
 </div>`;
 }
 
@@ -92,7 +96,7 @@ function drawer(s, env) {
   <div class="qlb-f"><span class="qlb-f__label" id="qlb-f-labels-l">标记<span class="qlb-hint">点亮即选</span><button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-action="questions.manageLabels">管理…</button></span>
     ${labels.length ? html`<div class="qlb-lblf" role="group" aria-labelledby="qlb-f-labels-l">${each(labels, l => l.name, l => html`<button type="button" class="qlb-lblf__btn" data-key="${l.name}" data-action="questions.label" data-arg="${l.name}" aria-pressed="${pressed(f.labels.includes(l.name))}" title="${l.name}${l.count != null ? ` · ${l.count} 题` : ''}">${labelChip(l.name)}</button>`)}</div>
       ${f.labels.length > 1 ? html`<div class="qlb-segs" data-key="mode" role="group" aria-label="标记匹配方式">${[['any', '任一命中'], ['all', '全部命中']].map(([v, t]) => html`<button type="button" class="qlb-segs__btn" data-action="questions.seg" data-arg="labelMode|${v}" aria-pressed="${pressed(f.labelMode === v)}">${t}</button>`)}</div>` : ''}`
-    : html`<p class="qlb-hint" data-key="nolabels">还没有标记 · 在题目上点「＋ 标记」即可创建</p>`}
+    : html`<p class="qlb-hint" data-key="nolabels">还没有标记 · 在题目「···」菜单选择「打标记」即可创建</p>`}
   </div>
   ${dual('diff', '难度', live, '')}
   ${dual('mastery', '掌握度', live, '%')}
@@ -117,8 +121,8 @@ function layoutMenu(env) {
   return html`<div class="qlb-pop" id="qlb-layout" role="dialog" aria-label="显示设置" data-key="pop">
   ${gallery ? html`<p class="qlb-pop__title">列数<span class="qlb-pop__kbd">${kbd('[')}${kbd(']')}</span></p>
     ${seg('questions.cols', 'cols', p.galleryCols, [['0', '自动', '按卡片最小宽度自动铺满'], ...['1', '2', '3', '4', '5', '6'].map(v => [v, v])])}
-    ${check('questions.streak', '', p.streak, '战绩带（脚注显示最近 8 次对错与分数）')}
-    ${check('questions.galleryDetail', '', p.galleryDetail, '显示元数据（科目 / 上次复习 / 知识点）')}`
+    ${check('questions.streak', '', p.streak, '战绩带（开启元数据时显示最近 8 次对错与分数）')}
+    ${check('questions.galleryDetail', '', p.galleryDetail, '显示元数据（科目 / 难度 / 次数 / 录入日期）')}`
     : html`<p class="qlb-pop__title">列设置</p><div class="qlb-pop__cols">${OPTIONAL_COLUMNS.map(key => check('questions.column', key, cols.has(key), COLUMN_LABELS[key]))}</div>`}
   <p class="qlb-pop__title">${gallery ? '卡片密度' : '行密度'}</p>
   ${seg('questions.density', 'density', p.density, [['comfortable', '舒适'], ['compact', '紧凑']])}

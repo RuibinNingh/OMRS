@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as A from '../../assets/app/features/schedule/arrange.js';
 import { filterAll } from '../../assets/app/domain/items.js';
+import { arrangeView } from '../../assets/app/features/schedule/arrange-view.js';
 
 const pick = (items, patch) => A.filterCandidates(items, { ...A.emptyFilters(), sort: 'mastery-asc', ...patch }, filterAll).map(i => i.uid);
 
@@ -53,7 +54,7 @@ test('priority sort keeps server rank, then orders by mode (balanced rotates sub
   assert.deepEqual(A.orderItems(items, 'due').map(i => i.uid), ['m1', 'm2', 'p1', 'early1', 'early2']);
   assert.deepEqual(A.orderItems(items, 'weak').map(i => i.uid), ['early1', 'early2', 'm1', 'm2', 'p1']);
   const withDiff = items.map(i => ({ ...i, difficulty: 5 }));
-  assert.deepEqual(A.filterCandidates(withDiff, { ...A.emptyFilters() }, filterAll).map(i => i.uid), ['m1', 'p1', 'm2', 'early1', 'early2'], '筛选后恢复服务端顺序再轮选，不按回忆重排');
+  assert.deepEqual(A.filterCandidates(withDiff, { ...A.emptyFilters(), sort: 'priority' }, filterAll).map(i => i.uid), ['m1', 'p1', 'm2', 'early1', 'early2'], '筛选后恢复服务端顺序再轮选，不按回忆重排');
 });
 
 test('reload keeps still-eligible selected items (as the new objects) and reports the rest', () => {
@@ -69,7 +70,7 @@ test('reason, revive chip, chips and clearing, smart pick, estimates, empty stat
   assert.equal(A.reason({ is_revived: true, dormant_days: 40 }, -30), '复燃 · 待复核');
   assert.deepEqual([A.reason({ _source: 'proficiency' }, 5), A.reason({ _source: 'proficiency' }, null), A.reason({}, null), A.reason({}, -2), A.reason({}, 0), A.reason({}, 3)],
     ['提前巩固 · 5 天后到期', '提前巩固', '待安排复习', '需复习', '需复习', '3 天后需复习']);
-  assert.deepEqual(A.revive({ is_revived: true, kill_count: 2, dormant_days: 31, next_revive_date: '2026-09-01' }), { label: '第 1 档', title: '复核第 1 档 · 间隔 31 天 · 下次复核 2026-09-01 · 累计击杀 2 次' });
+  assert.deepEqual(A.revive({ is_revived: true, kill_count: 2, dormant_days: 31, next_revive_date: '2026-09-01' }), { label: '第 1 档', shortDate: '9/1', title: '复核第 1 档 · 间隔 31 天 · 下次复核 2026-09-01 · 累计击杀 2 次' });
   assert.equal(A.revive({ is_revived: true, suspended: true }), null);
   assert.equal(A.revive({ is_revived: true }).label, '第 1 档');
   const f = { ...A.emptyFilters(), mode: 'weak', subject: '物理', due: 'due', diffMin: '3', labels: ['易错'] };
@@ -95,4 +96,58 @@ test('reason, revive chip, chips and clearing, smart pick, estimates, empty stat
   A.writeView(storage, 'gallery');
   assert.equal(A.readView(storage), 'gallery');
   assert.equal(A.readView({ getItem() { throw new Error('denied'); } }), 'list');
+});
+
+test('候选默认按池内价值，今日成员展示副本排末，仍可分别勾选和取消', () => {
+  assert.equal(A.emptyFilters().sort, 'value-desc');
+  const items = [
+    { uid: 'early', question_id: 'q-early', value_pool: 'early', value_rank: 1, value_score: 30 },
+    { uid: 'review2', question_id: 'q-review2', value_pool: 'review', value_rank: 2, value_score: 0 },
+    { uid: 'new', question_id: 'q-new', value_pool: 'new', value_rank: 1, value_score: 100 },
+    { uid: 'review1', question_id: 'q-review1', value_pool: 'review', value_rank: 1, value_score: 100 },
+  ].map(item => ({ ...item, difficulty: 5 }));
+  const before = items.map(item => item.uid);
+  const filtered = A.filterCandidates(items, A.emptyFilters(), filterAll);
+  assert.deepEqual(filtered.map(item => item.uid), ['review1', 'review2', 'new', 'early']);
+  const shown = A.candidateDisplayOrder(filtered, [items[3]]);
+  assert.deepEqual(shown.map(item => item.uid), ['review2', 'new', 'early', 'review1']);
+  assert.deepEqual(filtered.map(item => item.uid), ['review1', 'review2', 'new', 'early']);
+  assert.deepEqual(items.map(item => item.uid), before);
+  const selected = A.mergeSelection(new Map([['q-review1', items[3]]]), [items[3], items[2]]);
+  assert.deepEqual([...selected.keys()], ['q-review1', 'q-new']);
+  assert.equal(A.hiddenSelected(selected, [items[2]]), 1);
+  selected.delete('q-review1');
+  assert.deepEqual([...selected.keys()], ['q-new']);
+});
+
+test('手动折叠时筛选可见，空已选无底栏，主生成入口按选择状态切换且共享提交态', () => {
+  const candidate = { question_id: 'q1', uid: '数学-1', subject: '数学', category: '函数', difficulty: 5,
+    mastery_semantics: 'answer-v1', mastery: .3999, recall: .99, value_pool: 'review', value_score: 0, value_rank: 1,
+    group: '数学', kind: 'review', reason: { text: '需要复习' }, due_date: '2026-11-29' };
+  const today = { data: { items: [candidate], groups: [{ subject: '数学', count: 1, minutes: 8 }], plan: {
+    date: '2026-12-01', suggested_count: 10, composition: { review: 1 }, warnings: [], backlog: { leech: 0 },
+    capacity: { recent: [], next: [], today_done: 0 },
+  } }, draft: '10', count: null, loading: false, showLoading: false, error: false, folded: new Set(), leaving: [] };
+  const state = { ...A.arrange, filters: { ...A.emptyFilters(), subject: '数学' }, data: [candidate], selected: new Map(), manual: false };
+  const env = { facets: { subjects: ['数学'], categories: ['函数'], ktags: [] }, labels: [], chips: A.chips(state.filters),
+    today, shown: [candidate], filtered: [candidate], empty: {}, problem: '', hidden: 0, minutes: 8, confirmDisabled: true };
+  let markup = arrangeView(state, env).text;
+  assert.match(markup, /<details id="rec-manual-pick"[^>]*>/);
+  assert.doesNotMatch(markup.match(/<details id="rec-manual-pick"[^>]*>/)[0], / open/);
+  assert.ok(markup.indexOf('id="rec-filter-chips"') < markup.indexOf('id="rec-manual-pick"'));
+  assert.match(markup, /科目 数学/);
+  assert.doesNotMatch(markup, /id="rec-selection-bar-v2"/);
+  assert.equal((markup.match(/ui-btn--primary/g) || []).length, 1);
+  const checkbox = markup.match(/<input type="checkbox"[^>]+>/)[0];
+  assert.match(checkbox, /data-arg="q1"/);
+  assert.doesNotMatch(checkbox, /disabled/);
+  state.selected = new Map([['q1', candidate]]); env.confirmDisabled = false;
+  markup = arrangeView(state, env).text;
+  assert.match(markup, /用已选的1题生成计划/);
+  assert.equal((markup.match(/ui-btn--primary/g) || []).length, 1);
+  assert.doesNotMatch(markup.match(/<button[^>]+id="today-generate"[^>]*>/)[0], /ui-btn--primary/);
+  state.submitting = true; env.confirmDisabled = true;
+  markup = arrangeView(state, env).text;
+  for (const id of ['today-generate', 'rec-confirm']) assert.match(markup.match(new RegExp(`<button[^>]+id="${id}"[^>]*>`))[0], /disabled/);
+  assert.match(markup, /checked[^>]*data-change="schedule.toggle"/);
 });

@@ -77,7 +77,7 @@ function createController(root, ctx) {
     if (e.prefs.view === 'gallery') hydrateGallery(e);
   }
 
-  // 画廊题面：挂载点 key 变了才重新挂；首次拉到详情的卡，全部到齐后重绘一次，脚注换成战绩带
+  // 画廊题面：挂载点 key 变了才重新挂；元数据开启时，首次拉到详情后补上战绩。
   function hydrateGallery(e) {
     const opts = S.galleryCardOpts(e.prefs);
     const jobs = [];
@@ -87,11 +87,12 @@ function createController(root, ctx) {
       const uid = el.dataset.uid;
       const had = !!cachedDetail(uid);
       jobs.push(qvRender(el, uid, opts).then(detail => {
+        if (detail && el.isConnected) el.dataset.previewReady = '1';
         el.classList.toggle('is-clipped', el.scrollHeight - el.clientHeight > 4);
         return !had && !!detail;
       }));
     });
-    if (jobs.length) Promise.all(jobs).then(fresh => { if (ctl && s.prefs.streak && fresh.some(Boolean)) schedule(); });
+    if (jobs.length) Promise.all(jobs).then(fresh => { if (ctl && s.prefs.galleryDetail && s.prefs.streak && fresh.some(Boolean)) schedule(); });
   }
 
   const savePrefs = () => S.writePrefs(storage(), s.prefs);

@@ -18,21 +18,31 @@ const WEEK = '日一二三四五六';
 
 export const dateStamp = today => `${today.getMonth() + 1} 月 ${today.getDate()} 日 · 星期${WEEK[today.getDay()]}`;
 
-/** 「今天」卡：待复习数、分项、今日进度与建议题量、一句提示、一到两个动作（跳转描述同 plan.js）。 */
+export function compositionRows(composition = {}) {
+  return [
+    ['new', '新题', num(composition.new_fresh) + num(composition.new_backlog)],
+    ['review', '复习', num(composition.review)], ['killed_review', '击杀复核', num(composition.killed_review)],
+    ['relearn', '重练', num(composition.relearn)], ['early', '提前巩固', num(composition.early)],
+  ].filter(([, , count]) => count > 0).map(([kind, label, count]) => ({ kind, label, count }));
+}
+
+/** 「今天」卡只读后端建议与完成数，组成文字不重算题位。 */
 export function todaySummary({ items = [], data = {}, today = new Date() }) {
   const stamp = dateStamp(today);
   if (!items.length) {
-    return { empty: true, stamp, target: 0, done: 0, pips: [], note: '先录入几道错题。',
+    return { empty: true, stamp, target: 0, done: 0, progress: 0, composition: [], completion: '', note: '先录入几道错题。',
       actions: [{ label: '去录入题目', primary: true, go: 'page', page: 'create' }] };
   }
   const plan = data.review_alert?.plan;
-  const target = plan?.suggested_count ?? 0;
-  const done = plan?.capacity?.today_done ?? num(data.daily_trend?.[dayKey(today)]);
-  const waiting = plan?.backlog?.old ?? 0;
-  const days = plan?.backlog?.old_days;
-  const note = waiting ? `积压 ${waiting} 道${days == null ? '' : ` · 约 ${Math.ceil(days)} 天消化完`}` : '旧题暂时没有积压';
-  const pips = Object.entries(plan?.composition || {}).flatMap(([kind, count]) => Array.from({ length: Math.min(count, 10) }, () => ({ kind }))).slice(0, 10);
-  return { empty: false, stamp, waiting, done, target, pips, note, actions: [{ label: '开始', primary: true, go: 'review' }] };
+  const target = Math.max(0, num(plan?.suggested_count));
+  const done = Math.max(0, num(plan?.capacity?.today_done, num(data.daily_trend?.[dayKey(today)])));
+  const composition = compositionRows(plan?.composition);
+  const completion = target === 0 ? `今天无需新增计划 · 已完成 ${done} 题`
+    : done > target ? `已完成 ${done} 题，超出 ${done - target}` : `已完成 ${done} / ${target}`;
+  return { empty: false, stamp, done, target, composition, completion,
+    progress: target ? clamp(done / target * 100, 0, 100) : 0,
+    note: composition.length ? composition.map(row => `${row.label} ${row.count}`).join(' · ') : '今天暂无新增题目',
+    actions: [{ label: '开始', primary: true, go: 'review' }] };
 }
 
 export function kpis(data) {
@@ -44,6 +54,7 @@ export function kpis(data) {
     { key: 'killed', label: '已击杀', value: String(killed), hint: total ? `${(killed / total * 100).toFixed(0)}% 击杀率` : '' },
     { key: 'attack', label: '待攻克', value: String(num(d.attacking)) },
     { key: 'avg', label: '平均掌握度', value: formatMastery(d.avg_mastery) },
+    { key: 'low', label: '没掌握', value: String(num(d.low_mastery)), hint: '掌握度低于40%', action: 'lowMastery' },
     { key: 'suspended', label: '停用题目', value: String(num(d.suspended)), hint: '不参与复习' },
   ];
 }

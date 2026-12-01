@@ -148,7 +148,17 @@ def run_gallery(page, results):
     check("缩略卡与战绩带不写行内样式（KaTeX 输出与标记芯片颜色变量除外，后者第 3 轮随 domain/labels 去掉）", inline == 0, f"{inline} 处")
     clamp = page.evaluate("() => getComputedStyle(document.querySelector('.qlb-gcard__preview .q-md[data-clamp]')).webkitLineClamp")
     check("截断行数由 data-clamp 生效", clamp not in ("", "none"), clamp)
-    check("详情到齐后脚注换成战绩带（不额外请求）", wait(page, "() => document.querySelectorAll('.qlb-gcard .qlb-streak .q-streak').length > 0", 8000))
+    footer = page.evaluate("""() => [...document.querySelectorAll('.qlb-gcard')].every(card =>
+      [...card.querySelectorAll('.qlb-gcard__foot > [data-gallery-metric]')].map(node => node.dataset.galleryMetric).join(',') === 'mastery,due,value')""")
+    check("画廊默认三项脚注，难度次数日期与战绩收进元数据", footer and page.locator('.qlb-gcard__metadata, .qlb-streak').count() == 0)
+    page.click("#qlb-layout-btn")
+    page.locator('[data-change="questions.galleryDetail"]').check()
+    page.keyboard.press("Escape")
+    check("打开元数据后显示原战绩带（不额外请求）", wait(page, "() => document.querySelectorAll('.qlb-gcard .qlb-streak .q-streak').length > 0", 8000))
+    page.click("#qlb-layout-btn")
+    page.locator('[data-change="questions.galleryDetail"]').uncheck()
+    page.keyboard.press("Escape")
+    check("关闭元数据后恢复三项脚注与紧凑卡片", wait(page, "() => !document.querySelector('.qlb-gallery[data-detail], .qlb-gcard__metadata, .qlb-streak')"))
     page.keyboard.press("v")
     check("V 切回表格", wait(page, "() => document.querySelector('#panel-questions .qlb-table') && !document.querySelector('.qlb-gallery')"))
 
@@ -170,8 +180,13 @@ def run_mobile(browser, base, uid, results):
       return { display: getComputedStyle(row).display, width: r.width, heads, small, label: getComputedStyle(row.querySelector('td[data-col="mastery"]'), '::before').content }; }""")
     check("手机：表格降级为卡片列表（D4），每格带小标题", cards["display"] == "grid" and cards["heads"] == "absolute" and "掌握度" in cards["label"], json.dumps(cards, ensure_ascii=False))
     check("手机：可点目标都 ≥40px", not cards["small"], ", ".join(cards["small"][:4]))
-    ph = page.evaluate("() => { const i = document.getElementById('qlb-search'); return i.scrollWidth <= i.clientWidth + 1 && i.clientWidth > 200; }")
-    check("手机：搜索框占满一行，提示文字不截断", ph)
+    query = page.evaluate("""() => { const input = document.getElementById('qlb-search');
+      const search = input.closest('.qlb-search').getBoundingClientRect();
+      const sort = document.getElementById('qlb-sort').getBoundingClientRect();
+      return { sameRow: Math.abs(search.top - sort.top) <= 1, separated: search.right <= sort.left,
+        bounded: search.left >= 0 && sort.right <= innerWidth, inputWidth: input.clientWidth,
+        inputOverflow: input.scrollWidth - input.clientWidth, placeholder: input.placeholder }; }""")
+    check("手机：搜索与排序同排，各自可操作且不横向溢出", query["sameRow"] and query["separated"] and query["bounded"] and query["inputWidth"] >= 80 and query["inputOverflow"] <= 1 and query["placeholder"] == "搜索题目", json.dumps(query, ensure_ascii=False))
     page.evaluate("uid => viewQ(uid, 'q')", uid)
     check("手机：弹窗打开", wait(page, "() => document.querySelector('dialog#modal[open] #modal-stage [data-qv-uid]')"))
     page.wait_for_timeout(400)   # 面板入场动画（scale .98）结束后再量尺寸
@@ -432,7 +447,7 @@ def audit_states(page, base, tag, results):
     states["筛选抽屉"] = page.evaluate(AUDIT)
     page.click("[data-action='questions.drawer'][data-arg='0'] >> nth=0")
     page.click("[data-action='questions.view'][data-arg='gallery']")
-    wait(page, "() => document.querySelector('.qlb-gcard .qlb-streak .q-streak')", 10000)
+    wait(page, "() => { const previews = [...document.querySelectorAll('.qlb-gcard__preview')]; return previews.length > 0 && previews.every(node => node.dataset.previewReady === '1'); }", 10000)
     states["画廊"] = page.evaluate(AUDIT)
     page.click("[data-action='questions.view'][data-arg='table']")
     for name, a in states.items():

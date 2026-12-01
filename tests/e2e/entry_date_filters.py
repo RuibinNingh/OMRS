@@ -44,6 +44,9 @@ def show_date_editor(page, route):
     if route == "questions":
         page.locator(".qlb-filter-btn").click()
         return page.locator("#qlb-f-entry-date")
+    manual = page.locator("#rec-manual-pick")
+    if not manual.evaluate("el => el.open"):
+        manual.locator(":scope > summary").click()
     page.locator("#rec-more-filters summary").click()
     return page.locator("#rec-filter-entry-date")
 
@@ -95,6 +98,10 @@ def library_flow(page, base, today, questions):
     page.locator('[data-action="questions.view"][data-arg="gallery"]').click()
     cards = page.locator(".qlb-gcard")
     expect(cards).to_have_count(3)
+    expect(cards.first.locator("time")).to_have_count(0)
+    page.locator("#qlb-layout-btn").click()
+    page.locator('[data-change="questions.galleryDetail"]').check()
+    page.keyboard.press("Escape")
     expect(cards.first.locator("time")).to_have_text(today.isoformat())
     page.locator('#qlb-drawer [data-action="questions.saveView"]').click()
     dialog = page.get_by_role("dialog")
@@ -116,7 +123,7 @@ def library_flow(page, base, today, questions):
 
 def schedule_flow(page, base, today, questions):
     open_app(page, base, "schedule")
-    page.locator(".schd-cand").first.wait_for()
+    page.locator(".schd-cand").first.wait_for(state="attached")
     mode = show_date_editor(page, "schedule")
     page.locator("#rec-subject-v2").select_option("数学")
     page.locator('.schd-lblf[data-arg="日期复盘"]').click()
@@ -126,7 +133,8 @@ def schedule_flow(page, base, today, questions):
     mode.select_option("7days")
     rows = page.locator(".schd-cand")
     expect(rows).to_have_count(2)
-    assert rows.evaluate_all("rows => rows.map(row => row.dataset.key)") == [questions[name]["uid"] for name in ("recent", "edge")]
+    assert rows.evaluate_all("rows => rows.map(row => row.querySelector('.schd-cand__uid').textContent)") == [questions[name]["uid"] for name in ("recent", "edge")]
+    assert rows.evaluate_all("rows => rows.map(row => row.dataset.key)") == [questions[name]["question_id"] for name in ("recent", "edge")]
     rows.last.get_by_role("checkbox").check()
     mode.select_option("custom")
     same_day = (today - timedelta(days=1)).isoformat()

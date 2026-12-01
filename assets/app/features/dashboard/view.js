@@ -1,4 +1,3 @@
-import { questionPips } from '../../ui/question-pips.js';
 /**
  * 仪表盘：视图模板（只产出 html``，由 index.js 用 morph 写入 #panel-dashboard）。
  * 次序只回答「今天做什么」：今天 → 行动推荐 → 概览 → 近 30 天 / 最薄弱的科目 → 最近动态。
@@ -29,12 +28,11 @@ function today(t, err) {
   <div class="dsh-today__acts">${button({ label: '重新加载', variant: 'primary', icon: 'refresh', action: 'dashboard.retry' })}</div>
 </section>`;
   }
-  const side = html`<p class="dsh-today__note">${t.note}</p>${t.pips.length ? questionPips(t.pips) : ''}`;
+  const side = html`<p class="dsh-today__note" data-today-composition>${t.note}</p>${t.empty ? '' : html`<div class="dsh-today__progress"><p data-today-completion>${t.completion}</p><progress class="ui-progress" data-today-progress aria-label="今天的完成进度" max="100" value="${t.progress}"></progress></div>`}`;
   return html`<section class="dsh-today" data-key="today" aria-label="今天">
   <div class="dsh-today__main">
     <p class="dsh-today__date">${t.stamp}</p>
     <p class="dsh-today__num"><span class="dsh-today__value">${t.target}</span><span class="dsh-today__unit">${t.empty ? '题库还是空的' : '题今日建议'}</span></p>
-    ${t.empty ? '' : tag({ label: `已完成 ${t.done} 题`, tone: 'info' })}
   </div>
   <div class="dsh-today__side">${side}</div>
   <div class="dsh-today__acts">${actionButtons(t.actions, 'today', 'md')}</div>
@@ -42,12 +40,13 @@ function today(t, err) {
 }
 
 function planCard(plan, showAll) {
+  if (!plan.length) return '';
   const { rows, hidden, collapsible } = visiblePlan(plan, showAll);
   const more = hidden > 0
     ? button({ label: `还有 ${hidden} 条建议`, iconRight: 'chevron-down', size: 'sm', variant: 'ghost', action: 'dashboard.more', block: true })
     : collapsible ? button({ label: '收起', iconRight: 'chevron-up', size: 'sm', variant: 'ghost', action: 'dashboard.more', block: true }) : '';
   return html`<section class="dsh-card dsh-plan" data-key="plan" aria-labelledby="dsh-plan-title">
-  <div class="dsh-card__head"><h2 class="dsh-card__title" id="dsh-plan-title">行动推荐</h2><p class="dsh-card__sub">按当前题库状态排的优先级，从上往下做。</p></div>
+  <div class="dsh-card__head"><h2 class="dsh-card__title" id="dsh-plan-title">行动推荐</h2><p class="dsh-card__sub">把没掌握的地方弄明白。</p></div>
   <ol class="dsh-plan__list">${each(rows, row => row.key, (row, i) => html`<li class="dsh-act" data-key="${row.key}" data-level="${row.level}">
     <span class="dsh-act__icon" aria-hidden="true">${icon(row.icon)}</span>
     <div class="dsh-act__body">
@@ -63,7 +62,9 @@ function planCard(plan, showAll) {
 
 function kpiStrip(rows) {
   return html`<section class="dsh-kpis" data-key="kpis" aria-label="题库概览">
-  <dl class="dsh-kpis__list">${each(rows, r => r.key, r => html`<div class="dsh-kpi" data-key="${r.key}"><dt>${r.label}</dt><dd><span class="dsh-kpi__value">${r.value}</span>${r.hint ? html`<span class="dsh-kpi__hint">${r.hint}</span>` : ''}</dd></div>`)}</dl>
+  <dl class="dsh-kpis__list">${each(rows, r => r.key, r => html`<div class="dsh-kpi" data-key="${r.key}"><dt>${r.label}</dt><dd>${r.action
+    ? html`<button type="button" class="dsh-kpi__open" data-action="dashboard.${r.action}" aria-label="查看没掌握的 ${r.value} 道题"><span class="dsh-kpi__value">${r.value}</span>${icon('arrow-right')}</button>`
+    : html`<span class="dsh-kpi__value">${r.value}</span>`}${r.hint ? html`<span class="dsh-kpi__hint">${r.hint}</span>` : ''}</dd></div>`)}</dl>
   <div class="dsh-kpis__act">${button({ label: '重新扫描', icon: 'refresh', variant: 'ghost', size: 'sm', action: 'app.scan', title: '把在 Obsidian 里新增或改动的题目文件收进题库' })}</div>
 </section>`;
 }
@@ -83,9 +84,9 @@ function heatCard(h) {
 
 function weakCard(rows) {
   const body = rows.length
-    ? html`<ul class="dsh-weak">${each(rows, r => r.key, r => html`<li><button type="button" class="dsh-weak__row" data-action="dashboard.weak" data-arg="${r.key}" title="在题库里筛出该科目">
-      <span class="dsh-weak__name">${r.key}</span>${progress({ value: r.pct, max: 100, label: `${r.key} 掌握度`, tone: r.tone, size: 'sm' })}<span class="dsh-weak__pct">${r.pct}%</span><span class="dsh-weak__count">${r.count} 题</span>
-    </button></li>`)}</ul><p class="dsh-card__foot">按掌握度排序，已练样本 ≥ 5 才纳入。点一行跳到题库对应筛选。</p>`
+    ? html`<ul class="dsh-weak">${each(rows, r => r.key, r => html`<li><button type="button" class="dsh-weak__row" data-action="dashboard.weak" data-arg="${r.key}" title="${r.key}：已练 ${r.count} 题，没掌握 ${r.low} 道；在题库查看">
+      <span class="dsh-weak__name">${r.key}</span>${progress({ value: r.pct, max: 100, label: `${r.key} 掌握度`, tone: r.tone, size: 'sm' })}<span class="dsh-weak__pct">${r.pct}%</span><span class="dsh-weak__count">没掌握 ${r.low} 道</span>
+    </button></li>`)}</ul><p class="dsh-card__foot">按平均掌握度排序，已练样本 ≥ 5 才纳入。点一行查看该科目没掌握的题。</p>`
     : empty({ icon: 'chart', title: '还没有已练样本 ≥ 5 的科目', hint: '某个科目练过 5 道题后，这里按掌握度从低到高排出来。', compact: true });
   return html`<section class="dsh-card" data-key="weak" aria-labelledby="dsh-weak-title">
   <div class="dsh-card__head"><h2 class="dsh-card__title" id="dsh-weak-title">最薄弱的科目</h2></div>${body}

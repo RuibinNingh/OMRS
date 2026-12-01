@@ -13,17 +13,17 @@ export const FIELDS = [
   ['diffMin', '难度 ≥'], ['diffMax', '难度 ≤'], ['masteryMin', '掌握度 ≥'], ['masteryMax', '掌握度 ≤'],
 ];
 export const DUE_OPTIONS = [['', '全部复习状态'], ['due', '需复习'], ['3days', '3 天内'], ['7days', '7 天内'], ['future', '之后'], ['new', '新题']];
-export const SORT_OPTIONS = [['priority', '按推荐方式'], ['mastery-asc', '掌握度从低到高'], ['mastery-desc', '掌握度从高到低'], ['diff-asc', '难度从低到高'],
+export const SORT_OPTIONS = [['value-desc', '价值 ↓'], ['priority', '按推荐方式'], ['mastery-asc', '掌握度从低到高'], ['mastery-desc', '掌握度从高到低'], ['diff-asc', '难度从低到高'],
   ['diff-desc', '难度从高到低'], ['date-desc', '最近复习优先'], ['due-asc', '到期日从近到远'], ['due-desc', '到期日从远到近'], ...ENTRY_DATE_SORTS];
 export const MODE_OPTIONS = [['balanced', '均衡复习'], ['due', '需复习优先'], ['weak', '薄弱优先']];
 export const VIEW_KEY = 'omrs-schedule-view';
 
 export const emptyFilters = () => ({ subject: '', text: '', mode: 'balanced', category: '', ktag: '', tag: '', due: '', diffMin: '', diffMax: '',
-  masteryMin: '', masteryMax: '', sort: 'priority', labelMode: 'any', labels: [], ...ENTRY_DATE_DEFAULTS });
+  masteryMin: '', masteryMax: '', sort: 'value-desc', labelMode: 'any', labels: [], ...ENTRY_DATE_DEFAULTS });
 
 export const arrange = {
   data: null, selected: new Map(), onlySelected: false, loading: false, error: '', submitting: false, notice: '',
-  view: 'list', filters: emptyFilters(), dateDraft: null, more: false, seq: 0,
+  view: 'list', filters: emptyFilters(), dateDraft: null, manual: false, more: false, seq: 0,
 };
 
 export function readView(storage) { try { return storage?.getItem(VIEW_KEY) === 'gallery' ? 'gallery' : 'list'; } catch (error) { return 'list'; } }
@@ -35,7 +35,7 @@ const num = (value, fallback) => (value === '' || value == null ? fallback : Num
 export function sharedFilters(f, today) {
   return { text: String(f.text || '').trim().toLowerCase(), subject: f.subject, category: f.category, tag: f.tag, knowledgeTag: f.ktag,
     labels: [...(f.labels || [])], labelMode: f.labelMode || 'any', difficultyMin: num(f.diffMin, 1), difficultyMax: num(f.diffMax, 10),
-    masteryMin: num(f.masteryMin, null), masteryMax: num(f.masteryMax, null), dueFilter: f.due, suspended: '', sort: f.sort || 'priority',
+    masteryMin: num(f.masteryMin, null), masteryMax: num(f.masteryMax, null), dueFilter: f.due, suspended: '', sort: f.sort || 'value-desc',
     entryDateRange: entryDateRange(f, today) };
 }
 
@@ -136,6 +136,12 @@ export function mergeSelection(selected, items) {
   const out = new Map(selected);
   for (const item of items) out.set(questionKey(item), item);
   return out;
+}
+
+/** 今日成员只在候选的展示副本排末，原候选／今日响应与复选框选择均独立。 */
+export function candidateDisplayOrder(items, todayItems) {
+  const today = new Set((todayItems || []).map(questionKey));
+  return [...items].sort((a, b) => Number(today.has(questionKey(a))) - Number(today.has(questionKey(b))));
 }
 export const estimateMinutes = items => items.reduce((sum, i) => sum + Math.max(3, Math.round((Number(i.difficulty) || 5) * 1.5)), 0);
 export const hiddenSelected = (selected, filtered) => { const shown = new Set(filtered.map(questionKey)); return [...selected.keys()].filter(uid => !shown.has(uid)).length; };

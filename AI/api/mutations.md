@@ -64,7 +64,7 @@
 ```
 
 `sub_score` 范围 0–10，越大越熟练。
-`source` 可选，取值 `due` / `proficiency` / `instant` / `manual` / `legacy_unknown`。若 `session_id` 对应持久化 Session，则优先使用 Session 中保存的来源；无 Session 的即时练习可逐题传 `source` 以保留 SM-2 策略差异。
+`source` 可选，取值 `due` / `proficiency` / `instant` / `manual` / `legacy_unknown`。若 `session_id` 对应持久化 Session，则优先使用 Session 中保存的来源；无 Session 的即时练习可逐题传 `source` 以保留来源；掌握度与记忆转换不按来源使用不同公式。
 
 **响应：** 每条反馈返回 `label`、`old_mastery`、`new_mastery`、`mastery_semantics=answer-v1`、`tag`、`source`、`new_interval`、`new_due_date`、`revive_stage`（普通题0、击杀题1–5）。old/new为作答前后真实掌握度，首练前为null。`pre_recall/post_recall` 独立保留练前及练后一天的记忆预测。一次高分答对立即击杀；低分答对或答错退出击杀，日期与记忆状态由共享转换计算。旧持久回执不补标记或改写，重试仍复用原结果；页面对无标记的掌握度显示“—”并刷新当前快照。
 

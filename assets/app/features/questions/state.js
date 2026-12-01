@@ -305,13 +305,14 @@ export function statusOf(item) {
 export { reviewCycle as reviveOf } from '../../domain/question/review-cycle.js';
 export const masteryPct = item => { const value = masteryOf(item); return value == null ? null : value === 1 ? 100 : Math.floor(clamp(value, 0, 1) * 100 + 1e-9); };
 export const masteryTone = value => (value >= 0.8 ? 'success' : value >= 0.4 ? 'warning' : 'danger');
-/** 画廊卡只在「异常」时亮标：停用 / 复燃 / 逾期 / 今日 / 顽固；显示元数据时另给「N 天后」。 */
-export function galleryFlags(item, days, detail) {
+/** 到期统一放脚注；题头保留停用、击杀复核与顽固等状态。 */
+export function galleryFlags(item) {
   const flags = [];
+  const cycle = reviewCycle(item);
   if (item.suspended) flags.push({ text: '停用', tone: 'muted' });
-  else if (reviewCycle(item)) { const cycle = reviewCycle(item); flags.push({ text: cycle.label, tone: item.is_revived ? 'info' : 'muted', title: cycle.title }); }
-  else if (days != null && days <= 0) { const due = dueInfo(days); flags.push({ text: due.text, tone: due.tone === 'overdue' ? 'danger' : 'warning' }); }
-  else if (detail && days != null) flags.push({ text: `${days} 天后`, tone: 'muted' });
+  else if (cycle) {
+    flags.push({ text: `已击杀 · ${cycle.shortDate ? `${cycle.shortDate}复核` : '日期未记录'}`, tone: item.is_revived ? 'info' : 'muted', title: cycle.title });
+  } else if (String(item.tag || '').includes('易错')) flags.push({ text: '易错坑', tone: 'warning' });
   if (item.is_leech) flags.push({ text: '顽固', tone: 'warning' });
   return flags;
 }
@@ -319,7 +320,7 @@ export function galleryFlags(item, days, detail) {
 export function galleryCardOpts(prefs) {
   const compact = prefs.density === 'compact';
   const clampLines = prefs.galleryDetail ? (compact ? 6 : 8) : (compact ? 3 : 5);
-  return { layout: 'stack', showMeta: false, showAnswer: false, showNotes: false, showHistory: false, actions: [], bare: true, clamp: clampLines };
+  return { layout: 'stack', showMeta: false, showAnswer: false, showNotes: false, showHistory: false, showCreation: false, actions: [], bare: true, clamp: clampLines };
 }
 export function rowMenuItems(item) {
   return [

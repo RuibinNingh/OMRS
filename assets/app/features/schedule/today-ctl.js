@@ -16,7 +16,7 @@ function welcomeDismissed(date) {
 }
 
 export function createToday({ root, paint, filters, filterProblem, onSuspended, onCapacity, isSubmitting }) {
-  const state = { data: null, loading: false, error: false, showLoading: false, count: null, draft: '', inputError: '', dismissed: false, zero: false, leaving: [], folded: new Set() };
+  const state = { data: null, loading: false, error: false, showLoading: false, count: null, draft: '', inputError: '', dismissed: false, zero: false, leaving: [], folded: new Set(), expanded: '', tipsOpen: false, rhythmDate: '' };
   const suspending = new Set();
   let seq = 0;
   let debounce = 0;
@@ -67,6 +67,7 @@ export function createToday({ root, paint, filters, filterProblem, onSuspended, 
     if (!state.error) {
       fadeRemoved(response.data.today);
       state.data = response.data.today;
+      if (!state.data.items.some(item => questionKey(item) === state.expanded)) state.expanded = '';
       lastCount = state.count;
       const { date, suggested_count: suggested } = state.data.plan;
       const current = state.count ?? suggested;
@@ -152,12 +153,12 @@ export function createToday({ root, paint, filters, filterProblem, onSuspended, 
   function showPip(key) {
     const item = state.data?.items.find(i => questionKey(i) === key);
     if (!item) return;
+    state.folded.delete(item.group);
+    state.expanded = key;
+    paint();
     const card = root.ownerDocument.getElementById(todayCardId(item));
     if (!card) return;
-    const group = card.closest('details');
-    state.folded.delete(item.group);
-    if (group) group.open = true;
-    card.focus({ preventScroll: true });
+    card.querySelector('[data-action="schedule.todayExpand"]')?.focus({ preventScroll: true });
     card.scrollIntoView({ block: 'nearest' });
   }
 
@@ -192,9 +193,22 @@ export function createToday({ root, paint, filters, filterProblem, onSuspended, 
       if (open) state.folded.delete(group); else state.folded.add(group);
       paint();
     },
+    expand(key) {
+      if (!state.data?.items.some(item => questionKey(item) === key)) return;
+      state.expanded = state.expanded === key ? '' : key;
+      paint();
+    },
+    warnings(event) {
+      event?.preventDefault();
+      state.tipsOpen = !state.tipsOpen;
+      paint();
+    },
+    day(date) { state.rhythmDate = state.rhythmDate === date ? '' : date; paint(); },
     pip: showPip,
     tips() {
-      const tips = root.querySelector('#today-tips');
+      state.tipsOpen = true;
+      paint();
+      const tips = root.querySelector('#today-tips > summary');
       tips?.focus({ preventScroll: true });
       tips?.scrollIntoView({ block: 'nearest' });
     },
