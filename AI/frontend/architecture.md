@@ -123,7 +123,7 @@ assets/app/
 
 外壳把 `{ bus, store, router, emit }` 作为只读的 `window.__omrs` 暴露，供领域模块跳页、少数页面动作和浏览器测试使用；页面挂载时直接接收 `ctx = { bus, store, router }`。生产代码不注入 `DATA`、`SESSIONS`、`QUESTION_CACHE` 或 `switchTab` 等旧全局。
 
-- `domain/data.js` 唯一持有 `/api/stats`：成功发布 `data`，外壳同步 `store.data`；失败留旧快照（首次为空），并发最多补拉一次，错误见 `lastError()`。仪表盘只读历史摘要和按需推荐；抽屉原位重试，卸载作废响应。
+- `domain/data.js` 持有 `/api/stats`：发布 `data`，外壳同步 `store.data`；失败留旧快照（首次为空），并发最多补拉一次，错误见 `lastError()`。仪表盘按需只读推荐，展开历史摘要核对有效结果；抽屉原位重试，卸载作废响应。
 - 共享题目 Markdown 使用 `domain/question/markdown-emphasis.js` 识别成对双星号；完整正文生成加粗节点，纯文本摘要使用同一识别结果。离线导出内联此模块。
 - `domain/sessions.js` 持有列表、反馈计划、详情、删除、暂停、跳过和结单。列表包含全部停用的活动计划。读取只认最新响应并发布 `sessions`，写回 Session 快照后旧列表请求失效，失败保留快照。规则见 `AI/frontend/review.md`。
 - `domain/labels/` 持有标记定义、芯片、选择器和管理弹层；写入后通过 `labels`、`questions:render`、`schedule:render`、`feedback:render`、`board:reload` 通知已挂载页面。`domain/items.js` 集中题库、练习和导出的筛选语义与到期天数；`domain/entry-date.js` 提供题库和调度共用的录入日期解析、筛选、排序与自定义草稿规则。

@@ -102,8 +102,11 @@ def run_main(page, base, port, results):
     correct = sum(bool(fb["is_correct"]) for fb in expected[1:])
     wrong = len(expected) - 1 - correct
     chip = f"{correct} 对 · {wrong} 错"
-    check("仪表盘最近动态读取撤销后的批次统计", wait(page, "a => document.querySelector(`.dsh-recent__row[data-key='${a.id}'] .ui-tag`)?.textContent === a.chip",
-                                                   {"id": commit_id, "chip": chip}), chip)
+    page.locator(f".dsh-recent__row[data-key='{commit_id}'] summary").click()
+    check("仪表盘展开成果读取撤销后的批次统计", wait(page, """a => {
+      const row = document.querySelector(`.dsh-recent__row[data-key='${a.id}']`);
+      return row?.querySelector('details')?.open && row.querySelector('.dsh-recent__detail p')?.textContent === a.result;
+    }""", {"id": commit_id, "result": f"提交时 {chip} · 1 条已撤销"}), chip)
     page.evaluate("location.hash = '#/history'")
     page.click(f'.hvw-node[data-seq="{seq}"] .hvw-row')
     wait(page, "() => document.querySelector('#history-learning-panel .hvw-ops')")
