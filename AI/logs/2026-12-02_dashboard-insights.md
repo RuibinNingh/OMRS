@@ -2,7 +2,7 @@
 
 > **任务**
 > - 标识：dashboard-insights
-> - 状态：进行中
+> - 状态：已交付
 
 ## 背景
 
@@ -14,7 +14,7 @@
 
 ## 影响文件
 
-已用git diff --name-status及git status --short复核。业务变化在omrs/stats.py与assets/app/features/dashboard/，新增details.js和insights-view.js；tests/test_dashboard_stats.py、tests/app/dashboard.test.mjs及tests/e2e/dashboard.py验证数据、下钻、重试与响应式。同步AI/api.md、api/queries.md、frontend/dashboard.md、records.md、architecture.md与design-system.md。版本五处与AI/changelog.md同步；AI/routes.md和AI/logs/log.md由门禁生成，本日志记录发布状态。
+已用git diff --name-status及git status --short复核。业务变化在omrs/stats.py与assets/app/features/dashboard/，新增details.js和insights-view.js；tests/test_dashboard_stats.py、tests/app/dashboard.test.mjs及tests/e2e/dashboard.py验证数据、下钻、重试与响应式，tests/e2e/history.py适配展开成果的原计数断言。同步AI/api.md、api/queries.md、frontend/dashboard.md、records.md、architecture.md与design-system.md。版本五处与AI/changelog.md同步；AI/routes.md和AI/logs/log.md由门禁生成。本次发布同步AI/environment.md、计划索引和mastery-value/progress.md的现行推送／生产事实，保留旧发布记录原文。
 
 ## 已执行验证
 
@@ -30,6 +30,16 @@ git diff --check通过。文档门禁因接口引用变化要求重新生成AI/r
 
 历史联动适配后实跑29/29通过，题库与调度归档计数分别为113/113、55/55。此轮只改历史测试、架构说明与本进行中日志，产品源码保持69c889c逐字节不变；新归档将对未变检查复用已执行证据，并明确标记来源，重新执行文档、历史及此前未跑的复盘门禁。
 
+48a0c79已推送GitHub并归档到/root/workspace/apps/releases/omrs-48a0c79。11组门禁按有效证据全部通过：UI0违规、对比度58、Node665、后端36、组件38、仪表盘40、题库113、调度55共8组复用初始候选的实际执行记录，Git差异仅3个测试／文档文件且两份1820源码归档逐字节核对，reuse_proof和reused_from明确记录来源；文档184份、历史29项和复盘34项在最终归档实跑通过，未将复用记成再次执行。
+
+13:57:19（上海时间）停服保全并核验1655文件与9个非空SQLite库，源码切换及首轮核验7.74秒。当前主站v2.18.1、真实cwd为omrs-48a0c79；389道在用题保持，57张原业务表的全部业务列与1471个受保护正文／附件／配置文件相同，Ledger链头不变，7组同日推荐完全一致。10个存储快照中有1个空SQLite占位，业务表计数排除占位后为57（初始私有输出误计58，count-correction.json明确纠正）；未发生数据迁移或备份回灌。
+
+最终再次核验1820源码文件、8项版本化资源字节与immutable／ETag304；运行产生的Python缓存独立识别，不混作源码。原业务列、正文与配置在浏览器检查后仍一致。主站、作业帮与框选active/running，邻居PID与模型／其他控制配置保持，主站错误级日志0。11项生产Nginx检查通过，公网HTTPS首页200，匿名业务API、MCP及受保护资源401。
+
+生产已登录主页首轮尝试超时，诊断确认实际重定向到PIN入口，脚本错误0、没有写请求，不算主页验收通过。保留production_browser.app-attempt.py、production-browser.app-attempt.log与browser-diagnose.json；随后仅对本机／生产Nginx的PIN入口执行浅深×桌面／手机8场景32项真实浏览器检查，全部通过，写请求0。完整主页40项与相关跳转在候选归档的临时Vault验证，未在生产猜测PIN、伪造会话或创建学习数据。
+
+发布与最终核验的全部私有证据在/root/workspace/apps/releases/OMRS-dashboard-v2181-yVN90y/：result.json、gates.json、release-state.json（含reuse_proof）、backup.json、final-audit.json与production-browser.json；initial-candidate/保留首次失败归档、所有已执行门禁及原日志。实现提交69c889c、历史联动适配48a0c79均已合入main并推送GitHub；收尾文档随当前提交同步。
+
 ## 未执行验证
 
-实体iOS/Android与真实打印出纸未验证；本次没有修改打印、模型或付费服务，不运行真实模型材料。完整后端1321项未用生产解释器整轮重跑，已对唯一依赖失败项及受影响19项复验。尚未发布生产；下一步提交历史联动适配、同步main与GitHub，并按新提交精确归档复验后发布，发布事实继续更新本日志。
+实体iOS/Android与真实打印出纸未验证；本次没有修改打印、模型或付费服务，不运行真实模型材料。完整后端1321项未用生产解释器整轮重跑，已对唯一依赖失败项及受影响19／36项复验。未持有生产PIN会话，因此生产已登录仪表盘未实际交互，明确以精确归档的隔离验收与生产源码／资源／只读数据核验为证据。无遗留实现或发布阻断；下一步为正常登录刷新查看与生产观察。
