@@ -28,7 +28,7 @@ AUDIT = """(minTarget) => {
   const shown = [...root.querySelectorAll('*')].filter(e => e.offsetParent);
   const txt = e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
   const sizes = [...new Set(shown.filter(txt).map(e => parseFloat(getComputedStyle(e).fontSize)))].sort((a, b) => a - b);
-  const hit = e => e.tagName === 'BUTTON' || e.tagName === 'SELECT' || e.getAttribute('role') === 'button'
+  const hit = e => e.tagName === 'BUTTON' || e.tagName === 'SELECT' || e.tagName === 'SUMMARY' || e.getAttribute('role') === 'button'
     || (e.tagName === 'A' && e.hasAttribute('href')) || e.hasAttribute('onclick') || e.hasAttribute('data-action');
   const small = shown.filter(hit).filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height < minTarget; })
     .map(e => `${e.className}:${Math.round(e.getBoundingClientRect().height)}`);
@@ -102,18 +102,19 @@ def run_numbers(page, base, results):
     want = ev("DATA.review_alert.plan")
     got = ev("""() => ({ target: Number(document.querySelector('.dsh-today__value').textContent),
       completion: document.querySelector('[data-today-completion]').textContent,
-      composition: document.querySelector('[data-today-composition]').textContent,
+      composition: [...document.querySelectorAll('[data-today-composition] button')].map(button =>
+        [button.dataset.arg, button.querySelector('span').textContent, Number.parseInt(button.querySelector('strong').textContent)]),
       progress: document.querySelector('[data-today-progress]').value,
       pips: document.querySelectorAll('.dsh-today .ui-question-pips').length })""")
     target, done, comp = want["suggested_count"], want["capacity"]["today_done"], want["composition"]
     completion = (f"今天无需新增计划 · 已完成 {done} 题" if target == 0 else
                   f"已完成 {done} 题，超出 {done - target}" if done > target else f"已完成 {done} / {target}")
-    composition = " · ".join(f"{label} {count}" for label, count in (
-        ("新题", comp.get("new_fresh", 0) + comp.get("new_backlog", 0)), ("复习", comp.get("review", 0)),
-        ("击杀复核", comp.get("killed_review", 0)), ("重练", comp.get("relearn", 0)), ("提前巩固", comp.get("early", 0)),
-    ) if count > 0) or "今天暂无新增题目"
+    composition = [[kind, label, count] for kind, label, count in (
+        ("new", "新题", comp.get("new_fresh", 0) + comp.get("new_backlog", 0)), ("review", "复习", comp.get("review", 0)),
+        ("killed_review", "击杀复核", comp.get("killed_review", 0)), ("relearn", "重练", comp.get("relearn", 0)), ("early", "提前巩固", comp.get("early", 0)),
+    ) if count > 0]
     expected_progress = min(100, max(0, done / target * 100)) if target else 0
-    check("「今天」建议、完成、非零组成文字和有界进度均读取后端，不再显示题位点阵",
+    check("「今天」建议、完成、非零分项入口和有界进度均读取后端，不再显示题位点阵",
           got == {"target": target, "completion": completion, "composition": composition, "progress": expected_progress, "pips": 0}, [got, want])
     kp = ev("Object.fromEntries([...document.querySelectorAll('.dsh-kpi')].map(e => [e.dataset.key, e.querySelector('.dsh-kpi__value').textContent]))")
     data = ev("({ total: DATA.total, killed: DATA.killed, attacking: DATA.attacking, avg: DATA.avg_mastery, low: DATA.low_mastery, suspended: DATA.suspended })")
@@ -207,6 +208,10 @@ def run_navigation(page, base, port, results):
           after["pending_in_plans"] >= len(uids) and after["suggested_count"] <= before["suggested_count"]
           and ev("Number(document.querySelector('.dsh-today__value').textContent)") == after["suggested_count"]
           and page.locator('.dsh-act[data-key="pending_feedback"]').count() == 0, after)
+    page.locator('.dsh-today__acts .ui-btn--primary').click()
+    check("有真实待录计划时主按钮继续该计划的反馈录入",
+          wait(page, "() => location.hash === '#/feedback' && document.querySelector('#panel-feedback')?.textContent.includes('反馈')"))
+    home(page, base)
     wait(page, "() => document.querySelectorAll('.dsh-recent__row').length > 0")
     page.click('.dsh-recent .dsh-recent__row >> nth=0')  # 行本身不可点：点了不跳转
     page.get_by_role("button", name="完整时间线", exact=True).click()
@@ -214,6 +219,74 @@ def run_navigation(page, base, port, results):
     home(page, base)
     ev("__omrs.emit('ledger:tz')")
     check("Ledger 时区变化（bus 'ledger:tz'）后最近动态仍在", wait(page, "() => document.querySelectorAll('.dsh-recent__row').length > 0"))
+
+
+def run_insights(page, base, port, results):
+    def check(name, ok, detail=""):
+        results.append((name, bool(ok), str(detail)))
+
+    home(page, base)
+    stats = http(port, "/api/stats")
+    day, activity = next((key, row) for key, row in reversed(list(stats["daily_activity"].items())) if row["count"])
+    page.locator(f'[data-action="dashboard.day"][data-arg="{day}"]').click()
+    check("点击活动日期显示该业务日真实次数、对错与科目",
+          f'{activity["count"]} 次练习' in page.locator('.dsh-day-detail').inner_text()
+          and f'{activity["correct"]} 对' in page.locator('.dsh-day-detail').inner_text())
+    page.locator('[data-action="dashboard.dayQuestions"]').click()
+    page.locator('.ui-drawer .dsh-detail-list').wait_for()
+    check("日期清单展示真实稳定身份且最多5题",
+          page.locator('.ui-drawer [data-action="dashboard.question"]').count() == len(activity["questions"]))
+    page.locator('.ui-drawer [data-action="dashboard.question"]').first.click()
+    page.locator('#modal .qv').wait_for()
+    check("日期清单可以打开真实题目详情", page.locator('#modal').is_visible())
+    page.keyboard.press('Escape')
+    page.locator('#modal').wait_for(state='detached')
+    page.keyboard.press('Escape')
+    page.locator('.ui-drawer').wait_for(state='detached')
+    empty_day = next(key for key, row in stats["daily_activity"].items() if not row["count"])
+    page.locator(f'[data-action="dashboard.day"][data-arg="{empty_day}"]').click()
+    check("零练习日期有明确空态且不显示别日题目入口",
+          '当天暂无练习记录' in page.locator('.dsh-day-detail').inner_text()
+          and page.locator('[data-action="dashboard.dayQuestions"]').count() == 0)
+
+    subject = '仪表盘薄弱科目'
+    page.locator(f'[data-action="dashboard.subject"][data-arg="{subject}"]').click()
+    row = page.locator('[data-action="dashboard.category"]').first
+    category = row.locator('span').first.inner_text()
+    expected = sorted(item['uid'] for item in stats['items'] if item.get('subject') == subject
+                      and item.get('category') == category and not item.get('suspended')
+                      and item.get('mastery') is not None and item['mastery'] < .4)
+    row.press('Enter')
+    wait(page, "() => location.hash === '#/questions' && document.querySelector('[data-q-row]')")
+    shown = page.evaluate("[...document.querySelectorAll('#panel-questions [data-q-row]')].map(e=>e.dataset.qRow).sort()")
+    check("分类键盘入口同时限定科目与分类，严格低掌握且清除冲突筛选", shown == expected, [shown, expected])
+
+    home(page, base)
+    button = page.locator('[data-action="dashboard.composition"]').first
+    kind = button.get_attribute('data-arg')
+    recommended = http(port, '/api/recommend?due_count=0&prof_count=0')['today']['items']
+    expected = [item for item in recommended if ('new' if item['kind'] in ('new_fresh', 'new_backlog') else item['kind']) == kind]
+    page.route('**/api/recommend?*', lambda route: route.fulfill(status=500, content_type='application/json', body='{"msg":"临时不可读"}'))
+    button.click()
+    page.locator('.ui-drawer [data-action="dashboard.retryRecommendation"]').wait_for()
+    check("建议读取失败显示原因并提供重试", '临时不可读' in page.locator('.ui-drawer').inner_text())
+    page.unroute('**/api/recommend?*')
+    page.locator('[data-action="dashboard.retryRecommendation"]').click()
+    page.locator('.ui-drawer .dsh-detail-list').wait_for()
+    check("新增建议重试读取实际推荐，按真实kind合并新题，无伪造分项完成数",
+          page.locator('.ui-drawer [data-action="dashboard.question"]').count() == len(expected))
+    page.locator('.ui-drawer [data-action="dashboard.openReview"]').click()
+    check("建议清单可进入真实今日推荐", wait(page, "location.hash === '#/schedule'"))
+    home(page, base)
+    point = next(row for row in stats['forecast']['days'] if row['date'] > stats['review_alert']['plan']['date'])
+    page.locator(f'[data-action="dashboard.forecastDay"][data-arg="{point["date"]}"]').click()
+    check("未来负荷为明天起7日，详情取共享预测的到期数与独立容量",
+          page.locator('[data-action="dashboard.forecastDay"]').count() == 7
+          and point['date'] in page.locator('#dsh-forecast-detail').inner_text()
+          and f'旧题 {point["due"]} 题' in page.locator('#dsh-forecast-detail').inner_text())
+    page.locator('.dsh-recent details summary').first.click()
+    page.evaluate("__omrs.store.set({data:{...__omrs.store.get().data}})")
+    check("统计刷新保留最近成果的展开状态", page.locator('.dsh-recent details').first.get_attribute('open') is not None)
 
 
 def run_empty_and_error(browser, base_empty, results):
@@ -314,6 +387,7 @@ def main():
             page.on("pageerror", lambda e: errors.append(str(e)))
             guarded(results, "数据所有权", lambda: run_ownership(page, base, results))
             guarded(results, "数字与版式", lambda: run_numbers(page, base, results))
+            guarded(results, "仪表盘下钻", lambda: run_insights(page, base, port, results))
             guarded(results, "跳转", lambda: run_navigation(page, base, port, results))
             results.append(("桌面：页面脚本错误为 0", not errors, "; ".join(errors[:3])))
             ctx.close()
@@ -328,6 +402,10 @@ def main():
                     home(pg, base)
                     wait(pg, "() => document.querySelectorAll('.dsh-recent__row').length > 0")
                     a = pg.evaluate(AUDIT, target)
+                    evidence = os.environ.get('OMRS_E2E_SHOTS')
+                    if evidence:
+                        os.makedirs(evidence, exist_ok=True)
+                        pg.screenshot(path=os.path.join(evidence, f'dashboard-{theme}-{label}.png'), full_page=True)
                     ok = len(a["sizes"]) <= 6 and not a["small"] and not a["inline"] and not a["handlers"] and not a["overflow"]
                     results.append((f"审计 {label} · {'浅色' if theme == 'light' else '深色'}：字号 ≤6、可点目标 ≥{target}、无行内样式与 onclick、无横向溢出", ok, str(a)))
                     c.close()

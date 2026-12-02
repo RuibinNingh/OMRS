@@ -52,8 +52,8 @@ export function weakestGroup(items, field, minCount) {
   return rows.length > 1 ? rows[0] : null;
 }
 /** 题库预设会重置过滤条件；这里显式列出低掌握入口需要清除的冲突。 */
-export const lowMasteryPreset = (subject = '') => ({
-  'q-search': '', 'q-filter-subj': subject, 'q-filter-category': '', 'q-filter-ktag': '',
+export const lowMasteryPreset = (subject = '', category = '') => ({
+  'q-search': '', 'q-filter-subj': subject, 'q-filter-category': category, 'q-filter-ktag': '',
   'q-filter-tag': '', 'q-filter-due': '', 'q-filter-suspended': '',
   'q-filter-mastery-min': '0', 'q-filter-mastery-max': '100', 'q-filter-low-mastery': '1',
   'q-filter-entry-date': '', 'q-filter-entry-date-from': '', 'q-filter-entry-date-to': '',

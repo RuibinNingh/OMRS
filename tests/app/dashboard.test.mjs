@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildPlan, activeItems, daysSince, weakestGroup, recentReviewCount, daysSinceLastReview, dayKey, LEVELS, lowMasteryPreset } from '../../assets/app/features/dashboard/plan.js';
-import { todaySummary, kpis, heatmap, weakSubjects, visiblePlan, dateStamp, compositionRows } from '../../assets/app/features/dashboard/state.js';
+import { todaySummary, kpis, heatmap, weakSubjects, weakCategories, visiblePlan, dateStamp, compositionRows,
+  activityDay, forecastDays, recentAchievements } from '../../assets/app/features/dashboard/state.js';
 import { view } from '../../assets/app/features/dashboard/view.js';
 import { filtersFromFields } from '../../assets/app/features/questions/state.js';
 
@@ -157,4 +158,58 @@ test('日期和热力保持既有业务日语义，30格不受行动推荐去重
   assert.deepEqual(heat.ticks, ['8/27', '今天']);
   assert.equal(weakestGroup([item({})], 'subject', 3), null);
   assert.equal(visiblePlan([], false).rows.length, 0);
+});
+
+test('继续入口只接活动计划的真实pending，不把暂停、跳过或停用计入待录', () => {
+  const value = todaySummary(env({ items: [item({})], sessions: [
+    { session_id: 'paused', status: 'paused', progress: { pending: 9 } },
+    { session_id: 'done', status: 'active', progress: { pending: 0, skipped: 5 } },
+    { session_id: 'EXP-1', status: 'active', progress: { pending: 3 } },
+    { session_id: 'EXP-2', status: 'active', progress: { pending: 2 } },
+  ] }));
+  assert.equal(value.pending, 5);
+  assert.deepEqual(value.actions[0], { label: '继续已有计划 · 3 题待录', primary: true, go: 'feedback', session: 'EXP-1' });
+  assert.equal(value.actions[1].go, 'review');
+});
+
+test('分类按科目隔离，五个真实已练样本才纳入，原值排序且小于40%严格筛选', () => {
+  const group = (category, mastery, overrides = {}) => Array.from({ length: 5 }, (_, i) => item({ uid: `${category}${i}`, category, mastery, ...overrides }));
+  const rows = weakCategories([...group('甲', .4), ...group('乙', .3999), ...group('乙', 0, { subject: '物理' }),
+    ...group('丙', null, { recall: null }), item({ category: '乙', mastery: 0, suspended: true }),
+    item({ category: '乙', mastery: 0, archived: true })], '数学');
+  assert.deepEqual(rows.map(row => [row.key, row.pct, row.count, row.low]), [['乙', 39, 5, 5], ['甲', 40, 5, 0]]);
+  const preset = lowMasteryPreset('数学', '乙');
+  assert.deepEqual([preset['q-filter-subj'], preset['q-filter-category'], preset['q-filter-low-mastery']], ['数学', '乙', '1']);
+});
+
+test('零基期不造百分比，选中空活动日不借用今天题目，跨日无效选择回退到今天', () => {
+  const heat = heatmap({ [ago(0)]: 8 }, TODAY);
+  assert.equal(heat.change, '—');
+  const data = { daily_activity: { [ago(0)]: { count: 8, correct: 5, wrong: 3, subjects: { 数学: 8 }, questions: [{ uid: 'A' }], question_count: 1 } } };
+  assert.equal(activityDay(data, ago(1), heat).count, 0);
+  assert.deepEqual(activityDay(data, ago(1), heat).questions, []);
+  assert.equal(activityDay(data, '2020-01-01', heat).key, ago(0));
+  assert.equal(activityDay(data, ago(0), heat).correct, 5);
+});
+
+test('负荷只取明天起7天，变动容量保持独立，零负荷不产生NaN', () => {
+  const data = { forecast: { days: [
+    { date: ago(0), due: 999, cap: 10 },
+    ...Array.from({ length: 9 }, (_, i) => ({ date: dayKey(new Date(2026, 8, 26 + i)), due: i === 1 ? 12 : 0, cap: i === 1 ? 20 : 10 })),
+  ] } };
+  const model = forecastDays(data, TODAY, '2026-09-27');
+  assert.equal(model.days.length, 7);
+  assert.equal(model.selected, '2026-09-27');
+  assert.deepEqual([model.days[1].dueHeight, model.days[1].capHeight], [60, 100]);
+  assert.ok(model.days.every(row => Number.isFinite(row.dueHeight)));
+  assert.deepEqual(forecastDays({}, TODAY).days, []);
+});
+
+test('成果摘要只取未撤销反馈的提交时科目，不把当前分类和正文补作历史', () => {
+  const row = { seq: 2, commit_id: 'C2', source: 'api', commit_type: 'review.batch_submit', created_at: '2026-09-25T01:00:00Z',
+    payload: { feedbacks: [{ uid: 'A', subject: '数学', is_correct: true, question_summary: '<旧题>' }, { uid: 'B', subject: '物理', is_correct: false }] } };
+  const result = recentAchievements([row], { retracted_reviews: ['C2:0'] });
+  assert.equal(result[0].meta, '物理 1 题');
+  assert.deepEqual(result[0].snippets, []);
+  assert.equal(result[0].detail, '提交时 0 对 · 1 错 · 1 条已撤销');
 });

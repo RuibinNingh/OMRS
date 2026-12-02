@@ -34,9 +34,13 @@
 | `recent_activity` | object | 近30天每日反馈数 |
 | `mastery_histogram` | object | 10个区间的题数分布，其中 `90-100` 桶包含 `Mastery = 1.0` |
 | `daily_trend` | object | 近30天每日练习趋势 |
+| `daily_activity` | object | 含今天的30个业务日，键为ISO日期；每日 `count/correct/wrong`、当前 `subjects` 次数、去重 `question_count` 及最多5道最近题目 `questions`。样本含当前uid、稳定question_id、当前subject/category及当天count/correct；全量计数不受样本截断影响 |
+| `forecast` | object | 与 `/api/analytics` 共用到期预测；`days` 为含今天14日的date/due/cap序列，due为当日需复习旧题数，cap为独立预计练习量，另保留overdue、0–7、7+汇总 |
 | `scatter_data` | array | 每题的散点数据 |
 | `review_alert` | object | 今日计划摘要 `plan`、未练新题 `new_pending` 和旧题需复习统计。`overdue`、`due_today`、`due_next_3_days`（明天起 3 天）、`due_next_7_days`（明天起 7 天）、`due_within_3_days`、`due_within_7_days`、`low_mastery_not_due`；`total_due` 是记忆预测低于同一目标的旧题数，与统计和复盘共享定义。另提供 `urgent`、`warning`、`cold`、`leech` |
 | `items` | array | 所有未归档题目条目（含停用题），每条含 `entry_date`（Markdown 录入日期）与 `created_at`（首次 `question.create` / `question.create_external` 的 Ledger UTC 时间，旧迁移题为空），以及 `suspended`、`fail_count`（累计答错次数）、`wrong_streak`（最近连续答错次数）、`is_leech`（未击杀且连错达到阈值，默认 3 次）与复燃字段 `is_revived` / `kill_count` / `revive_stage` / `revive_anchor_at` / `dormant_days` / `next_revive_date`（见 AI/algorithm.md）；停用题只用于题库管理，不参与统计/调度；该端点不返回 `images`，需要图片名时使用 `/api/question` 或 `/api/analytics` |
+
+三组活动字段均从有效反馈投影的 `review_date` 汇总，旧记录回退到Date；窗口为今天往前29天，不含未来记录。仅计当前在用题，稳定身份优先于旧UID，修订、撤销和恢复反映到次数与对错。科目、分类及清单题面是当前信息，历史提交时的快照另由历史接口提供。数据为只读派生，不追加Ledger或改变调度。
 
 ---
 

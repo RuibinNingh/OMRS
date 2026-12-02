@@ -24,6 +24,49 @@ from .scheduling import (
 )
 
 
+def _activity_summary(history, items, today):
+    """按有效作答的业务日期汇总；题目样本有界，改名按稳定身份解析。"""
+    by_id = {item["question_id"]: item for item in items if item.get("question_id")}
+    by_uid = {item["uid"]: item for item in items}
+    days = {}
+    questions = {}
+    identities = {}
+    for offset in range(29, -1, -1):
+        key = (today - datetime.timedelta(days=offset)).isoformat()
+        days[key] = {"count": 0, "correct": 0, "subjects": {}, "question_count": 0, "questions": []}
+        questions[key] = {}
+        identities[key] = set()
+    for log in reversed(history):
+        date = parse_date((log.get("review_date") or log.get("Date", ""))[:10])
+        key = date.isoformat() if date else ""
+        if key not in days:
+            continue
+        item = by_id.get(log.get("Question_ID")) if log.get("Question_ID") else by_uid.get(log.get("UID"))
+        if item is None:
+            continue
+        row = days[key]
+        correct = int(_safe_int(log.get("Is_Correct"), 0) == 1)
+        row["count"] += 1
+        row["correct"] += correct
+        subject = item["subject"] or "未分类"
+        row["subjects"][subject] = row["subjects"].get(subject, 0) + 1
+        identity = item.get("question_id") or item["uid"]
+        identities[key].add(identity)
+        if identity not in questions[key] and len(questions[key]) < 5:
+            questions[key][identity] = {
+                "uid": item["uid"], "question_id": item.get("question_id", ""),
+                "subject": item["subject"], "category": item["category"], "count": 0, "correct": 0,
+            }
+        if identity in questions[key]:
+            questions[key][identity]["count"] += 1
+            questions[key][identity]["correct"] += correct
+    for key, row in days.items():
+        row["wrong"] = row["count"] - row["correct"]
+        row["question_count"] = len(identities[key])
+        row["questions"] = list(questions[key].values())
+    return days
+
+
 @storage_read
 def get_stats(vault, subject=None):
     rows = mastery_rows(vault)
@@ -83,7 +126,7 @@ def get_stats(vault, subject=None):
                                                   _safe_int(row.get("Wrong_Streak"), 0))))
     active_items = [item for item in items if not item["suspended"]]
     reviewed = [item for item in active_items if item["recall"] is not None]
-    alert, _ = review_metrics(plan, active_items)
+    alert, forecast = review_metrics(plan, active_items)
 
     total = len(active_rows)
     killed = sum(is_killed_state(0, item["tag"]) for item in active_items)
@@ -110,14 +153,8 @@ def get_stats(vault, subject=None):
         difficulty = str(round(item["difficulty"]))
         diff_dist[difficulty] = diff_dist.get(difficulty, 0) + 1
 
-    recent = {}
-    for log in active_history:
-        dt = log.get("Date", "")[:10]
-        try:
-            if (today - datetime.date.fromisoformat(dt)).days <= 30:
-                recent[dt] = recent.get(dt, 0) + 1
-        except (ValueError, TypeError):
-            pass
+    activity = _activity_summary(active_history, active_items, today)
+    recent = {day: row["count"] for day, row in activity.items() if row["count"]}
 
     recall_histogram = {f"{i * 10}-{(i + 1) * 10}": 0 for i in range(10)}
     mastery_histogram = dict.fromkeys(recall_histogram, 0)
@@ -128,15 +165,7 @@ def get_stats(vault, subject=None):
             bucket = min(9, int(item["mastery"] * 10))
             mastery_histogram[f"{bucket * 10}-{(bucket + 1) * 10}"] += 1
 
-    daily_counts = {}
-    for log in active_history:
-        day = (log.get("review_date") or log.get("Date", ""))[:10]
-        if day:
-            daily_counts[day] = daily_counts.get(day, 0) + 1
-    daily_trend = {}
-    for offset in range(30):
-        day = datetime.date.fromordinal(max(1, today.toordinal() - 29 + offset)).isoformat()
-        daily_trend[day] = daily_counts.get(day, 0)
+    daily_trend = {day: row["count"] for day, row in activity.items()}
 
     scatter_data = [
         {key: item[key] for key in ("uid", "subject", "difficulty", "recall", "mastery", "decayed_mastery")}
@@ -156,6 +185,8 @@ def get_stats(vault, subject=None):
         "recall_histogram": recall_histogram,
         "mastery_histogram": mastery_histogram,
         "daily_trend": daily_trend,
+        "daily_activity": activity,
+        "forecast": forecast,
         "scatter_data": scatter_data,
         "review_alert": alert,
         "items": items,

@@ -9,6 +9,8 @@
 
 默认启动 `python omrs_engine.py --vault <path> serve -p 8471`。普通 Web 使用标准库 HTTP；`OMRSHandler.services` 为领域适配提供服务引用，已有 handler 方法名与服务替换测试接口保持可用。
 
+仪表盘从 `/api/stats` 同一快照读取近30天有效业务日活动与共享调度预测。`daily_activity` 提供每日次数、对错、当前科目和最多5道稳定身份题目样本；`forecast` 与复盘的预测口径一致，均不新增持久化记录，字段见 `AI/api/queries.md`。
+
 复习导出 `POST /api/export` 可返回服务端 A4 PDF 或自包含 HTML。二者共用选题及纸面参数。可选 `history` 参数控制练习历史位置、条数与标签，省略时关闭。正式题目按稳定身份读取有效反馈，字段与错误契约见 `AI/api/boards.md`。
 
 题目读模型提供独立的答案掌握度 `mastery`（新题null、已练0有效）、兼容别名 `decayed_mastery`、语义标记 `mastery_semantics=answer-v1`，以及池内基础价值 `value_pool/value_rank/value_score/value_reason/in_plan`。统计均值仅以已练在用样本为分母，空样本返回null，并给出 `mastery_sample_count`。

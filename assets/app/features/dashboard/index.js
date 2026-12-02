@@ -11,10 +11,11 @@ import { businessToday } from '../../core/date.js';
 import { itemsOf, dueDays } from '../../domain/items.js';
 import { listSessions } from '../../domain/sessions.js';
 import { reloadData, lastError } from '../../domain/data.js';
-import { fetchRecent, projectRecent } from '../../domain/history.js';
+import { fetchHistoryPage } from '../../domain/history.js';
 import { buildPlan, lowMasteryPreset } from './plan.js';
 import * as S from './state.js';
 import { view } from './view.js';
+import { createDetails } from './details.js';
 
 const s = S.state;
 let ctl = null;
@@ -23,6 +24,9 @@ function createController(root, ctx) {
   let recentToken = 0;
   let slow = 0;
   let today = null;
+  let selectedDay = null;
+  let categoryRows = [];
+  const details = createDetails();
 
   function env() {
     const data = ctx.store.get().data;
@@ -31,15 +35,25 @@ function createController(root, ctx) {
     const base = { items, data: data || {}, sessions: listSessions(), dueDays, today: now };
     s.plan = buildPlan(base);
     today = S.todaySummary(base);
+    const weak = S.weakSubjects(items);
+    if (!weak.some(row => row.key === s.subject)) s.subject = weak[0]?.key || '';
+    const heat = S.heatmap(data?.recent_activity, now);
+    selectedDay = S.activityDay(data, s.day, heat);
+    categoryRows = S.weakCategories(items, s.subject);
     const err = lastError();
     return {
       ready: !!data, error: err && !items.length ? err.message : '', today, plan: s.plan, showAll: s.showAll,
-      kpis: S.kpis(data), heat: S.heatmap(data?.recent_activity, now), weak: S.weakSubjects(items),
-      recent: s.recent, recentRows: projectRecent(s.recent.commits, s.recent.retraction),
+      kpis: S.kpis(data, now), heat, weak, subject: s.subject, categories: categoryRows, selectedDay,
+      forecast: S.forecastDays(data, now, s.forecastDay),
+      recent: s.recent, recentRows: S.recentAchievements(s.recent.commits, s.recent.retraction),
     };
   }
 
-  const paint = () => morph(root, view(env()));
+  const paint = () => {
+    const open = new Set([...root.querySelectorAll('.dsh-recent details[open]')].map(node => node.dataset.key));
+    morph(root, view(env()));
+    for (const node of root.querySelectorAll('.dsh-recent details')) if (open.has(node.dataset.key)) node.open = true;
+  };
 
   async function loadRecent() {
     const token = ++recentToken;
@@ -48,7 +62,7 @@ function createController(root, ctx) {
       // 超过 300ms 还没回来才显示骨架（设计规范 §4.6）
       slow = setTimeout(() => { if (token === recentToken && ctl) { s.recent.phase = 'loading'; paint(); } }, 300);
     }
-    const res = await fetchRecent();
+    const res = await fetchHistoryPage(null, 40);
     clearTimeout(slow);
     if (token !== recentToken) return;
     s.recent = res.ok
@@ -59,6 +73,7 @@ function createController(root, ctx) {
 
   function go(action) {
     if (!action) return;
+    details.close();
     const { router, bus } = ctx;
     switch (action.go) {
       case 'questions': router.go('questions'); bus.emit('questions:preset', action.preset || {}); break;
@@ -84,9 +99,24 @@ function createController(root, ctx) {
     more() { s.showAll = !s.showAll; paint(); },
     weak(subject) { go({ go: 'questions', preset: lowMasteryPreset(subject) }); },
     lowMastery() { go({ go: 'questions', preset: lowMasteryPreset() }); },
+    subject(subject) { s.subject = subject; paint(); },
+    category(index) {
+      const category = categoryRows[Number(index)];
+      if (!category) return;
+      const preset = lowMasteryPreset(s.subject, category.key);
+      if (!category.low) preset['q-filter-low-mastery'] = '0';
+      go({ go: 'questions', preset });
+    },
+    day(day) { s.day = day; paint(); },
+    dayQuestions() { details.activity(selectedDay); },
+    forecastDay(day) { s.forecastDay = day; paint(); },
+    composition(kind) { void details.recommendation(kind); },
+    retryRecommendation() { void details.retry(); },
+    question(key) { details.question(key); },
+    openReview() { go({ go: 'review' }); },
     page(id) { go({ go: 'page', page: id }); },
     async retry() { await reloadData(); },
-    dispose() { clearTimeout(slow); recentToken += 1; },
+    dispose() { clearTimeout(slow); recentToken += 1; details.close(); },
   };
 }
 
@@ -110,6 +140,15 @@ export const page = {
     more: () => ctl?.more(),
     weak: ({ arg }) => ctl?.weak(arg),
     lowMastery: () => ctl?.lowMastery(),
+    subject: ({ arg }) => ctl?.subject(arg),
+    category: ({ arg }) => ctl?.category(arg),
+    day: ({ arg }) => ctl?.day(arg),
+    dayQuestions: () => ctl?.dayQuestions(),
+    forecastDay: ({ arg }) => ctl?.forecastDay(arg),
+    composition: ({ arg }) => ctl?.composition(arg),
+    retryRecommendation: () => ctl?.retryRecommendation(),
+    question: ({ arg }) => ctl?.question(arg),
+    openReview: () => ctl?.openReview(),
     go: ({ arg }) => ctl?.page(arg),
     retry: () => ctl?.retry(),
     recentRetry: () => ctl?.loadRecent(),

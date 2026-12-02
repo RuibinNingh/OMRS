@@ -1,15 +1,15 @@
 # 前端：仪表盘与目录页
 
 > **速查**
-> - 职责：仪表盘（今天、行动推荐、概览、近 30 天、最薄弱科目、最近动态）与目录树页
-> - 入口：`assets/app/features/dashboard/`（`index.js` 页面契约、`plan.js` 行动推荐规则、`state.js` 派生、`view.js`、`dashboard.css`）；`assets/app/features/catalog/`
-> - 不变量：仪表盘只读统计快照（`domain/data.js`）与 Session 列表，唯一自己发的请求是最近动态的 `/api/history?limit=40`；停用题不进入行动计划；页面之间不互相 import
-> - 必跑测试：`tests/app/dashboard.test.mjs`、`tests/e2e/dashboard.py`、`tests/app/catalog.test.mjs`、`tests/e2e/catalog.py`、`tests/test_catalog_tree.py`
+> - 职责：仪表盘（今天、行动推荐、概览、活动日期、薄弱分类、未来负荷、最近成果）与目录树页
+> - 入口：`assets/app/features/dashboard/`（`index.js` 控制器、`state.js` 派生、`view.js` / `insights-view.js`、`details.js` 只读抽屉）；`assets/app/features/catalog/`
+> - 不变量：统计快照归 `domain/data.js`，计划归 `domain/sessions.js`；仪表盘只读历史摘要与按需推荐，不创建计划或反馈；页面之间不互相 import
+> - 必跑测试：`tests/test_dashboard_stats.py`、`tests/app/dashboard.test.mjs`、`tests/e2e/dashboard.py`；目录见 `tests/app/catalog.test.mjs`、`tests/e2e/catalog.py`、`tests/test_catalog_tree.py`
 > - 相关：`AI/frontend.md`（索引）、`AI/frontend/architecture.md`（数据所有权、过渡桥）
 
 ## 仪表盘（`features/dashboard/`，v1.25.0 起）
 
-首页只回答「今天做什么」，自上而下是：今天 → 行动推荐 → 概览 → 近 30 天活动 / 最薄弱的科目（两栏，窄了自动单栏）→ 最近动态。分布类图表不在首页，在「数据复盘」页（`features/data/`，见 `AI/frontend/records.md`）。
+首页从今天的动作延伸到进展与薄弱项，自上而下是：今天 → 行动推荐 → 概览 → 近 30 天活动 / 薄弱分类 → 未来 7 天负荷 / 最近成果与动态。两栏空间不足时自动单栏。详细分布图仍在「数据复盘」页（`features/data/`，见 `AI/frontend/records.md`）。
 
 - **数据**：统计快照读 `store.data`（`domain/data.js` 发布）；Session 列表经 `domain/sessions.js`。`store.data` 变化、bus 的 `sessions` 都重绘；每次数据刷新或收到 `history:changed` 后重拉最近动态；bus 的 `ledger:tz`（设置里改 Ledger 时区，由 `features/settings/appearance.js` 发）只重新投影时间。
 - **渲染**：`morph(root, view(env))`，每块带 `data-key`；根节点 `.dsh[data-dash-ready]` 是 E2E 的就绪标记。模板不写 `style=`：热力格用 `data-level`，进度与科目条用原生 `<progress>`（`ui/progress`）。
@@ -17,12 +17,15 @@
 
 | 块 | 数据 | 说明 |
 |---|---|---|
-| 今天 `.dsh-today` | `review_alert.plan` | 建议题量N、真实已完成X/N、五类非零组成文字与有界进度。X>N显示超出数；N=0说明无需新增计划。开始按钮打开今日推荐。 |
+| 今天 `.dsh-today` | `review_alert.plan`、Session 列表 | 大数字为后端新增建议量N，真实完成数X与有界进度保留；五类非零分项可点开推荐清单，不伪造分项完成数。X>N显示超出数，N=0说明无需新增计划。有活动计划且 `progress.pending>0` 时优先继续该计划反馈，否则进入今日推荐。 |
 | 行动推荐 `.dsh-plan` | 同上 | 仅顽固题、低掌握、练习量不足；无项不渲染。手机按钮位于行尾。 |
-| 概览 `.dsh-kpis` | 快照 `total` / `killed` / `attacking` / `avg_mastery` / `low_mastery` / `suspended` | 六格（击杀率、「不参与复习」为附注）；末尾「重新扫描」（`data-action="app.scan"`，见 `AI/frontend/shell.md`）。窄屏 3 列，手机 2 列 |
-| 近 30 天活动 | 快照 `recent_activity` | `state.heatmap()`：两行各 15 格，末格是今天；级别 0–4 按当天次数占峰值比例；上方是总复习、活跃天数、单日峰值，下方首尾日期与图例。格子的 `title` 给日期与次数 |
-| 最薄弱的科目 | 快照 `items` | `state.weakSubjects()`：在用已练数值样本按科目求掌握度均值，样本 ≥5才纳入；原均值升序、同值按科目名，取6个，显示没掌握N道。点击设科目、严格低掌握和掌握度升序 |
-| 最近动态 | `/api/history?limit=40` | `domain/history.js` 取数与投影，直接复用 `domain/history-model.js` 的标题和撤销判定：去掉修正类与已撤销节点，按 seq 倒序取 4 条。超过 300ms 才显示骨架；失败显示原因与「重试」；「完整时间线」切到历史记录 |
+| 概览 `.dsh-kpis` | 快照六项指标与 `items` | 六格保留；总题数附近7天在用题录入数，平均掌握度附已练样本数，击杀率与停用说明保留。录入日期复用 `domain/entry-date.js`，窗口含今天并排除未来。末尾「重新扫描」仍为外壳动作；窄屏3列、手机2列。 |
+| 近 30 天活动 | `recent_activity`、`daily_activity` | 30个原生日期按钮，末格为今天，0–4级按峰值着色；总复习、活跃天数及近7天对前7天的变化，前期为0时显示“—”。选择日期显示有效次数、对错、当前科目摘要；有题时打开最多5道真实题目清单，再进入共享题目弹窗。 |
+| 薄弱分类 | `items` | 科目按真实均值升序取最多6项，每科已练样本至少5；切换科目后以相同规则显示最多3个薄弱分类，分类至少5个已练样本。显示样本、低掌握数和均值；有低掌握题时按科目加分类严格筛选，无低掌握时查看该分类。科目总览入口保留。 |
+| 未来 7 天负荷 | `forecast.days` | 取业务明天起7日，旧题到期数与预计练习量使用同轴并列SVG柱。点日期显示独立数值，预测容量展示最多1位小数，绘图仍保留原值；默认选择首个旧题超过容量日，否则第一日。预计量不是实际完成量。 |
+| 最近成果与动态 | `/api/history?view=summary&limit=40` | 共用历史标题、撤销判定与时区，按seq倒序最多4条。展开显示未撤销反馈的提交时对错与题面摘要，缺失历史明确说明，不以当前题面补历史。刷新保留展开状态；超过300ms才出骨架，失败可重试，完整时间线跳历史页。 |
+
+`details.js` 的新增建议抽屉按需请求 `/api/recommend?due_count=0&prof_count=0`，读取 `today.items` 的真实 `kind`，仅在展示时合并两种新题。失败在原抽屉内重试；关闭、跳页或卸载后迟到响应失效。日期清单使用统计快照的稳定题目身份，清楚标记查看的是当前题面。抽屉、题目弹窗、键盘、Esc与焦点还原复用共享组件。
 
 ### 跳转
 

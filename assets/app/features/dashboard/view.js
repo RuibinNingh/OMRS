@@ -14,6 +14,7 @@ import { status } from '../../ui/status.js';
 import { skeleton } from '../../ui/skeleton.js';
 import { LEVELS } from './plan.js';
 import { visiblePlan } from './state.js';
+import { activityDetail, categories, forecastCard } from './insights-view.js';
 
 const arg = (i, j) => `${i}:${j}`;
 
@@ -28,11 +29,14 @@ function today(t, err) {
   <div class="dsh-today__acts">${button({ label: '重新加载', variant: 'primary', icon: 'refresh', action: 'dashboard.retry' })}</div>
 </section>`;
   }
-  const side = html`<p class="dsh-today__note" data-today-composition>${t.note}</p>${t.empty ? '' : html`<div class="dsh-today__progress"><p data-today-completion>${t.completion}</p><progress class="ui-progress" data-today-progress aria-label="今天的完成进度" max="100" value="${t.progress}"></progress></div>`}`;
+  const side = html`${t.empty ? html`<p class="dsh-today__note">${t.note}</p>` : html`<div class="dsh-today__progress"><p data-today-completion>${t.completion}</p><progress class="ui-progress" data-today-progress aria-label="今天的完成进度" max="100" value="${t.progress}"></progress></div>
+    <div class="dsh-today__composition" data-today-composition aria-label="本次新增建议的组成">${each(t.composition, row => row.kind, row => html`<button type="button" class="dsh-today__kind" data-action="dashboard.composition" data-arg="${row.kind}"><span>${row.label}</span><strong>${row.count} 题</strong><span>查看建议 →</span></button>`)}</div>
+    <p class="dsh-today__note">${t.composition.length ? '新增建议不含已有计划的占位题。' : t.note}${t.pending ? ` 已有计划还有 ${t.pending} 题待录。` : ''}</p>`}`;
   return html`<section class="dsh-today" data-key="today" aria-label="今天">
   <div class="dsh-today__main">
     <p class="dsh-today__date">${t.stamp}</p>
-    <p class="dsh-today__num"><span class="dsh-today__value">${t.target}</span><span class="dsh-today__unit">${t.empty ? '题库还是空的' : '题今日建议'}</span></p>
+    ${t.empty ? '' : html`<h2 class="dsh-card__title">今天，稳步推进</h2>`}
+    <p class="dsh-today__num"><span class="dsh-today__value">${t.target}</span><span class="dsh-today__unit">${t.empty ? '题库还是空的' : '题今日新增建议'}</span></p>
   </div>
   <div class="dsh-today__side">${side}</div>
   <div class="dsh-today__acts">${actionButtons(t.actions, 'today', 'md')}</div>
@@ -69,27 +73,30 @@ function kpiStrip(rows) {
 </section>`;
 }
 
-function heatCard(h) {
+function heatCard(h, selected) {
   const summary = `近 30 天共 ${h.total} 次复习，${h.active} 天有练习，单日最多 ${h.peak} 次`;
   return html`<section class="dsh-card" data-key="heat" aria-labelledby="dsh-heat-title">
   <div class="dsh-card__head"><h2 class="dsh-card__title" id="dsh-heat-title">近 30 天活动</h2></div>
-  <dl class="dsh-heat__stats"><div><dt>次复习</dt><dd>${h.total}</dd></div><div><dt>天活跃</dt><dd>${h.active}</dd></div><div><dt>单日峰值</dt><dd>${h.peak}</dd></div></dl>
-  <div class="dsh-heat" role="img" aria-label="${summary}">
-    <ol class="dsh-heat__grid">${each(h.days, d => d.key, d => html`<li class="dsh-heat__cell" data-level="${d.level}" title="${d.key}：${d.count} 次"></li>`)}</ol>
+  <dl class="dsh-heat__stats"><div><dt>次复习</dt><dd>${h.total}</dd></div><div><dt>天活跃</dt><dd>${h.active}</dd></div><div><dt>较前 7 天</dt><dd title="近7天 ${h.week} 次，前7天 ${h.prior} 次；前期为0时不计算百分比">${h.change}</dd></div></dl>
+  <div class="dsh-heat" role="group" aria-label="${summary}">
+    <ol class="dsh-heat__grid">${each(h.days, d => d.key, d => html`<li><button type="button" class="dsh-heat__cell" data-level="${d.level}" data-action="dashboard.day" data-arg="${d.key}" aria-pressed="${String(selected?.key === d.key)}" aria-label="${d.key}：${d.count} 次练习" title="${d.key}：${d.count} 次">${Number(d.key.slice(-2))}</button></li>`)}</ol>
     <div class="dsh-heat__axis" aria-hidden="true">${each(h.ticks, t => t, t => html`<span>${t}</span>`)}</div>
   </div>
   <div class="dsh-heat__legend" aria-hidden="true"><span>少</span>${[0, 1, 2, 3, 4].map(l => html`<i class="dsh-heat__cell" data-level="${l}"></i>`)}<span>多</span></div>
+  ${activityDetail(selected)}
 </section>`;
 }
 
-function weakCard(rows) {
+function weakCard(rows, subject, categoryRows) {
+  const selected = rows.find(row => row.key === subject);
+  const shown = selected ? [selected] : rows;
   const body = rows.length
-    ? html`<ul class="dsh-weak">${each(rows, r => r.key, r => html`<li><button type="button" class="dsh-weak__row" data-action="dashboard.weak" data-arg="${r.key}" title="${r.key}：已练 ${r.count} 题，没掌握 ${r.low} 道；在题库查看">
+    ? html`${categories(rows, subject, categoryRows)}<ul class="dsh-weak">${each(shown, r => r.key, r => html`<li><button type="button" class="dsh-weak__row" data-action="dashboard.weak" data-arg="${r.key}" title="${r.key}：已练 ${r.count} 题，没掌握 ${r.low} 道；在题库查看">
       <span class="dsh-weak__name">${r.key}</span>${progress({ value: r.pct, max: 100, label: `${r.key} 掌握度`, tone: r.tone, size: 'sm' })}<span class="dsh-weak__pct">${r.pct}%</span><span class="dsh-weak__count">没掌握 ${r.low} 道</span>
-    </button></li>`)}</ul><p class="dsh-card__foot">按平均掌握度排序，已练样本 ≥ 5 才纳入。点一行查看该科目没掌握的题。</p>`
+    </button></li>`)}</ul><p class="dsh-card__foot">按真实掌握度排序，已练样本 ≥ 5 才纳入。分类最多展示最薄弱的三项。</p>`
     : empty({ icon: 'chart', title: '还没有已练样本 ≥ 5 的科目', hint: '某个科目练过 5 道题后，这里按掌握度从低到高排出来。', compact: true });
   return html`<section class="dsh-card" data-key="weak" aria-labelledby="dsh-weak-title">
-  <div class="dsh-card__head"><h2 class="dsh-card__title" id="dsh-weak-title">最薄弱的科目</h2></div>${body}
+  <div class="dsh-card__head"><h2 class="dsh-card__title" id="dsh-weak-title">薄弱点，具体到分类</h2></div>${body}
 </section>`;
 }
 
@@ -98,13 +105,13 @@ function recentCard(recent, rows) {
   if (recent.phase === 'error' && !rows.length) body = html`<div class="dsh-recent__state">${status({ tone: 'danger', text: `最近动态没有加载成功：${recent.error}` })}${button({ label: '重试', size: 'sm', action: 'dashboard.recentRetry' })}</div>`;
   else if (recent.phase === 'loading' && !rows.length) body = skeleton({ lines: 4 });
   else if (!rows.length && recent.phase !== 'idle') body = empty({ icon: 'clock', title: '还没有动态', hint: '录题、提交反馈、建复习计划之后，这里列出最近四件事。', compact: true });
-  else body = html`<ol class="dsh-recent">${each(rows, r => r.id, r => html`<li class="dsh-recent__row" data-key="${r.id}">
+  else body = html`<ol class="dsh-recent">${each(rows, r => r.id, r => html`<li class="dsh-recent__row" data-key="${r.id}"><details data-key="recent-${r.id}"><summary>
     <span class="dsh-recent__dot" data-fam="${r.family}" aria-hidden="true"></span>
     <div class="dsh-recent__mid"><p class="dsh-recent__title">${r.title}</p><p class="dsh-recent__meta">${r.meta}</p></div>
-    <span class="dsh-recent__chip">${r.chip ? tag({ label: r.chip, tone: 'success' }) : ''}</span><time class="dsh-recent__time">${r.time}</time>
-  </li>`)}</ol>`;
+    <time class="dsh-recent__time">${r.time}</time>
+  </summary><div class="dsh-recent__detail"><p>${r.detail || r.chip || r.title}</p>${(r.snippets || []).map(text => html`<p>${text}</p>`)}</div></details></li>`)}</ol>`;
   return html`<section class="dsh-card" data-key="recent" aria-labelledby="dsh-recent-title">
-  <div class="dsh-card__head dsh-card__head--row"><h2 class="dsh-card__title" id="dsh-recent-title">最近动态</h2>${button({ label: '完整时间线', iconRight: 'arrow-right', size: 'sm', action: 'dashboard.go', arg: 'history' })}</div>${body}
+  <div class="dsh-card__head dsh-card__head--row"><h2 class="dsh-card__title" id="dsh-recent-title">最近成果与动态</h2>${button({ label: '完整时间线', iconRight: 'arrow-right', size: 'sm', action: 'dashboard.go', arg: 'history' })}</div>${body}
 </section>`;
 }
 
@@ -115,7 +122,7 @@ export function view(env) {
   ${today(env.today, env.error)}
   ${planCard(env.plan, env.showAll)}
   ${kpiStrip(env.kpis)}
-  <div class="dsh-cols" data-key="cols">${heatCard(env.heat)}${weakCard(env.weak)}</div>
-  ${recentCard(env.recent, env.recentRows)}
+  <div class="dsh-cols" data-key="cols">${heatCard(env.heat, env.selectedDay)}${weakCard(env.weak, env.subject, env.categories)}</div>
+  <div class="dsh-cols" data-key="results">${forecastCard(env.forecast)}${recentCard(env.recent, env.recentRows)}</div>
 </div>`;
 }
