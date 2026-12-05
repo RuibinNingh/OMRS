@@ -1,8 +1,8 @@
-"""P6 主路径 E2E：数据复盘（assets/app/features/data）。
+"""数据复盘主路径 E2E（assets/app/features/data）。
 
     python3 tests/e2e/data.py        # 全部通过退出码 0；没有 playwright 退出码 2
 
-自建 fixture Vault（full 档）与隔离实例，不碰真实数据。覆盖：首屏（十一格概览与 /api/analytics 一致、图表卡齐全、标题无 emoji、
+自建 fixture Vault（full 档）与隔离实例，不碰真实数据。覆盖：首屏（四个核心指标与 /api/analytics 一致、分区图表齐全、标题无 emoji、
 旧 loadAnalytics / renderDataCharts 全局已不存在）；「刷新」与统计快照变化时重拉；导出复盘报告（下载 .md、失败原因显示在页首）；
 屡练不熟「查看」开题目弹窗、「加入展示板」开选板浮层；首次加载失败与「重试」；手机（概览两列、表格降级为卡片、无横向溢出）；
 桌面 / 手机 × 浅 / 深审计（字号 ≤6 种且不小于 12px、可点目标桌面 ≥28 / 手机 ≥40、除 KaTeX 外无行内样式、无横向溢出）。
@@ -26,19 +26,24 @@ from browser_runtime import open_app
 
 AUDIT = """(minTarget) => {
   const root = document.getElementById('panel-data');
-  const shown = [...root.querySelectorAll('*')].filter(e => (e.offsetParent || e instanceof SVGElement) && !e.closest('.katex'));
+  const shown = [...root.querySelectorAll('*')].filter(e => e.getClientRects().length && !e.closest('.katex'));
   const txt = e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
   const sizes = [...new Set(shown.filter(txt).map(e => parseFloat(getComputedStyle(e).fontSize)))].sort((a, b) => a - b);
   const hit = e => e.tagName === 'BUTTON' || e.tagName === 'SELECT' || e.getAttribute('role') === 'button'
     || (e.tagName === 'A' && e.hasAttribute('href')) || e.hasAttribute('onclick') || e.hasAttribute('data-action');
   const small = shown.filter(hit).filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height < minTarget; })
     .map(e => `${e.className}:${Math.round(e.getBoundingClientRect().height)}`);
-  return { sizes, small, inline: [...root.querySelectorAll('[style]')].filter(e => !e.closest('.katex')).length,
+  return { sizes, small, inline: [...root.querySelectorAll('[style]')].filter(e => e.getAttribute('style').trim() && !e.closest('.katex'))
+             .map(e => [e.tagName, e.id, e.getAttribute('class'), e.getAttribute('style')]),
            handlers: root.querySelectorAll('[onclick]').length, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
 }"""
 READY = "() => document.querySelector('#panel-data [data-dat-ready]')"
-CARDS = ["question-status", "cycles", "trend", "labels", "subjects", "categories", "scatter", "mastery", "stability", "difficulty",
-         "score", "weekly", "weekday", "hour", "forecast", "label-acc", "alerts", "leeches", "struggling"]
+CARDS = {
+    "overview": ["trend", "alerts", "forecast", "cycles", "summary"],
+    "mastery": ["subjects", "categories", "scatter", "mastery", "stability", "difficulty"],
+    "practice": ["weekly", "score", "weekday", "hour", "label-acc", "labels"],
+    "questions": ["question-status", "leeches", "struggling"],
+}
 
 
 def launch_browser(p):
@@ -98,13 +103,27 @@ def run_main(page, base, port, results):
     check("首屏就绪（data-dat-ready）", open_data(page, base))
     analytics = http(port, "/api/analytics")
     ov = analytics["overview"]
-    vals = ev("[...document.querySelectorAll('.dat-kpi__value')].map(e => e.textContent)")
-    check("十一格概览与接口一致，含题数、击杀和覆盖率", len(vals) == 11 and vals[:3] == [str(ov[key]) for key in ("total", "killed", "attacking")]
-          and vals[3] == f"{round((ov['total'] - ov['never_reviewed']) / ov['total'] * 100)}%" and vals[4] == str(ov["total_reviews"]), vals)
-    keys = ev("[...document.querySelectorAll('#panel-data .dat-card')].map(e => e.dataset.key)")
-    check("图表卡按掌握度口径齐全", keys == CARDS, keys)
-    check("平均掌握度采用已练样本，记忆预测不冒充主指标", vals[8] == ('—' if ov['avg_mastery'] is None else f"{int(ov['avg_mastery'] * 100 + 1e-9)}%")
-          and '平均回忆' not in page.locator('#panel-data').inner_text(), vals[8])
+    vals = page.locator(".dat-kpis .dat-kpi__value").all_inner_texts()
+    check("首屏四个核心指标与接口一致，其余七项仍可见",
+          len(vals) == 4 and vals[1:] == [f"{round(ov['accuracy'] * 100)}%",
+          f"{round((ov['total'] - ov['never_reviewed']) / ov['total'] * 100)}%", str(ov["killed"])]
+          and page.locator('[data-key="summary"] .dat-kpi__value').count() == 7, vals)
+    keys = ev("""Object.fromEntries([...document.querySelectorAll('.dat-pane')].map(pane => [
+      pane.id.replace('dat-section-', ''), [...pane.querySelectorAll('.dat-card')].map(card => card.dataset.key)]))""")
+    check("四个分区的图表与题目列表齐全", keys == CARDS, keys)
+    check("平均掌握度采用已练样本，记忆预测保持独立", vals[0] == ('—' if ov['avg_mastery'] is None else f"{int(ov['avg_mastery'] * 100 + 1e-9)}%")
+          and f"已练样本 {ov['mastery_sample_count']} 题" in page.locator('.dat-kpis').inner_text()
+          and not page.locator('#dat-section-questions').is_visible(), vals[0])
+    tabs = page.get_by_role('tablist', name='数据复盘分区')
+    tabs.get_by_role('tab', name='总览').press('ArrowRight')
+    check("键盘切到掌握分析，正确隐藏总览",
+          page.get_by_role('tabpanel', name='掌握分析').is_visible() and not page.locator('#dat-section-overview').is_visible())
+    tabs.get_by_role('tab', name='掌握分析').press('ArrowRight')
+    check("练习表现有周正确率与标对时间的 24 格热力",
+          page.get_by_role('tabpanel', name='练习表现').is_visible()
+          and page.locator('.dat-heat__cell').count() == 24
+          and page.locator('.dat-heat__axis span').all_inner_texts() == ['00:00', '06:00', '11:00', '12:00', '18:00', '23:00'])
+    tabs.get_by_role('tab', name='练习表现').press('Home')
     forecast = analytics["forecast"]["days"]
     chart = page.locator('[data-key="forecast"]')
     check("14 天负荷逐日并列需复习量和预计练习量", len(forecast) == chart.locator(".dat-load__due").count() == chart.locator(".dat-load__cap").count() == 14)
@@ -113,6 +132,7 @@ def run_main(page, base, port, results):
                 sum(i["kill_count"] > 0 for i in analytics["items"])]
     check("休眠、复燃、累计成绩与曾击杀题数分别统计", ev("[...document.querySelectorAll('[data-key=cycles] .dat-mini dd')].map(e => Number(e.textContent))") == expected, expected)
     listing = page.locator('[data-key="question-status"]')
+    tabs.get_by_role('tab', name='题目明细').click()
     check("已击杀默认选中且复燃题优先", listing.locator('[data-action="data.filter"][data-arg="killed"]').get_attribute('aria-pressed') == 'true'
           and '复燃待复核' in listing.locator('tbody tr').first.inner_text())
     first_page = listing.locator('tbody tr').first.get_attribute('data-key')
@@ -126,6 +146,16 @@ def run_main(page, base, port, results):
     page.fill('#dat-search', '复盘专项')
     check("科目与搜索共同筛选，输入焦点保留", listing.locator('tbody tr').count() == 6
           and ev("document.activeElement.id === 'dat-search'") and '第 1 /' in listing.inner_text())
+    tabs.get_by_role('tab', name='总览').click()
+    page.get_by_role('button', name=f'复燃待复核 {expected[1]} 题').click()
+    check("从预警直接查看全部复燃题，清除明细旧筛选并聚焦页签",
+          ev("document.activeElement.id === 'dat-tab-questions'")
+          and page.locator('#dat-subject').input_value() == '' and page.locator('#dat-search').input_value() == ''
+          and listing.locator('[data-action="data.filter"][data-arg="revived"]').get_attribute('aria-pressed') == 'true'
+          and listing.locator('tbody tr').count() == expected[1])
+    listing.locator('[data-action="data.filter"][data-arg="killed"]').click()
+    page.select_option('#dat-subject', '数学')
+    page.fill('#dat-search', '复盘专项')
     uid = listing.locator('[data-action="data.detail"]').first.get_attribute('data-arg')
     listing.locator('[data-action="data.detail"]').first.click()
     check("击杀明细查看真实题目详情", wait(page, "u => document.querySelector('dialog[open] [data-qv-uid]')?.dataset.qvUid === u", arg=uid)
@@ -154,8 +184,8 @@ def run_main(page, base, port, results):
     check("统计快照变化后（reloadData）自动重拉", wait(page, "n => true", arg=0) and page.wait_for_timeout(800) is None and len(seen) >= 2, seen)
     page.route("**/api/analytics", lambda route: route.fulfill(status=500, content_type="application/json", body='{"msg":"暂时无法统计"}'))
     page.click('[data-action="data.refresh"]')
-    check("刷新失败保留原有击杀数据与筛选结果", wait(page, "() => document.getElementById('data-status').textContent.includes('刷新失败')")
-          and listing.locator('[data-action="data.detail"]').count() > 0)
+    check("刷新失败保留原有分区、击杀数据与筛选结果", wait(page, "() => document.getElementById('data-status').textContent.includes('刷新失败')")
+          and listing.is_visible() and listing.locator('[data-action="data.detail"]').count() > 0)
     page.unroute("**/api/analytics")
     page.click('[data-action="data.refresh"]')
     wait(page, "() => !document.querySelector('[data-action=\"data.refresh\"][aria-busy]')")
@@ -199,10 +229,12 @@ def run_mobile(browser, base, results):
     ctx.add_init_script(path=os.path.join(ROOT, "tests/e2e/p8_test_modules.js"))
     page = ctx.new_page()
     open_data(page, base)
-    m = page.evaluate("""() => ({ kpi: getComputedStyle(document.querySelector('.dat-kpis')).gridTemplateColumns.split(' ').length,
-      stack: getComputedStyle(document.querySelector('[data-key="categories"] tbody tr')).display,
+    columns = page.locator('.dat-kpis').evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length")
+    page.get_by_role('tab', name='掌握分析').click()
+    m = page.evaluate("""() => ({stack: getComputedStyle(document.querySelector('[data-key="categories"] tbody tr')).display,
       overflow: document.documentElement.scrollWidth > innerWidth + 1 })""")
-    results.append(("手机：概览两列、表格降级为卡片、无横向溢出", m["kpi"] == 2 and m["stack"] != "table-row" and not m["overflow"], str(m)))
+    m["kpi"] = columns
+    results.append(("手机：概览两列、表格降级为卡片、无横向溢出", columns == 2 and m["stack"] != "table-row" and not m["overflow"], str(m)))
     ctx.close()
 
 
@@ -214,11 +246,14 @@ def run_empty(browser, work, results):
     try:
         page = ctx.new_page()
         open_data(page, f"http://127.0.0.1:{port}")
-        values = page.locator('.dat-kpi__value').all_inner_texts()
-        results.append(("空库：题数零，击杀率与覆盖率未知，明细明确空状态", values[:4] == ['0', '0', '0', '—']
+        values = page.locator('.dat-kpis .dat-kpi__value').all_inner_texts()
+        results.append(("空库：无练习趋势，三项比例未知，击杀数为零", values == ['—', '—', '—', '0']
                         and '击杀率 —' in page.locator('.dat-kpis').inner_text()
-                        and '没有符合条件的题目' in page.locator('[data-key="question-status"]').inner_text(), str(values)))
-        results.append(("空库：翻页禁用且无横向溢出", page.get_by_role('button', name='下一页', exact=True).is_disabled()
+                        and '近 30 天暂无练习' in page.locator('[data-key="trend"]').inner_text()
+                        and not page.locator('[data-action="data.revived"]').count(), str(values)))
+        page.get_by_role('tab', name='题目明细').click()
+        results.append(("空库：明细明确空状态，翻页禁用且无横向溢出", page.get_by_role('button', name='下一页', exact=True).is_disabled()
+                        and '没有符合条件的题目' in page.locator('[data-key="question-status"]').inner_text()
                         and not page.evaluate('document.documentElement.scrollWidth > innerWidth + 1'), ''))
     finally:
         ctx.close()
@@ -254,19 +289,26 @@ def main():
             guarded(results, "手机", lambda: run_mobile(browser, base, results))
             guarded(results, "空库", lambda: run_empty(browser, work, results))
             for theme in ("light", "dark"):
-                for label, size, target in (("桌面", (1440, 900), 28), ("手机", (390, 844), 40)):
-                    c = browser.new_context(viewport={"width": size[0], "height": size[1]})
+                for size in ((1440, 900), (1024, 768), (390, 844), (320, 700)):
+                    target = 40 if size[0] <= 760 else 28
+                    c = browser.new_context(viewport={"width": size[0], "height": size[1]}, has_touch=target == 40)
                     c.add_init_script(path=os.path.join(ROOT, "tests/e2e/p8_test_modules.js"))
                     c.add_init_script(f"try{{localStorage.setItem('omrs-theme','{theme}')}}catch(e){{}}")
                     pg = c.new_page()
                     open_data(pg, base)
-                    a = pg.evaluate(AUDIT, target)
                     shots = os.environ.get("OMRS_DATA_SHOTS")
-                    if shots:
+                    for section in CARDS:
+                        pg.locator(f'#dat-tab-{section}').click()
+                        pg.locator(f'#dat-section-{section}').wait_for()
+                        a = pg.evaluate(AUDIT, target)
+                        ok = len(a["sizes"]) <= 6 and min(a["sizes"]) >= 12 and not a["small"] and not a["inline"] and not a["handlers"] and not a["overflow"]
+                        results.append((f"审计 {size[0]}px · {theme} · {section}：字号、点击尺寸、行内样式与溢出", ok, str(a)))
+                    if shots and size[0] in (1440, 390):
                         os.makedirs(shots, exist_ok=True)
-                        pg.screenshot(path=os.path.join(shots, f"data-{theme}-{size[0]}.png"), full_page=True)
-                    ok = len(a["sizes"]) <= 6 and min(a["sizes"]) >= 12 and not a["small"] and not a["inline"] and not a["handlers"] and not a["overflow"]
-                    results.append((f"审计 {label} · {'浅色' if theme == 'light' else '深色'}：字号 ≤6 且 ≥12px、可点目标 ≥{target}、无行内样式与 onclick、无横向溢出", ok, str(a)))
+                        for section in CARDS:
+                            pg.locator(f'#dat-tab-{section}').click()
+                            pg.mouse.move(size[0] - 1, 0)
+                            pg.screenshot(path=os.path.join(shots, f"data-{theme}-{size[0]}-{section}.png"), full_page=True)
                     c.close()
             if not os.environ.get("OMRS_TEST_CDP_URL"):
                 browser.close()

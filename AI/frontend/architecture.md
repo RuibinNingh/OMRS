@@ -7,7 +7,7 @@
 > - 必跑测试：`tests/app/core.test.mjs`、`tests/app/run_browser.py`、`tests/e2e/shell_router.py`、`tests/test_asset_cache.py`、`tests/test_web_assets.py`
 > - 相关：`AI/frontend/components.md`（ui 组件与 gallery）、`AI/frontend/shell.md`（外壳、加载顺序）、`AI/frontend/design-system.md`（token 与门禁）
 
-数据复盘的 `progress.js` 从同一分析响应派生状态、累计成绩与分页列表；明细筛选通过页面动作更新，题目弹窗使用独立 `data-progress` 上下文，保留完整匹配结果的上下题。`tests/app/data-progress.test.mjs` 与 `tests/e2e/data.py` 覆盖停用排除、降级成绩保留、复燃优先、筛选分页、真实详情及失败后旧数据保留。
+数据复盘由页面控制器保存活动分区，复用共享标签页的可访问性与键盘行为。四个分区从同一分析快照渲染。明细筛选通过页面动作更新，题目弹窗使用独立 `data-progress` 上下文并保留完整匹配结果。浏览器回归覆盖四分区、复燃下钻、筛选分页、真实详情、刷新保留和浅深主题下的窄屏布局。
 
 复习调度的导出模态、参数记忆与稳定引用分别由 `export-dialog.js`、`export-options.js` 与 `exporter-ctl.js` 管理。`domain/exporting.js` 下载服务端 PDF 或 HTML。失败保留草稿供重试。`tests/e2e/schedule_export.py` 覆盖两处下载、格式记忆、离线文档和历史顺序，截图目录由 `OMRS_EXPORT_SHOTS` 指定。
 

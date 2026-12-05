@@ -8,6 +8,7 @@
 import { morph } from '../../core/dom.js';
 import { get } from '../../core/api.js';
 import { downloadResponse } from '../../core/download.js';
+import { bindTabs, selectTab } from '../../ui/tabs.js';
 import { toast } from '../../ui/toast.js';
 import { viewQ, qvSetContext } from '../../domain/question/index.js';
 import { boardQuickAdd } from '../../domain/board/index.js';
@@ -16,11 +17,13 @@ import { view } from './view.js';
 import { progressSummary, questionRows } from './progress.js';
 
 const s = S.state;
+const boundTabs = new WeakSet();
 let ctl = null;
 
 function createController(root) {
   let token = 0;
   let slow = 0;
+  let tablist;
 
   function env() {
     const a = s.analytics || {};
@@ -32,7 +35,23 @@ function createController(root) {
       progress: progressSummary(a.items), questions,
     };
   }
-  const paint = () => morph(root, view(env()));
+  function paint() {
+    morph(root, view(env()));
+    tablist = root.querySelector('.dat-tabs [role="tablist"]');
+    if (tablist && !boundTabs.has(tablist)) {
+      bindTabs(tablist);
+      tablist.addEventListener('ui-tabs:change', event => { s.section = event.detail.id; });
+      boundTabs.add(tablist);
+    }
+  }
+
+  function openRevived() {
+    Object.assign(s, { filter: 'revived', subject: '', query: '', page: 1 });
+    const tab = root.querySelector('#dat-tab-questions');
+    selectTab(tablist, tab);
+    paint();
+    tab.focus();
+  }
 
   async function load() {
     const mine = ++token;
@@ -40,8 +59,8 @@ function createController(root) {
     if (s.analytics) { s.phase = 'loading'; paint(); }
     else slow = setTimeout(() => { if (mine === token && ctl) { s.phase = 'loading'; paint(); } }, 300);
     const res = await get('/api/analytics');
-    clearTimeout(slow);
     if (mine !== token) return;
+    clearTimeout(slow);
     if (res.ok && res.data && typeof res.data === 'object') {
       s.analytics = res.data;
       s.phase = 'ready';
@@ -77,7 +96,7 @@ function createController(root) {
     }
   }
 
-  return { paint, load, exportReview,
+  return { paint, load, exportReview, openRevived,
     filter(key, value) { s[key] = value; if (key !== 'page') s.page = 1; paint(); },
     dispose() { clearTimeout(slow); token += 1; } };
 }
@@ -100,6 +119,7 @@ export const page = {
   actions: {
     refresh: () => ctl?.load(),
     export: () => ctl?.exportReview(),
+    revived: () => ctl?.openRevived(),
     view: ({ arg }) => viewQ(arg, 'leech'),
     detail: ({ arg }) => viewQ(arg, 'data-progress'),
     filter: ({ arg }) => ctl?.filter('filter', arg),

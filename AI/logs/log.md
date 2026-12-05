@@ -3,6 +3,7 @@
 > 由 `python3 tests/check_docs.py --write-log-index` 按文件名倒序生成，勿手改。新增任务只需在本目录新建 `YYYY-MM-DD_<topic>.md`。
 
 - [2026-12-05_sidebar-groups](2026-12-05_sidebar-groups.md)：侧栏分组与 v2.18.2 发布
+- [2026-12-05_data-review-redesign](2026-12-05_data-review-redesign.md)：数据复盘重设计与 v2.18.3 发布
 - [2026-12-02_mastery-value-release](2026-12-02_mastery-value-release.md)：掌握度与价值预测生产发布
 - [2026-12-02_dashboard-insights](2026-12-02_dashboard-insights.md)：仪表盘内容与下钻
 - [2026-12-01_mastery-value](2026-12-01_mastery-value.md)：恢复掌握度与价值预测执行

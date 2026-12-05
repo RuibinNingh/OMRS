@@ -7,7 +7,7 @@ import { formatMastery } from '../../core/format.js';
 import { masteryOf } from '../../domain/items.js';
 
 export const state = { phase: 'idle', analytics: null, error: '', exporting: false, exportError: '',
-  filter: 'killed', subject: '', query: '', page: 1 };
+  section: 'overview', filter: 'killed', subject: '', query: '', page: 1 };
 
 const num = (value, fallback = 0) => { const n = Number(value); return Number.isFinite(n) ? n : fallback; };
 export const pct = value => (value === null || value === undefined ? '—' : `${(num(value) * 100).toFixed(0)}%`);

@@ -12,16 +12,15 @@ import { masteryOf, VALUE_POOL_LABELS } from '../../domain/items.js';
 export function questionsView(s, list) {
   return html`<div class="dat-filters" role="group" aria-label="按题目状态筛选">${each(list.counts, row => row.key, row => button({
     label: `${row.label} ${row.count}`, action: 'data.filter', arg: row.key, pressed: s.filter === row.key,
-    variant: s.filter === row.key ? 'primary' : 'default',
   }))}</div>
   <div class="dat-tools">${select({ id: 'dat-subject', label: '明细科目', value: s.subject,
     options: [{ value: '', label: '全部科目' }, ...list.subjects.map(value => ({ value, label: value }))] })}
-    <input class="ui-input" id="dat-search" type="search" aria-label="搜索题目明细" placeholder="搜索 UID、科目、分类或标记" value="${s.query}" data-input="data.search">
+    <input class="ui-input" id="dat-search" type="search" aria-label="搜索题目明细" placeholder="搜索 UID、科目、分类或标记" enterkeyhint="search" value="${s.query}" data-input="data.search">
   </div>
   <p class="dat-card__sub">已击杀包含休眠中和复燃待复核；从未复习、顽固题与状态可能重叠。停用题不参与复盘。</p>
   ${table({ rowKey: 'uid', stack: true, rows: list.rows, empty: '没有符合条件的题目，可切换状态或清空搜索。', columns: [
     { key: 'uid', label: '题目', render: row => html`<b class="dat-uid">${row.uid}</b><span class="dat-question__meta">${row.subject} / ${row.category || '未分类'}</span>` },
-    { key: 'status', label: '当前状态', render: row => { const status = statusOf(row); return html`<span class="dat-tone" data-tone="${status.tone}">${status.label}</span>`; } },
+    { key: 'status', label: '当前状态', render: row => { const status = statusOf(row); return html`<span class="dat-tone dat-question__status" data-tone="${status.tone}">${status.label}</span>`; } },
     { key: 'mastery', label: '掌握度', num: true, render: row => formatMastery(masteryOf(row), { newLabel: row.recall === null ? '新题' : '—' }) },
     { key: 'value', label: '价值', num: true, render: row => html`<span title="${row.value_reason || ''}">${VALUE_POOL_LABELS[row.value_pool] || ''} ${row.value_score ?? '—'}</span>` },
     { key: 'recall', label: '记忆预测', num: true, render: row => pct(row.recall) },

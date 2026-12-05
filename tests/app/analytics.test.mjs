@@ -77,7 +77,8 @@ test('SVG builders: trend path and peak, radar points, scatter bubbles; no inlin
   assert.equal((radar.match(/<circle/g) || []).length, 3);
   assert.match(radar, /data-tone="success"><title>化学 · 90%/);
   const sc = scatterSvg(S.scatterBins([{ difficulty: 5, mastery: 0.8, mastery_semantics: 'answer-v1' }])).text;
-  assert.match(sc, /data-tone="success"><title>难度 5 · 掌握度 80–100% · 1 题（均 80%）/);
+  assert.match(sc, /data-tone="success">\s*<title>难度 5 · 掌握度 80–100% · 1 题（均 80%）/);
+  assert.match(sc, /aria-label="难度"><li>1<\/li>.*<li>10<\/li>/);
   const forecast = loadForecastSvg(A.forecast.days).text;
   assert.match(forecast, /2026-09-01：需复习 10 题，预计练 14 题/);
   assert.equal(forecast.match(/class="dat-load__due"/g).length, 2);
