@@ -60,6 +60,15 @@ def run_checks(page, base, vault, results):
     check("首次打开落到 #/dashboard", st["hash"] == "#/dashboard" and st["panel"] == "panel-dashboard", str(st))
     check("文档标题与侧栏 aria-current", st["docTitle"] == "仪表盘 · OMRS" and st["current"] == "dashboard")
     check("没有待审操作时审核中心侧栏角标隐藏", ev("document.getElementById('nav-review-count').hidden && getComputedStyle(document.getElementById('nav-review-count')).display === 'none'"))
+    groups = page.locator('.nav-group').evaluate_all("els => els.map(group => ({title: group.querySelector('h2').textContent, pages: [...group.querySelectorAll('[data-tab]')].map(link => link.dataset.tab)}))")
+    check("侧栏按四项任务分组且审核入口常驻", groups == [
+        {"title": "学习", "pages": ["dashboard", "schedule", "instant", "feedback"]},
+        {"title": "题目与整理", "pages": ["questions", "problems", "board", "catalog"]},
+        {"title": "助手与录入", "pages": ["assistant", "ai-review", "zuoyebang"]},
+        {"title": "回顾", "pages": ["data", "reports", "history"]},
+    ] and page.locator('[data-tab="ai-review"]').is_visible(), str(groups))
+    check("桌面录入仅显示顶栏入口", page.locator('.sidebar-create').is_hidden()
+          and page.locator('.topbar-action[data-tab="create"]').is_visible())
     check("init() 由 main.js 调用，reloadData 同步到 store", ev("!!window.__omrs && !!window.__omrs.store.get().data")
           and ev("!!document.querySelector('#panel-dashboard [data-dash-ready]')"))
     bad = []
@@ -115,6 +124,7 @@ def run_checks(page, base, vault, results):
     page.click(".sidebar-collapse")
     settle(page, f"{width} === 58")
     collapsed = ev("[document.documentElement.dataset.sidebar, Math.round(document.querySelector('.sidebar').getBoundingClientRect().width), document.querySelector('.tab[data-tab=\"board\"]').dataset.tooltip]")
+    check("图标栏隐藏分组标题", page.locator('.nav-group-title:visible').count() == 0)
     page.click(".sidebar-collapse")
     settle(page, f"{width} === 232")
     expanded = ev("[Math.round(document.querySelector('.sidebar').getBoundingClientRect().width), document.querySelector('.tab[data-tab=\"board\"]').hasAttribute('data-tooltip')]")
@@ -127,6 +137,10 @@ def run_checks(page, base, vault, results):
         ev(f"window.__omrs.router.go('{pid}')")
         where[pid] = ev(f"[...document.querySelectorAll('#panel-{pid} [data-action=\"app.scan\"]')].filter(b => b.offsetParent).map(b => Math.round(b.getBoundingClientRect().height))")
     check("DP4：顶栏只剩「录入题目」，三页各有一个可见的「重新扫描」", top == ["录入题目"] and all(len(v) == 1 for v in where.values()), f"{top} {where}")
+    page.click('.topbar-action[data-tab="create"]')
+    check("顶栏录入跳转并标明当前页", ev("location.hash === '#/create'")
+          and page.locator('.topbar-action[data-tab="create"]').get_attribute('aria-current') == 'page')
+    ev("window.__omrs.router.go('catalog')")
     with page.expect_response(lambda r: r.url.endswith("/api/scan") and r.request.method == "POST") as scan:
         page.click('#panel-catalog [data-action="app.scan"]')
         busy = ev("document.querySelector('#panel-catalog [data-action=\"app.scan\"]').getAttribute('aria-busy')")
@@ -178,6 +192,56 @@ def check_etag(base, results):
     results.append(("静态资源带 ETag，未变时回 304", bool(etag) and status == 304, f"{etag} → {status}"))
 
 
+def run_sidebar_layout(browser, base, results):
+    """真滚轮检查矮窗导航与固定设置；手机沿用桌面折叠偏好仍显示完整分组。"""
+    for theme in ("light", "dark"):
+        for width, height in ((1440, 900), (1024, 640), (390, 844), (320, 640)):
+            mobile = width <= 760
+            context = browser.new_context(viewport={"width": width, "height": height}, has_touch=mobile)
+            context.add_init_script("localStorage.setItem('omrs-theme', '" + theme + "');"
+                                    "localStorage.setItem('omrs-sidebar-collapsed', '" + ('1' if mobile else '0') + "');")
+            page = context.new_page()
+            page.set_default_timeout(8000)
+            errors = []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            open_app(page, base, "questions")
+            if mobile:
+                page.click('.topbar-hamburger')
+                settle(page, "getComputedStyle(document.querySelector('.sidebar')).visibility === 'visible' && document.querySelector('.sidebar').getBoundingClientRect().left >= -0.5")
+            prefix = f"侧栏 {theme} {width}×{height}"
+            visible = page.locator('.nav-group-title:visible').all_text_contents()
+            results.append((prefix + "：分组、设置与录入可达", visible == ["学习", "题目与整理", "助手与录入", "回顾"]
+                            and page.locator('.sidebar-nav [data-tab="settings"]').is_visible()
+                            and page.locator('.sidebar-create').is_visible() == mobile, str(visible)))
+            before = page.locator('.sidebar-nav [data-tab="settings"]').bounding_box()
+            region = page.locator('.sidebar-groups')
+            scrollable = region.evaluate('el => el.scrollHeight > el.clientHeight + 1')
+            region.hover()
+            page.mouse.wheel(0, 2400)
+            if scrollable:
+                settle(page, "(() => { const el = document.querySelector('.sidebar-groups'); return el.scrollTop + el.clientHeight >= el.scrollHeight - 1; })()")
+            reached = page.evaluate("""() => {
+                const group = document.querySelector('.sidebar-groups');
+                const box = group.getBoundingClientRect();
+                const last = group.querySelector('[data-tab="history"]').getBoundingClientRect();
+                const brand = document.querySelector('.sidebar-brand').getBoundingClientRect();
+                const settings = document.querySelector('.sidebar-nav [data-tab="settings"]').getBoundingClientRect();
+                return last.top >= box.top - 1 && last.bottom <= box.bottom + 1
+                    && brand.top >= 0 && settings.bottom <= innerHeight
+                    && document.documentElement.scrollWidth <= innerWidth + 1;
+            }""")
+            after = page.locator('.sidebar-nav [data-tab="settings"]').bounding_box()
+            fixed = all(abs(before[key] - after[key]) < 1 for key in ('x', 'y', 'width', 'height'))
+            results.append((prefix + "：滚轮到最后一组，品牌与设置不移位", reached and fixed,
+                            f"reached={reached}, before={before}, after={after}"))
+            if mobile:
+                page.click('.sidebar-create')
+                results.append((prefix + "：抽屉录入关闭菜单并进入录入页",
+                                settle(page, "location.hash === '#/create' && !document.body.classList.contains('drawer-open')"), ""))
+            results.append((prefix + "：脚本错误为零", not errors, "; ".join(errors[:2])))
+            context.close()
+
+
 def main():
     try:
         from playwright.sync_api import sync_playwright
@@ -213,6 +277,7 @@ def main():
             results.append(("桌面：页面脚本错误为 0", not errors, "; ".join(errors[:3])))
             context.close()
             run_mobile(browser, base, results)
+            run_sidebar_layout(browser, base, results)
             if not os.environ.get("OMRS_TEST_CDP_URL"):
                 browser.close()
         check_etag(base, results)

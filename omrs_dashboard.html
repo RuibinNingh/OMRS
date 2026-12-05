@@ -44,32 +44,45 @@
       <button class="sidebar-collapse" data-action="app.collapse" title="折叠 / 展开侧栏" aria-label="折叠或展开侧栏"><svg class="nav-ico" aria-hidden="true"><use href="#i-menu"/></svg></button>
     </div>
     <nav class="sidebar-nav" aria-label="主导航">
-      <a class="tab active" data-tab="dashboard" href="#/dashboard"><svg class="nav-ico" aria-hidden="true"><use href="#i-home"/></svg><span>仪表盘</span></a>
-      <a class="tab" data-tab="assistant" href="#/assistant" hidden><svg class="nav-ico" aria-hidden="true"><use href="#i-sparkle"/></svg><span>AI 助手</span></a>
-      <a class="tab" data-tab="ai-review" href="#/ai-review"><svg class="nav-ico" aria-hidden="true"><use href="#i-check"/></svg><span>审核中心</span><span id="nav-review-count" class="ui-badge ui-badge--accent" aria-live="polite" hidden></span></a>
-      <a class="tab" data-tab="data" href="#/data"><svg class="nav-ico" aria-hidden="true"><use href="#i-chart"/></svg><span>数据复盘</span></a>
-      <a class="tab" data-tab="questions" href="#/questions"><svg class="nav-ico" aria-hidden="true"><use href="#i-folder"/></svg><span>题目库</span></a>
-      <a class="tab" data-tab="problems" href="#/problems"><svg class="nav-ico" aria-hidden="true"><use href="#i-target"/></svg><span>问题</span></a>
-      <a class="tab" data-tab="board" href="#/board"><svg class="nav-ico" aria-hidden="true"><use href="#i-board"/></svg><span>展示板</span></a>
-      <a class="tab" data-tab="catalog" href="#/catalog"><svg class="nav-ico" aria-hidden="true"><use href="#i-tree"/></svg><span>目录</span></a>
-      <a class="tab" data-tab="schedule" href="#/schedule"><svg class="nav-ico" aria-hidden="true"><use href="#i-calendar"/></svg><span>复习调度</span></a>
-      <a class="tab" data-tab="instant" href="#/instant"><svg class="nav-ico" aria-hidden="true"><use href="#i-play"/></svg><span>即时练习</span></a>
-      <a class="tab" data-tab="feedback" href="#/feedback"><svg class="nav-ico" aria-hidden="true"><use href="#i-check"/></svg><span>反馈录入</span></a>
-      <a class="tab" data-tab="zuoyebang" href="#/zuoyebang"><svg class="nav-ico" aria-hidden="true"><use href="#ic-search"/></svg><span>作业帮</span></a>
-      <a class="tab" data-tab="create" href="#/create"><svg class="nav-ico" aria-hidden="true"><use href="#i-plus"/></svg><span>录入题目</span></a>
-      <a class="tab" data-tab="history" href="#/history"><svg class="nav-ico" aria-hidden="true"><use href="#i-clock"/></svg><span>历史记录</span></a>
-      <a class="tab" data-tab="reports" href="#/reports"><svg class="nav-ico" aria-hidden="true"><use href="#i-file"/></svg><span>报告</span></a>
-      <div class="nav-spacer"></div>
+      <a class="tab sidebar-create" data-tab="create" href="#/create"><svg class="nav-ico" aria-hidden="true"><use href="#i-plus"/></svg><span>录入题目</span></a>
+      <div class="sidebar-groups">
+        <section class="nav-group" aria-labelledby="nav-study">
+          <h2 class="nav-group-title" id="nav-study">学习</h2>
+          <a class="tab active" data-tab="dashboard" href="#/dashboard"><svg class="nav-ico" aria-hidden="true"><use href="#i-home"/></svg><span>仪表盘</span></a>
+          <a class="tab" data-tab="schedule" href="#/schedule"><svg class="nav-ico" aria-hidden="true"><use href="#i-calendar"/></svg><span>复习调度</span></a>
+          <a class="tab" data-tab="instant" href="#/instant"><svg class="nav-ico" aria-hidden="true"><use href="#i-play"/></svg><span>即时练习</span></a>
+          <a class="tab" data-tab="feedback" href="#/feedback"><svg class="nav-ico" aria-hidden="true"><use href="#i-check"/></svg><span>反馈录入</span></a>
+        </section>
+        <section class="nav-group" aria-labelledby="nav-organize">
+          <h2 class="nav-group-title" id="nav-organize">题目与整理</h2>
+          <a class="tab" data-tab="questions" href="#/questions"><svg class="nav-ico" aria-hidden="true"><use href="#i-folder"/></svg><span>题目库</span></a>
+          <a class="tab" data-tab="problems" href="#/problems"><svg class="nav-ico" aria-hidden="true"><use href="#i-target"/></svg><span>问题</span></a>
+          <a class="tab" data-tab="board" href="#/board"><svg class="nav-ico" aria-hidden="true"><use href="#i-board"/></svg><span>展示板</span></a>
+          <a class="tab" data-tab="catalog" href="#/catalog"><svg class="nav-ico" aria-hidden="true"><use href="#i-tree"/></svg><span>目录</span></a>
+        </section>
+        <section class="nav-group" aria-labelledby="nav-capture">
+          <h2 class="nav-group-title" id="nav-capture">助手与录入</h2>
+          <a class="tab" data-tab="assistant" href="#/assistant" hidden><svg class="nav-ico" aria-hidden="true"><use href="#i-sparkle"/></svg><span>AI 助手</span></a>
+          <a class="tab" data-tab="ai-review" href="#/ai-review"><svg class="nav-ico" aria-hidden="true"><use href="#i-check"/></svg><span>审核中心</span><span id="nav-review-count" class="ui-badge ui-badge--accent" aria-live="polite" hidden></span></a>
+          <a class="tab" data-tab="zuoyebang" href="#/zuoyebang"><svg class="nav-ico" aria-hidden="true"><use href="#ic-search"/></svg><span>作业帮</span></a>
+        </section>
+        <section class="nav-group" aria-labelledby="nav-reflect">
+          <h2 class="nav-group-title" id="nav-reflect">回顾</h2>
+          <a class="tab" data-tab="data" href="#/data"><svg class="nav-ico" aria-hidden="true"><use href="#i-chart"/></svg><span>数据复盘</span></a>
+          <a class="tab" data-tab="reports" href="#/reports"><svg class="nav-ico" aria-hidden="true"><use href="#i-file"/></svg><span>报告</span></a>
+          <a class="tab" data-tab="history" href="#/history"><svg class="nav-ico" aria-hidden="true"><use href="#i-clock"/></svg><span>历史记录</span></a>
+        </section>
+      </div>
       <a class="tab" data-tab="settings" href="#/settings"><svg class="nav-ico" aria-hidden="true"><use href="#i-settings"/></svg><span>设置</span></a>
     </nav>
-    <div class="sidebar-foot" id="sidebar-foot">v2.18.1 · 本地服务</div>
+    <div class="sidebar-foot" id="sidebar-foot">v2.18.2 · 本地服务</div>
   </aside>
   <main class="content">
     <div class="topbar">
       <button class="topbar-hamburger" data-action="app.drawer" aria-label="打开菜单"><svg class="nav-ico" aria-hidden="true"><use href="#i-menu"/></svg></button>
       <h1 class="topbar-title" id="topbar-title">仪表盘</h1>
       <div class="topbar-actions">
-        <button type="button" class="ui-btn ui-btn--primary topbar-action" data-action="app.create"><svg class="ui-icon" aria-hidden="true"><use href="#ic-plus"/></svg><span class="topbar-label">录入题目</span></button>
+        <button type="button" class="ui-btn ui-btn--primary topbar-action" data-tab="create" data-action="app.create"><svg class="ui-icon" aria-hidden="true"><use href="#ic-plus"/></svg><span class="topbar-label">录入题目</span></button>
       </div>
     </div>
 

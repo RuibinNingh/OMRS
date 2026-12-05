@@ -18,7 +18,7 @@ export function applyChrome(page, doc = document) {
   const title = doc.getElementById('topbar-title');
   if (title) title.textContent = page.title;
   doc.title = `${page.title} · OMRS`;
-  doc.querySelectorAll('.sidebar-nav .tab[data-tab]').forEach(tab => {
+  doc.querySelectorAll('.sidebar-nav .tab[data-tab], .topbar-action[data-tab]').forEach(tab => {
     const on = tab.dataset.tab === page.id;
     tab.classList.toggle('active', on);
     if (on) tab.setAttribute('aria-current', 'page');

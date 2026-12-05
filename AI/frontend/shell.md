@@ -55,13 +55,13 @@ assets/
 - 地址形如 `#/questions`：刷新停在原页，浏览器前进后退可用，页面可以直接用链接打开。路由与页面契约见 `AI/frontend/architecture.md` §3。
 - 主面板显示和浏览器刷新直接呈现内容，不播放整页淡入、位移或缩放；页面自身的加载状态由对应控制器负责。
 - 页面 `<head>` 注册 `assets/app/omrs-favicon.svg` 作为 16–32px 标签页图标，注册 `assets/app/omrs-icon.svg` 作为 48px 以上与触控主屏图标；侧栏左上角 32px 品牌位使用小尺寸图标，旁边保留 OMRS 名称与中文副标题。
-- 侧栏宽 232px，导航项是 `<a class="tab" href="#/页面">`（键盘可达）。当前页：强调浅底、半粗、左侧 3px 指示条，并带 `aria-current="page"`。
+- 侧栏宽 232px，导航项是 `<a class="tab" href="#/页面">`（键盘可达）。导航按学习、题目与整理、助手与录入、回顾四组显示，分组有可访问标题；当前页使用强调浅底、半粗与 `aria-current="page"`。品牌、设置与版本固定在侧栏内，矮窗仅 `.sidebar-groups` 滚动。
 - 侧栏页脚在 `omrs_dashboard.html` 声明当前版本号，与 `omrs/version.py`、根 `README.md` 和 `AI/README.md` 保持同步；运行中 `/api/status` 返回同一版本。纯版本更新的截图差异应限于页脚数字，手机抽屉关闭时页脚不可见。发布验证同时核对接口版本、实际页面页脚和生产资源与发布归档的字节一致性；助手权限菜单等新增模块也须核验其运行资源，版本变更摘要只写在 `AI/changelog.md`。
 - 源码发布在隔离实例核对页脚，并以 GitHub main 分支头核对提交；生产使用同一提交的精确归档，版本号、工作区未提交内容与在线运行目录分别核对，发布结果单独记录。
 - 侧栏、折叠按钮和手机汉堡按钮的图标都引用页面内的 `#i-*` SVG sprite；`.nav-ico` 统一设置 `currentColor` 描边、无填充、圆角线帽和 18px 盒子，避免 symbol 缺少外观规则时退回浏览器默认填充。
-- 折叠：侧栏按钮的 `data-action="app.collapse"` 更新 `<html data-sidebar>` 和 localStorage，侧栏收成 58px 图标栏；折叠时外壳给导航项挂 `data-tooltip`，悬停显示页面名。
-- 顶栏：标题是 `<h1 id="topbar-title">`，由外壳按页面登记写入，同时写 `document.title`。顶栏的全局「录入题目」按钮走 `app.create`。各页的「重新扫描」按钮走 `app.scan`：外壳调用 `domain/scan.js::scanVault()`，期间相关按钮置忙；在目录页扫描成功时发 `catalog:refresh`，使目录控制器重读磁盘树。
-- 手机（≤760px）：侧栏变左侧抽屉（汉堡按钮打开，遮罩或 Esc 关闭，切页后自动关闭）；顶栏的「录入题目」只留 40×40 图标（文字对读屏保留），标题占满剩余宽度、过长时省略，不再被按钮挤压。
+- 折叠：侧栏按钮的 `data-action="app.collapse"` 更新 `<html data-sidebar>` 和 localStorage，侧栏收成 58px 图标栏；折叠时隐藏分组标题，组间留白区分；外壳给导航项挂 `data-tooltip`，悬停显示页面名。
+- 顶栏：标题是 `<h1 id="topbar-title">`，由外壳按页面登记写入，同时写 `document.title`。桌面只在顶栏显示全局「录入题目」按钮，走 `app.create`，进入录入页带 `aria-current="page"`；手机抽屉额外显示同一路由的录入链接，助手页隐藏顶栏时仍可进入。各页的「重新扫描」按钮走 `app.scan`：外壳调用 `domain/scan.js::scanVault()`，期间相关按钮置忙；在目录页扫描成功时发 `catalog:refresh`，使目录控制器重读磁盘树。
+- 手机（≤760px）：侧栏变左侧抽屉（汉堡按钮打开，遮罩或 Esc 关闭，切页后自动关闭）；顶栏的「录入题目」只留 40×40 图标（文字对读屏保留），标题占满剩余宽度、过长时省略，不再被按钮挤压。桌面折叠偏好不隐藏手机抽屉的分组标题；品牌、录入与设置不随分组列表滚动。
 - 助手手机模式在挂载期给 `.content` 加 `is-assistant`，由助手头部的一行按钮打开同一个主导航抽屉；外壳的重复顶栏隐藏，卸载时恢复。其页面高度与输入框增长由助手控制器按可见视口调整，具体见 `AI/frontend/assistant.md`。
 - 助手的用量弹层和圆环指标属于助手页面状态，模式偏好在浏览器本地存储；切换外壳页面或刷新后仍按该偏好呈现，具体语义见 `AI/frontend/assistant.md`。
 
