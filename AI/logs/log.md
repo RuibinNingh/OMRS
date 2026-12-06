@@ -4,6 +4,7 @@
 
 - [2026-12-06_ai-review-interaction](2026-12-06_ai-review-interaction.md)：审核中心类型适配与批量同意
 - [2026-12-06_a4-single-left](2026-12-06_a4-single-left.md)：A4 单栏改为左半页排版
+- [2026-12-06_a4-single-left-deploy](2026-12-06_a4-single-left-deploy.md)：A4 单栏部署与 main 同步
 - [2026-12-05_sidebar-groups](2026-12-05_sidebar-groups.md)：侧栏分组与 v2.18.2 发布
 - [2026-12-05_data-review-redesign](2026-12-05_data-review-redesign.md)：数据复盘重设计与 v2.18.3 发布
 - [2026-12-03_artifact-storage](2026-12-03_artifact-storage.md)：主机备份与发布归档固定存放 SSD
