@@ -146,7 +146,8 @@ def main():
                 check('旧库一个月前的提案启动后仍可审且不显示有效期', detail['status'] == 'pending_confirmation'
                       and detail['expires_at'] is None and not page.get_by_text('有效期至', exact=True).count()
                       and page.locator('[data-action="ai-review.approve"]').is_visible())
-                check('来源追溯显示已有MCP密钥编号和请求编号', page.get_by_text('MCP 密钥编号', exact=True).is_visible()
+                page.locator('.arv-trace > summary').click()
+                check('来源追溯展开后显示已有MCP密钥编号和请求编号', page.get_by_text('MCP 密钥编号', exact=True).is_visible()
                       and page.get_by_text('browser-first', exact=True).is_visible())
                 for tab in (page, other):
                     tab.locator('[data-action="ai-review.edit"]').click()

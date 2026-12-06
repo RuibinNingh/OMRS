@@ -555,6 +555,28 @@ def _mcp_active_views(vault, db):
     return views
 
 
+def _queue_summary(preview):
+    """队列仅提取可读目标与影响数量，不返回完整正文或私人参数。"""
+    parts = []
+    for field in ('uid', 'subject', 'category', 'title', 'summary'):
+        value = preview.get(field)
+        if isinstance(value, str) and value.strip():
+            parts.append(value.strip()[:120])
+    impact = preview.get('impact', preview)
+    for board in impact.get('boards', []):
+        if isinstance(board, dict) and isinstance(board.get('name'), str):
+            parts.append(board['name'][:80])
+    folder = impact.get('folder')
+    if isinstance(folder, dict) and isinstance(folder.get('name'), str):
+        parts.append(folder['name'][:80])
+    if isinstance(preview.get('items'), list):
+        parts.append(f"涉及 {len(preview['items'])} 道题")
+    if not parts:
+        fields = [row.get('label') or row.get('field') for row in preview.get('changes', []) if isinstance(row, dict)]
+        parts.extend(field for field in fields[:3] if isinstance(field, str))
+    return ' / '.join(dict.fromkeys(parts))[:240]
+
+
 def _operation_summaries(vault, options, limit, offset):
     if not os.path.exists(path(vault)):
         return [], 0, set()
@@ -609,7 +631,7 @@ def _operation_summaries(vault, options, limit, offset):
         db.executemany('INSERT INTO review_view_states VALUES(?,?)', views.items())
         count = db.execute('SELECT COUNT(*) FROM operations WHERE '+where, args).fetchone()[0]
         # 不向列表暴露完整提案，只在受保护的详情接口取正文。
-        rows = db.execute('SELECT operation_id,source,tool,key_id,status,revision,created_at,updated_at,expires_at,'
+        rows = db.execute('SELECT operation_id,source,tool,key_id,status,revision,created_at,updated_at,expires_at,preview_json,'
                           'history_incomplete,history_readonly,'+permission+' AS permission_json FROM operations WHERE '+where+
                           ' ORDER BY created_at DESC,operation_id DESC LIMIT ?', (*args, limit+offset)).fetchall()
         represented = {r[0] for r in db.execute("SELECT json_extract(payload_json,'$.draft_id') FROM operations "
@@ -618,6 +640,7 @@ def _operation_summaries(vault, options, limit, offset):
     summaries = []
     for row in rows:
         item = dict(row)
+        item['summary'] = _queue_summary(json.loads(item.pop('preview_json')))
         item['permission'] = json.loads(item.pop('permission_json'))
         item['status'] = views.get(item['operation_id'], item['status'])
         item = _effective(item)
@@ -663,6 +686,21 @@ def _draft_summaries(vault, options, limit, offset, represented):
 @storage
 def items(vault, options=None):
     options, limit, offset = _options(options)
+    if options.get('snapshot') is not None:
+        if str(options['snapshot']) != '1' or options.get('view', 'pending') != 'pending' or offset:
+            raise ReviewError('invalid_request', '选择快照只支持未分页的待审核视图')
+        # 原生草稿时间只有秒精度；持同一业务写锁一次读取身份，不能靠时间界限拼分页。
+        with locking.write_lock():
+            _, total, represented = _operation_summaries(vault, options, 1, 0)
+            _, count = _draft_summaries(vault, options, 1, 0, represented)
+            if total + count > 10000:
+                raise ReviewError('selection_too_large', '待审超过一万项，请先按类型或来源缩小范围')
+            operations, _, _ = _operation_summaries(vault, options, max(1, total), 0)
+            drafts_, _ = _draft_summaries(vault, options, max(1, count), 0, represented)
+            page = sorted(operations + drafts_, key=lambda row: (row['_sort'], row['id']), reverse=True)
+            for row in page:
+                row.pop('_sort', None)
+            return {'items': page, 'total': len(page), 'has_more': False, 'next_offset': None, 'next_cursor': None}
     operations, total, represented = _operation_summaries(vault, options, limit, offset)
     drafts_, count = _draft_summaries(vault, options, limit, offset, represented)
     page = sorted(operations+drafts_, key=lambda row: (row['_sort'], row['id']), reverse=True)[offset:offset+limit]

@@ -40,11 +40,13 @@ export function relatedPreview(item) {
     ${p.subject || p.category ? html`<p>科目 / 分类：${p.subject || ''} / ${p.category || ''}</p>` : ''}
     ${p.from || p.to ? html`<div class="arv-diff"><div><h4>当前位置</h4><p>${p.from}</p></div><div class="arv-after"><h4>移至</h4><p>${p.to}</p></div></div>` : ''}
     ${p.reason || item.payload?.reason || item.actor?.reason ? html`<p>原因：${p.reason || item.payload?.reason || item.actor.reason}</p>` : ''}${p.message ? html`<p>${p.message}</p>` : ''}
+    ${p.problem_action && ['add_reflection_entry', 'revise_reflection_entry'].includes(item.tool) ? html`<p class="arv-muted">AI 提供的错因仍保留原来源；发生日期为空时记为未知，不自动回填记录时间。</p>` : ''}
     ${p.user_statement ? html`<blockquote>${p.user_statement}</blockquote>` : ''}
     ${p.session_id ? html`<p>复习计划：${p.session_id}${p.session_left != null ? `；提交后剩余 ${p.session_left} 道待反馈` : ''}</p>` : ''}
     ${rows.length ? html`<section class="arv-related"><h3>涉及 ${rows.length} 道题目</h3>${rows.map(row => html`<section class="arv-change"><h4>${row.uid || row.question_id || row.label || '关联题目'}</h4>
       ${row.subject || row.category ? html`<p>${row.subject || ''} / ${row.category || ''}${row.source ? ` · ${row.source === 'proficiency' ? '巩固' : '到期推荐'}` : ''}</p>` : ''}
       ${row.before || row.after ? html`<div class="arv-diff"><div><h4>当前标记</h4><p>${list(row.before)}</p></div><div class="arv-after"><h4>修改后标记</h4><p>${list(row.after)}</p></div></div>` : ''}
+      ${Array.isArray(row.before) && Array.isArray(row.after) ? html`<p class="arv-muted">添加：${list(row.after.filter(value => !row.before.includes(value)))}；移除：${list(row.before.filter(value => !row.after.includes(value)))}</p>` : ''}
       ${row.is_correct != null ? html`<p>${row.is_correct ? '答对' : '答错'} · 自评分 ${row.sub_score}</p>` : ''}
       ${row.is_correct != null ? html`<p>${masteryChangeText(row)}</p><p>当前基础价值 ${row.value_score ?? '—'}${row.value_reason ? ` · ${row.value_reason}` : ''}</p>` : ''}
       ${row.pre_recall != null && row.post_recall != null ? html`<p>预计记忆预测：${Math.round(row.pre_recall * 100)}% → ${Math.round(row.post_recall * 100)}%${row.state ? ` · ${row.state}` : ''}</p>` : ''}</section>`)}</section>` : ''}`;

@@ -84,3 +84,36 @@
 .arv-label-options > div { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); }
 .arv-label-pager { justify-content: space-between; }
 @media (max-width: 760px) { .arv-label-fields { grid-template-columns: minmax(0, 1fr); } }
+/* 批量选择与冻结预览在公共队列外，草稿仍保留完整编辑宽度。 */
+.arv-bulk, .arv-batch-panel { display: grid; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--border-1); border-radius: var(--r-lg); background: var(--surface-1); flex-shrink: 0; }
+.arv-bulk-actions, .arv-bulk-check, .arv-batch-footer, .arv-batch-groups { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+.arv-bulk-actions > span { flex: 1; color: var(--fg-2); font-size: var(--text-sm); }
+.arv-bulk-check { min-height: var(--ctl-md); font-size: var(--text-sm); cursor: pointer; }
+.arv-bulk-check input, .arv-row-check input { accent-color: var(--accent); }
+.arv-bulk-check input, .arv-row-check input { min-width: var(--ctl-sm); min-height: var(--ctl-sm); margin: 0; }
+.arv-bulk > p, .arv-batch-panel > p, .arv-batch-panel h3, .arv-batch-result p { margin: 0; }
+.arv-batch-panel { max-height: 55vh; overflow-y: auto; }
+.arv-batch-panel h3 { font-size: var(--text-lg); }
+.arv-batch-groups > span { padding: var(--sp-1) var(--sp-2); background: var(--surface-2); border-radius: var(--r-sm); font-size: var(--text-sm); }
+.arv-batch-entry { padding-block: var(--sp-3); border-top: 1px solid var(--border-1); min-width: 0; overflow-wrap: anywhere; }
+.arv-batch-entry > summary { cursor: pointer; min-height: var(--ctl-md); }
+.arv-batch-entry[open] { display: grid; gap: var(--sp-3); }
+.arv-batch-footer { position: sticky; bottom: 0; z-index: var(--z-sticky); justify-content: flex-end; padding-block: var(--sp-3); background: var(--surface-1); }
+.arv-batch-danger { color: var(--warning-fg); padding: var(--sp-3); background: var(--warning-soft); border-radius: var(--r-md); }
+.arv-bulk-error { color: var(--danger-fg); font-size: var(--text-sm); }
+.arv-batch-result { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding-block: var(--sp-2); border-bottom: 1px solid var(--border-1); min-width: 0; overflow-wrap: anywhere; }
+.arv-batch-result strong { font-weight: var(--weight-medium); }
+.arv-batch-result p { color: var(--fg-2); font-size: var(--text-sm); }
+.arv-row-wrap { display: flex; align-items: flex-start; min-width: 0; }
+.arv-row-check { display: flex; align-items: center; justify-content: center; min-width: var(--ctl-sm); min-height: var(--ctl-lg); cursor: pointer; }
+.arv-row-wrap .arv-row { flex: 1; min-width: 0; }
+.arv-review-guide { display: grid; gap: var(--sp-2); padding: var(--sp-3); background: var(--surface-2); border-radius: var(--r-md); }
+.arv-review-guide p { margin: 0; }
+.arv-trace .arv-facts { margin-top: var(--sp-3); }
+@media (max-width: 760px) {
+  .arv-bulk-actions > span { flex-basis: calc(100% - var(--sp-2)); }
+  .arv-batch-panel { max-height: 65vh; }
+  .arv-row-check { min-width: var(--ctl-md); }
+  .arv-batch-result { align-items: flex-start; flex-wrap: wrap; }
+  .arv-batch-footer .ui-btn { flex: 1; }
+}

@@ -27,7 +27,7 @@
 | GET | `/api/ai-review/counts` | `AI/ai-review.md`、`AI/api/extensions.md`、`AI/frontend/ai-review.md` |
 | POST | `/api/ai-review/decide` | `AI/api.md`、`AI/ai-review.md`、`AI/api/extensions.md` |
 | GET | `/api/ai-review/detail` | `AI/ai-review.md`、`AI/api/extensions.md`、`AI/frontend/assistant.md` |
-| GET | `/api/ai-review/items` | `AI/ai-review.md`、`AI/api/extensions.md` |
+| GET | `/api/ai-review/items` | `AI/api.md`、`AI/ai-review.md`、`AI/api/extensions.md` |
 | POST | `/api/ai-review/update` | `AI/api.md`、`AI/ai-review.md`、`AI/api/extensions.md` |
 | GET | `/api/analytics` | `AI/api/queries.md`、`AI/changelog.md`、`AI/data/storage.md`等 |
 | POST | `/api/annotate/delete` | `AI/api/extensions.md` |

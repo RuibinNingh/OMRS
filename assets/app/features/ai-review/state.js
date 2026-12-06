@@ -16,7 +16,10 @@ export const changesOf = item => Array.isArray(item?.preview?.changes) ? item.pr
       before: item.preview.before, after: item.preview.after, kind: Array.isArray(item.preview.after) ? 'list' : 'text' }] : [];
 export const FIELD_LABELS = Object.freeze({ question: '题目', answer: '答案解析', cause: '错因', note: '补充备注',
   question_text: '题目', answer_text: '答案解析', content: '修改内容', knowledge_points: '知识点', points: '知识点',
-  labels: '人工标记', subject: '科目', category: '分类', difficulty: '难度', title: '标题', reason: '原因' });
+  labels: '人工标记', subject: '科目', category: '分类', difficulty: '难度', title: '标题', reason: '原因',
+  id: '目标编号', question_id: '关联题目', expected_revision: '目标版本', description_md: '问题描述',
+  content_md: '错因内容', status: '问题状态', question_ids: '关联题目', problem_ids: '关联问题',
+  occurred_at: '发生日期', recurrence_of: '再次发生于', withdrawn: '撤回此记录' });
 export function editableValues(item) {
   if (isLabelPlan(item)) return labelPlanValues(item);
   const fields = Array.isArray(item?.editable_fields) ? item.editable_fields : [];

@@ -19,6 +19,7 @@ import { labelRevertPreview, revertLabelPlan } from '../../domain/ai-review.js';
 import { reviewView } from './view.js';
 import { confirmDraftCleanup, requestDraftCleanup } from './maintenance.js';
 import { reviewFilters, pendingDraftQueue } from './queue.js';
+import { createBatchReview, newBatchState, batchBusy } from './batch.js';
 
 let controller = null;
 export function createReviewController(root, ctx, options = {}) {
@@ -26,10 +27,18 @@ export function createReviewController(root, ctx, options = {}) {
   const s = { view: 'pending', source: '', type: query.get('type') || '', status: '', range: '', items: [], loaded: false,
     listError: '', hasMore: false, nextOffset: 0, loadingMore: false, selectedId: null, item: null,
     detailLoading: false, detailError: '', counts: currentReviewCounts(), original: {}, edited: {},
-    labelPage: 0, revertPreview: null, revertRequest: null, editing: false, dirty: false, busy: false, error: '', note: '', mobileDetail: false, queueOpen: false, embedded: !!options.embedded };
+    labelPage: 0, revertPreview: null, revertRequest: null, editing: false, dirty: false, busy: false, error: '', note: '', mobileDetail: false, queueOpen: false, embedded: !!options.embedded, batch: newBatchState() };
   let alive = true, listRequest = 0, detailRequest = 0, poll = null, draft = null;
   const paint = () => { if (alive) morph(root, reviewView(s)); };
   const syncTarget = () => { if (!options.embedded) ctx.router.replaceQuery?.(s.selectedId ? `${s.item?.kind === 'draft' ? 'draft' : 'operation'}=${encodeURIComponent(s.selectedId)}` : s.type === 'draft' ? 'type=draft' : ''); };
+  const batch = createBatchReview({ state: s, paint, guard, alive: () => alive, filters: () => reviewFilters(s),
+    async afterRun() {
+      if (!alive) return;
+      await Promise.all([load(), refreshReviewCounts(), reloadData(), refreshSessions()]);
+      invalidateQuestions(); notifyHistoryChanged('ai-review'); ctx.bus.emit('board:reload'); ctx.bus.emit('catalog:refresh');
+      if (draft && !draft.state.dirty) await draft.reload();
+      else if (s.selectedId && !s.dirty) await readDetail(s.selectedId, { refresh: true });
+    } });
   function setItem(item) {
     if (s.item?.id !== item.id) { s.labelPage = 0; s.revertPreview = null; s.revertRequest = null; }
     s.item = item; s.original = editableValues(item); s.edited = structuredClone(s.original);
@@ -41,13 +50,16 @@ export function createReviewController(root, ctx, options = {}) {
     if (!alive || document.hidden) return;
     poll = setTimeout(async () => {
       if (!alive) return;
+      if (batchBusy(s.batch)) { schedule(); return; }
       await load();
       if (draft) { if (!draft.state.busy && !draft.state.job) await draft.reload({ changedIds: null }); }
       else if (s.item && !s.dirty && !s.busy) await readDetail(s.item.id, { refresh: true });
+      await batch.refreshResults();
       schedule();
     }, 2500);
   }
   async function guard() {
+    if (batchBusy(s.batch)) return false;
     if (draft) return draft.guard();
     if (s.busy) return false;
     if (!s.dirty) return true;
@@ -140,12 +152,12 @@ export function createReviewController(root, ctx, options = {}) {
   }
   async function filter(key, value) {
     if (s[key] === value || !await guard()) { paint(); return; }
-    stopDraft(); detailRequest++; s[key] = value; s.selectedId = null; s.item = null;
+    batch.reset(); stopDraft(); detailRequest++; s[key] = value; s.selectedId = null; s.item = null;
     s.editing = false; s.mobileDetail = false; s.loaded = false; s.items = []; syncTarget(); paint();
     await load();
   }
   function field(key, value) {
-    if (!isPending(s.item) || s.busy || !Object.hasOwn(s.original, key)) return;
+    if (!isPending(s.item) || s.busy || batchBusy(s.batch) || !Object.hasOwn(s.original, key)) return;
     const kind = changesOf(s.item).find(row => row.field === key)?.kind;
     s.edited[key] = editedValue(s.original[key], value, kind);
     s.dirty = Object.keys(changedPatch(s.original, s.edited)).length > 0; s.error = ''; s.note = ''; paint();
@@ -184,7 +196,7 @@ export function createReviewController(root, ctx, options = {}) {
     paint();
   }
   async function save() {
-    if (!s.item || s.busy || !isPending(s.item)) return false;
+    if (!s.item || s.busy || batchBusy(s.batch) || !isPending(s.item)) return false;
     if (!s.dirty) return true;
     s.busy = true; s.error = ''; paint();
     const id = s.item.id, out = await updateReview(id, s.item.revision, changedPatch(s.original, s.edited));
@@ -195,7 +207,7 @@ export function createReviewController(root, ctx, options = {}) {
     paint(); return out.ok;
   }
   async function decide(decision) {
-    if (!isPending(s.item) || s.busy || s.detailError || s.error.startsWith('详情刷新失败')) return;
+    if (!isPending(s.item) || s.busy || batchBusy(s.batch) || s.detailError || s.error.startsWith('详情刷新失败')) return;
     if (s.dirty) { s.error = '请先保存人工修订，再核对影响预览。'; paint(); return; }
     if (decision === 'reject' && !await confirm('拒绝这项写入提案？', { okText: '拒绝', danger: true })) return;
     s.busy = true; s.error = ''; paint(); const id = s.item.id;
@@ -209,27 +221,41 @@ export function createReviewController(root, ctx, options = {}) {
     } else s.error = `未执行：${out.error}。请刷新详情后核对，原提案保留。`;
     paint();
   }
-  function beforeUnload(event) { if (s.dirty || draft?.state.dirty) { event.preventDefault(); event.returnValue = ''; } }
+  function beforeUnload(event) { if (s.dirty || draft?.state.dirty || batchBusy(s.batch)) { event.preventDefault(); event.returnValue = ''; } }
+  function disclosure(event) {
+    const el = event.target;
+    if (el.matches?.('.arv-trace')) s.traceOpen = el.open;
+    if (!el.dataset?.batchEntry) return;
+    const id = el.dataset.batchEntry;
+    s.batch.expanded = s.batch.expanded.filter(value => value !== id);
+    if (el.open) s.batch.expanded.push(id);
+  }
   const stops = [ctx.router.setLeaveGuard(guard), ctx.bus.on('ai-review:counts', counts => { s.counts = counts; paint(); }),
-    ctx.bus.on('ai-review:changed', async () => { await load(); if (draft) { if (!draft.state.busy && !draft.state.job) await draft.reload(); } else if (s.item && !s.dirty && !s.busy) await readDetail(s.item.id, { refresh: true }); }),
+    ctx.bus.on('ai-review:changed', async () => { if (batchBusy(s.batch)) return; await load(); if (draft) { if (!draft.state.busy && !draft.state.job) await draft.reload(); } else if (s.item && !s.dirty && !s.busy) await readDetail(s.item.id, { refresh: true }); }),
     ctx.bus.on('drafts:counts', counts => { if (draft) { draft.state.counts = counts; draft.paint(); } })];
   function focus() { if (!document.hidden) { void load(); schedule(); } else if (poll) clearTimeout(poll); }
   window.addEventListener('focus', focus); document.addEventListener('visibilitychange', focus); window.addEventListener('beforeunload', beforeUnload);
+  root.addEventListener('toggle', disclosure, true);
   paint();
   void load().then(() => { const id = options.id || query.get('draft') || query.get('operation'); if (id) void select(id); else if (s.type === 'draft' && s.items.length) void select(s.items.find(row => row.id === selectedDraftId())?.id || s.items[0].id); });
   schedule();
   return { state: s, toggleQueue() { s.queueOpen = !s.queueOpen; paint(); }, openPage: route => ctx.router.go(route), openDraft: id => options.embedded ? select(id) : openReview(id, { kind: 'draft' }), editor: () => draft, guard, select, filter, field, save, decide, maintenance,
+    batch, async batchShow() { if (!await guard()) return; s.batch.explicit = true; s.queueOpen = true; s.mobileDetail = false; paint(); },
     labelField, labelCross, labelRevert, labelRevertConfirm, labelPage(page) { s.labelPage = Math.max(0, Number(page) || 0); paint(); },
-    refresh: async () => { await load(); await refreshReviewCounts(); if (draft) await draft.reload(); else if (s.selectedId && !s.dirty) await readDetail(s.selectedId, { refresh: true }); },
+    refresh: async () => { if (batchBusy(s.batch)) return; await load(); await refreshReviewCounts(); if (draft) await draft.reload(); else if (s.selectedId && !s.dirty) await readDetail(s.selectedId, { refresh: true }); },
     retry: () => { if (!s.dirty) void readDetail(s.selectedId, { refresh: Boolean(s.item) }); }, more: () => load(true),
     back() { s.mobileDetail = false; paint(); root.querySelector(`.arv-row[data-arg="${CSS.escape(s.selectedId || '')}"]`)?.focus(); },
     edit() { s.editing = !s.editing; paint(); },
-    dispose() { alive = false; listRequest++; detailRequest++; clearTimeout(poll); stopDraft(); stops.forEach(stop => stop());
-      window.removeEventListener('focus', focus); document.removeEventListener('visibilitychange', focus); window.removeEventListener('beforeunload', beforeUnload); },
+    dispose() { alive = false; batch.dispose(); listRequest++; detailRequest++; clearTimeout(poll); stopDraft(); stops.forEach(stop => stop());
+      root.removeEventListener('toggle', disclosure, true); window.removeEventListener('focus', focus); document.removeEventListener('visibilitychange', focus); window.removeEventListener('beforeunload', beforeUnload); },
   };
 }
 export function reviewActions(current) {
   return { ...draftActions(() => current()?.editor()),
+    batchToggle: ({ arg, el }) => current()?.batch.toggle(arg, el.checked), batchLoaded: ({ el }) => current()?.batch.loaded(el.checked),
+    batchShow: () => current()?.batchShow(),
+    batchAll: () => current()?.batch.all(), batchClear: () => current()?.batch.clear(), batchPrepare: () => current()?.batch.prepare(),
+    batchRun: () => current()?.batch.run(), batchCancel: () => current()?.batch.cancel(), batchAcknowledge: ({ el }) => current()?.batch.acknowledge(el.checked),
     draftQueueMenu: ({ el }) => current()?.maintenance(el),
     refresh: () => current()?.refresh(), retry: () => current()?.retry(), open: ({ arg }) => current()?.select(arg),
     choose: async ({ el }) => { await current()?.select(el.value); if (current()) el.value = current().state.selectedId || ''; }, toggleQueue: () => current()?.toggleQueue(),

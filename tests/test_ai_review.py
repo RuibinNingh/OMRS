@@ -23,6 +23,30 @@ from omrs.question_update import apply_update
 
 
 class AiReviewTests(unittest.TestCase):
+    def test_selection_snapshot_reads_all_identities_once_and_does_not_absorb_new_drafts(self):
+        for i in range(34):
+            self.draft(f'snapshot-{i}')
+        operation = self.operation()
+        snapshot = review.items(self.vault, {'snapshot': '1', 'view': 'pending'})
+        self.assertEqual(snapshot['total'], 35)
+        self.assertFalse(snapshot['has_more'])
+        self.assertTrue(all(type(item['revision']) is int for item in snapshot['items']))
+        late = self.draft('snapshot-late')
+        self.assertNotIn(late['id'], {item['id'] for item in snapshot['items']})
+        self.assertIn(operation['operation_id'], {item['id'] for item in snapshot['items']})
+        self.assertEqual(review.items(self.vault, {'snapshot': '1', 'type': 'draft'})['total'], 35)
+        for bad in ({'snapshot': 'yes'}, {'snapshot': '1', 'view': 'records'}, {'snapshot': '1', 'offset': 1}):
+            with self.assertRaises(review.ReviewError):
+                review.items(self.vault, bad)
+
+    def test_queue_summary_exposes_target_and_counts_without_private_body(self):
+        self.operation(preview={'uid': 'Q-123', 'subject': '数学', 'items': [{'question_id': 'Q-123'}],
+                                'question': '私人正文', 'changes': [{'field': 'content', 'after': '私人修订'}]})
+        row = review.items(self.vault)['items'][0]
+        self.assertEqual(row['summary'], 'Q-123 / 数学 / 涉及 1 道题')
+        self.assertNotIn('preview_json', row)
+        self.assertNotIn('私人', json.dumps(row, ensure_ascii=False))
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='omrs-ai-review-')
         self.addCleanup(self.temp.cleanup)

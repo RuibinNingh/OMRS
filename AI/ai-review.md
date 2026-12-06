@@ -63,7 +63,11 @@ MCP 在业务提交后丢失审核结果时，详情可以通过精确操作身�
 | POST `/api/ai-review/update` | id 或 operation_id、expected_revision、非空 patch；返回修订后的 item |
 | POST `/api/ai-review/decide` | id 或 operation_id、expected_revision、decision=approve/reject；返回真实状态的 item |
 
-type 是 draft/question/session/feedback/board/report/category/practice/label_plan。错误返回 status=error、msg、code；旧版本为 revision_conflict/409，旧状态为 state_conflict/409，缺目标为 not_found/404。旧聊天许可的过期视图在读取时计算，中心待办不因时间消失，GET 不更新领域。
+列表操作带可读summary，仅从预览提取目标、分类、标题、涉及题数或字段名，不返回完整正文与payload。`snapshot=1`只允许pending视图和offset=0；同一生命周期租约与业务写锁内读取筛选结果全部身份、revision及列表摘要，返回has_more=false，不保存审批或业务事实。超过一万项返回selection_too_large，要求缩小筛选；非法快照参数返回invalid_request。原生草稿时间精度为秒，因此选择快照不靠时间截断或分页拼接。
+
+type 是 draft/question/problem/session/feedback/board/report/category/practice/label_plan。错误返回 status=error、msg、code；旧版本为 revision_conflict/409，旧状态为 state_conflict/409，缺目标为 not_found/404。旧聊天许可的过期视图在读取时计算，中心待办不因时间消失，GET 不更新领域。
+
+批量同意由页面按冻结版本逐项调用现有decide与草稿commit，不新增批量批准权限或持久化批次。每项仍重查当前权限、版本、世代和目标快照；approved与applied分开展示。页面遇到响应丢失只读核对，未送达的后项不自动在后台继续，原生回执继续作为业务提交证据。
 
 ## 5. 启动、恢复与历史
 

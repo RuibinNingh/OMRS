@@ -152,6 +152,8 @@ GET /api/mcp/exports/download?export_id=编号 仅Web授权可用，返回text/h
 
 ## AI 审核中心
 
+`/api/ai-review/items?snapshot=1`返回当前待审筛选的完整身份／版本快照，要求view=pending与offset=0，最多一万项；snapshot不接受其它值。快照持有同一业务写锁，只读、不产生审核决定。列表summary只含目标与影响摘要。批量同意复用既有单项接口，完整契约见`AI/ai-review.md`。
+
 GET `/api/ai-review/items`、`/api/ai-review/detail`、`/api/ai-review/counts` 为受保护的只读业务视图；POST `/api/ai-review/update` 与 `/api/ai-review/decide` 使用 Web 身份和同源保护。MCP 与已送审助手提案长期保留，expires_at=null；旧 MCP 待审期限也不影响列表、修订或决定，已结束历史保持。助手操作返回 permission 上下文（模式、送审渠道/原因、自动批准标记），批准会独立执行保存内容。版本、分页、状态与错误完整契约见 `AI/ai-review.md`；MCP Key 不能调用批准接口。
 
 ## 源码包资源闭合

@@ -173,7 +173,7 @@ def main():
                     page.screenshot(path=str(shots / f'question-images-{width}-{theme}.png'), animations='disabled')
                     check(f'{width}px/{theme}题图预览可见且无横向溢出',
                           drawer.evaluate('el => el.scrollWidth <= el.clientWidth'))
-            drawer.get_by_role('button', name='确认执行', exact=True).click()
+            drawer.get_by_role('button', name='同意修改正文', exact=True).click()
             page.wait_for_function("() => !document.querySelector('.ast-turn.is-live')")
             after = question_path.read_text()
             check('聊天审批后写入新题图且保留题干、解析和原附件', after.count('-img-') == 2
