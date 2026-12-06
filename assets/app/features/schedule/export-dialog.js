@@ -19,7 +19,7 @@ function previewHistory(o) {
 function preview(o, bannerSnapshot) {
   const screen = o.variant === 'screen';
   return html`<aside class="exd-preview"><div class="exd-preview__caption"><strong>排版示意</strong><span>${screen ? '屏幕版' : `A4 · ${o.twoColumns ? '双栏' : '单栏'}`}</span></div>
-    <div class="exd-paper" data-columns="${!screen && o.twoColumns ? '2' : '1'}">
+    <div class="exd-paper" data-columns="${!screen && o.twoColumns ? '2' : '1'}" data-layout="${screen ? 'screen' : o.twoColumns ? 'two' : 'left'}">
       <div class="exd-paper__title">错题复习清单</div><div class="exd-paper__rule"></div>
       ${bannerSnapshot ? html`<div class="exd-banner-preview">${reminderImage(bannerSnapshot)}</div>` : ''}
       <div class="exd-paper__section">一、题目</div><div class="exd-paper__question"><b>第 1 题</b>${o.markMissingCause ? html`<span class="exd-missing">待补错因</span>` : ''}<span>数学 · 函数</span></div>
@@ -39,7 +39,7 @@ export function exportDialogView(o, extra = false, error = '', busy = false, ban
     <section class="exd-section"><h3>导出内容</h3>
       ${choice('variant', '文件格式', o.variant, [['pdf', 'A4 PDF'], ['a4', 'A4 HTML'], ['screen', '屏幕版 HTML']])}
       ${choice('columns', '纸面布局', o.twoColumns ? 'two' : 'one', [['two', '双栏'], ['one', '单栏']], screen)}
-      <p class="exd-hint">${screen ? '屏幕版始终附带答案，纸面设置保留。' : '长公式、宽表格建议使用单栏。'}</p>
+      <p class="exd-hint">${screen ? '屏幕版始终附带答案，纸面设置保留。' : '单栏按双栏的左栏宽度排题，右半页留白。'}</p>
       <div class="exd-row">${check('answers', '附带答案', screen || o.answers, screen)}<label class="exd-gap" for="gap">题间留白 <input class="ui-input" id="gap" data-export-option="gap" type="number" min="0" max="20" step="1" value="${o.gap}"${screen ? ' disabled' : ''}> 行</label></div>
     </section>
     <section class="exd-section"><label class="exd-check exd-missing-option"><input id="markMissingCause" type="checkbox" data-export-option="markMissingCause" ${o.markMissingCause ? 'checked' : ''}>标记缺少错因的题目</label><p class="exd-hint">题号旁显示「待补错因」，黑白打印可见；补写后下次导出自动取消。</p></section>

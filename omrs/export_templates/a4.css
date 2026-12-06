@@ -17,8 +17,8 @@ html,body{margin:0;padding:0;background:#f1ede6;color:var(--ink);
 .page-inner{position:absolute;left:var(--mar-lr);top:var(--mar-tb);
   width:calc(100% - var(--mar-lr)*2);height:var(--col-h);display:flex;gap:var(--gap);}
 .col{width:var(--col-w);height:var(--col-h);overflow:hidden;}
+/* 单栏沿用双栏的左栏宽度，排满后直接续到下一页，右侧保持空白。 */
 .page.single .page-inner{display:block;}
-.page.single .col{width:100%;}
 .pagenum{position:absolute;left:0;right:0;bottom:32px;text-align:center;
   font-family:var(--sans);font-size:9px;color:#b3a896;letter-spacing:1px;}
 .measurer{position:absolute;left:-99999px;top:0;visibility:hidden;}

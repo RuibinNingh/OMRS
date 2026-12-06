@@ -13,6 +13,7 @@ from omrs.exporting import _build_html, _text_to_blocks, export_board_html
 from omrs.question_svg import inspect
 from tests.test_question_svg import diagram
 from tests.browser_runtime import launch_chromium
+from tests.smoke_board_print import _tall_figure
 
 
 DIAGNOSTICS = """() => ({
@@ -103,6 +104,45 @@ class A4PrintSmokeTest(unittest.TestCase):
 
     def test_single_column_offline_pdf_and_print_metric_change(self):
         self.check_column_mode(False)
+
+    def test_single_column_keeps_double_column_width_and_right_side_blank(self):
+        """单栏只占双栏的左栏，题图和反馈也不能伸进右半页。"""
+        self.load(fixture())
+        column_width = self.page.locator('.col').first.evaluate('el => el.getBoundingClientRect().width')
+        data = fixture(False)
+        image = {"src": "data:image/png;base64," + base64.b64encode(_tall_figure(height=2400)).decode()}
+        data['questions'][0]['blocks'].append({'t': 'img', 'img': image})
+        data['answers'] = [{'idx': 1, 'uid': 'synthetic-1', 'notes': {},
+                            'blocks': [{'t': 'txt', 'text': '核对答案与解析。'}, {'t': 'img', 'img': image}]}]
+        self.load(data)
+        for media in ('screen', 'print'):
+            with self.subTest(media=media):
+                self.page.emulate_media(media=media)
+                self.page.wait_for_function("document.documentElement.dataset.omrsLayoutReady === 'ready'")
+                self.assertEqual(self.page.evaluate('window.__OMRS_RESULT.errors'), [])
+                pages = self.page.locator('.page.single')
+                self.assertGreater(pages.count(), 1)
+                self.assertEqual(self.page.locator('.col').count(), pages.count())
+                geometry = pages.evaluate_all('''pages => pages.map(page => {
+                    const inner = page.querySelector('.page-inner').getBoundingClientRect();
+                    const col = page.querySelector('.col').getBoundingClientRect();
+                    return {width: col.width, left: col.left - inner.left, blank: inner.right - col.right,
+                        contentRight: Math.max(...[...page.querySelectorAll('.col > *, .slice img')]
+                            .map(el => el.getBoundingClientRect().right - col.left))};
+                })''')
+                for item in geometry:
+                    self.assertAlmostEqual(item['width'], column_width, delta=.03)
+                    self.assertAlmostEqual(item['left'], 0, delta=.03)
+                    self.assertGreater(item['blank'], column_width)
+                    self.assertLessEqual(item['contentRight'], column_width + .03)
+                self.assertEqual(self.page.evaluate(DIAGNOSTICS)['overflow'], [])
+                self.assertEqual(self.page.locator('.q-head .no').all_text_contents(),
+                                 [f'第 {idx} 题' for idx in range(1, 25)] + ['第 1 题'])
+                self.assertEqual(self.page.locator('.ans-text').inner_text(), '核对答案与解析。')
+        pdf = self.page.pdf(prefer_css_page_size=True, print_background=True)
+        self.assertEqual(len(re.findall(rb'/Type /Page\b', pdf)), self.page.evaluate('window.__OMRS_RESULT.pages'))
+        self.assertEqual(self.errors, [])
+        self.assertEqual(self.network, [])
 
     def check_column_mode(self, two_columns):
         self.load(fixture(two_columns))

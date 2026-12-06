@@ -9,7 +9,7 @@
 
 数据复盘由页面控制器保存活动分区，复用共享标签页的可访问性与键盘行为。四个分区从同一分析快照渲染。明细筛选通过页面动作更新，题目弹窗使用独立 `data-progress` 上下文并保留完整匹配结果。浏览器回归覆盖四分区、复燃下钻、筛选分页、真实详情、刷新保留和浅深主题下的窄屏布局。
 
-复习调度的导出模态、参数记忆与稳定引用分别由 `export-dialog.js`、`export-options.js` 与 `exporter-ctl.js` 管理。`domain/exporting.js` 下载服务端 PDF 或 HTML。失败保留草稿供重试。`tests/e2e/schedule_export.py` 覆盖两处下载、格式记忆、离线文档和历史顺序，截图目录由 `OMRS_EXPORT_SHOTS` 指定。
+复习调度的导出模态、参数记忆与稳定引用分别由 `export-dialog.js`、`export-options.js` 与 `exporter-ctl.js` 管理。`domain/exporting.js` 下载服务端 PDF 或 HTML。失败保留草稿供重试。`tests/e2e/schedule_export.py` 覆盖两处下载、格式记忆、单栏左半页示意与题图边界、离线文档和历史顺序，截图目录由 `OMRS_EXPORT_SHOTS` 指定。
 
 展示板空状态由当前有效打印范围派生，常驻 iframe 留在原舞台，提示为固定同级节点。详情控制器合并同内容的在途同步并校验回调归属，空内容会取消预览及定时任务。`tests/e2e/board.py` 调用同目录 `board_empty.py`，实际验证空板加题／清空、停用／缺失、菜单／快捷键、慢请求取消和真实失败；`OMRS_BOARD_EMPTY_SHOTS` 指定四档状态截图目录。
 

@@ -148,7 +148,7 @@
       const tolerance = 0.03 * bounds.height / parseFloat(getComputedStyle(column).height);
       return [...column.children].some(child => child.getBoundingClientRect().bottom > bounds.bottom + tolerance);
     });
-    if (overflow) throw new Error("有内容超出 A4 栏高，请改用单栏或调整超长公式后重新导出。");
+    if (overflow) throw new Error("有内容超出 A4 栏高，请拆分过高内容或调整超长公式后重新导出。");
     const ms = (performance.now() - t0).toFixed(0);
     const stat = document.getElementById("stat");
     if (stat) stat.textContent = res.pages + " 页 · 排版 " + ms + "ms" + (res.warnings.length ? " · ⚠" + res.warnings.length + " 处被迫切穿" : " · 无切穿");

@@ -234,6 +234,16 @@ def main():
                 page.unroute('**/api/export')
                 panel.locator('[name="historyPosition"][value="question"] + span').click()
                 panel.locator('[name="columns"][value="one"] + span').click()
+                paper = panel.locator('.exd-paper')
+                check('单栏示意只在左半页排题，提示右半页留白', paper.evaluate('''el => {
+                    const content = el.querySelector('.exd-paper__text').getBoundingClientRect();
+                    const width = el.clientWidth - parseFloat(getComputedStyle(el).paddingLeft) * 2;
+                    return content.width / width < .5 && content.width / width > .4;
+                }''') and '右半页留白' in panel.inner_text())
+                for theme in ('light', 'dark'):
+                    page.evaluate('(theme) => { document.documentElement.dataset.theme = theme; }', theme)
+                    panel.locator('.ui-dialog__panel').screenshot(path=str(shots / f'export-single-dialog-{theme}.png'))
+                page.evaluate("document.documentElement.dataset.theme = 'light'")
                 panel.locator('#answers').uncheck()
                 with page.expect_download() as pending:
                     panel.locator('[data-dialog-ok]').click()
@@ -246,6 +256,13 @@ def main():
                 check('切换题目区与单栏后实际导出同步', printed.locator('.page.single').count() > 0
                       and printed.evaluate('OMRS_DATA.questions[0].history.length') == 8
                       and printed.evaluate('OMRS_DATA.answers.every(a => !a.history.length && !a.blocks.length)'))
+                check('单栏下载件每页仅有左栏，题图不会撑满整页', printed.locator('.page').evaluate_all('''pages => pages.every(page => {
+                    const cols = page.querySelectorAll('.col');
+                    const col = cols[0].getBoundingClientRect();
+                    const paper = page.getBoundingClientRect();
+                    return cols.length === 1 && col.right < paper.left + paper.width / 2
+                        && [...page.querySelectorAll('.slice img')].every(img => img.getBoundingClientRect().right <= col.right + .03);
+                })'''))
                 check_history_order(printed, records, 'A4题目区实际显示左旧右新')
                 printed.locator('.page').first.screenshot(path=str(shots / 'export-question-page.png'))
                 printed.close()

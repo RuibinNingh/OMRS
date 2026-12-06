@@ -52,7 +52,7 @@
 - `"format"` 可选 `"pdf"`（服务端 A4 PDF）、`"a4"`（A4 HTML，API 默认）或 `"screen"`（屏幕版 HTML）。兼容值 `"docx"`/`"word"`/`"html"`/空按 `a4` 处理。
 - `"include_answers": true`：在「一、题目」之后追加「二、反馈区」一节，每题的答案下面紧跟该题错因。不勾选时不包含答案正文，反馈区仍可显示错因与显式开启的历史；整节无内容时不输出。
 - `"question_gap_lines": 0`：A4 题目之间预留的空行数，后端钳制到 `0–20`；默认 `0`，屏幕版忽略该留白。
-- `"a4_two_columns": true`：A4 是否使用双栏，默认 `true`；设为 `false` 时整份导出使用单栏。屏幕版忽略该字段。
+- `"a4_two_columns": true`：A4 是否使用双栏，默认 `true`；设为 `false` 时整份导出仅使用双栏的左栏宽度，右半页留白，满栏后续到下一页左栏。PDF 与 A4 HTML 一致，题面及反馈区均适用；首页通栏提醒和页脚规则不变。屏幕版忽略该字段。
 - `"history": {"position":"feedback", "limit":8, "scores":true, "dates":true}`：可选练习历史。`position` 为 `none` / `question` / `feedback`，省略或非法值关闭；`limit` 钳制到 1–16，非法值默认 8；`scores` / `dates` 为 `false` 时分别隐藏分数与首尾日期。该选项适用 A4 与屏幕版，展示板模式不使用。
 
 历史来自题目稳定身份对应的有效反馈，先按作答日期和时间从近到远取最近 N 次，再从左到右按时间由旧到新显示。分数决定柱高，实际对错决定颜色，并附 ✓ / ×。零分保留可见细条，没有历史时不占位。反馈区历史独立于 `include_answers`，历史备注不进入导出件。新选题推荐使用 `question_refs:[{question_id}]`，稳定身份校验规则与 Session 导出一致。请求参数仅控制本次导出。

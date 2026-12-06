@@ -27,6 +27,9 @@
 .exd-preview { align-self: start; min-width: 0; padding: var(--sp-4); border-radius: var(--r-md); background: var(--surface-2); }
 .exd-preview__caption { display: flex; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-4); font-size: var(--text-xs); color: var(--fg-2); }
 .exd-paper { padding: var(--sp-4); border: 1px solid var(--border-1); background: var(--surface-1); border-radius: var(--r-xs); box-shadow: var(--elev-1); }
+.exd-paper[data-layout="left"] > :not(.exd-banner-preview) { width: 46%; }
+.exd-paper[data-layout="left"] .exd-history { flex-wrap: wrap; }
+.exd-paper[data-layout="left"] .exd-history__cap, .exd-paper[data-layout="left"] .exd-history__chart { flex-basis: 100%; }
 .exd-paper__title { color: var(--fg-1); font-size: var(--text-md); font-weight: var(--weight-semibold); letter-spacing: .08em; }
 .exd-paper__rule { height: 1px; margin: var(--sp-2) 0 var(--sp-4); background: var(--border-2); }
 .exd-paper__section { margin-top: var(--sp-4); padding-bottom: var(--sp-1_5); border-bottom: 1px solid var(--border-1); font-size: var(--text-xs); color: var(--accent); font-weight: var(--weight-medium); }

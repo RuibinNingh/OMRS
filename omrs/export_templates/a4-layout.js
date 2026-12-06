@@ -178,7 +178,7 @@
         const width = Math.min(colW, 90 * MM), ratio = width / (90 * MM);
         if ((b.svg.min_font_pt != null && b.svg.min_font_pt * ratio < 8.499) ||
             (b.svg.min_stroke_pt != null && b.svg.min_stroke_pt * ratio < .499)) {
-          throw new Error('题目 ' + b.label + ' 的SVG在当前栏宽下过小，请改用单栏导出，或放大图中文字和线条。');
+          throw new Error('题目 ' + b.label + ' 的SVG在当前栏宽下过小，请放大图中文字和线条后重新导出。');
         }
         const node = sliceEl(b.src, width, naturalW, 0, naturalH);
         if (!put(node)) { nextCol(); if (!put(node)) throw new Error('SVG配图超过整栏，请拆图。'); }
