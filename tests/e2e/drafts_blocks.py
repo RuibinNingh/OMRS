@@ -134,7 +134,7 @@ def run(page, base, first, second, images, check):
     check('图片跨组移动保留预览与说明', keys('answer')[-1] == image_key and note.input_value() == '补充题图')
     page.locator('[data-action="ai-review.draftLocateIssue"]').click()
     check('未框图片在并排视图定位到对应来源和图片区块', page.locator('.drf-entry-source').is_visible()
-          and page.locator('#drf-canvas-block').input_value() == image_key)
+          and page.locator(f'[data-action="ai-review.draftCanvasBlock"][data-arg="{image_key}"]').get_attribute('aria-pressed') == 'true')
     row(image_key).locator('[data-action="ai-review.draftWhole"]').click()
     page.locator('[data-action="ai-review.draftSave"]').click()
     check('图文混排暂存保留 SHA、整图框和说明', saved() and (lambda block: block['kind'] == 'image'

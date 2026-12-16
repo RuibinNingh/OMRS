@@ -3,7 +3,7 @@ import { html } from '../../core/html.js';
 import { button } from '../../ui/button.js';
 import { itemLabel, changesOf } from './state.js';
 import { batchBusy } from './batch.js';
-import { batchUnavailable, destructive, impactSummary } from './operation-meta.js';
+import { impactSummary } from './operation-meta.js';
 import { draftSnapshot, relatedPreview } from './preview-view.js';
 import { operationChanges, impactView } from './operation-view.js';
 import { labelPlanView } from './label-plan-view.js';
@@ -11,14 +11,13 @@ import { labelPlanView } from './label-plan-view.js';
 export function batchToolbar(s) {
   if (s.embedded || s.view !== 'pending' || !s.batch) return '';
   const b = s.batch, busy = batchBusy(b), count = b.selected.length;
-  if (s.item?.kind === 'draft' && !b.explicit && !count && b.stage === 'idle') return '';
-  const rows = s.items.filter(item => !batchUnavailable(item) && !destructive(item));
-  const checked = rows.length > 0 && rows.every(item => b.selected.some(row => row.id === item.id));
+  // 日常逐项审核不占工作区高度；勾选、明确进入批量或批次进行中才展开工具栏。
+  if (!b.explicit && !count && b.stage === 'idle') return '';
   return html`<section class="arv-bulk" aria-label="批量审核"><div class="arv-bulk-actions">
-    <label class="arv-bulk-check"><input type="checkbox" data-change="ai-review.batchLoaded"${checked ? html` checked` : ''}${busy || !rows.length ? html` disabled` : ''}>选择已加载项</label>
     <span role="status">${count ? `已选 ${count} 项（保留跨页选择）` : '未选择'}</span>
     ${button({ label: '清空选择', action: 'ai-review.batchClear', variant: 'ghost', disabled: busy || !count })}
-    ${button({ label: count ? `批量同意（${count}）` : '批量同意', action: 'ai-review.batchPrepare', variant: 'primary', disabled: busy || !count || s.busy })}</div>
+    ${button({ label: count ? `批量同意（${count}）` : '批量同意', action: 'ai-review.batchPrepare', variant: 'primary', disabled: busy || !count || s.busy })}
+    ${!count && b.stage === 'idle' ? button({ label: '退出批量', action: 'ai-review.batchHide', variant: 'ghost' }) : ''}</div>
     ${s.hasMore ? button({ label: busy ? '正在读取…' : '选择当前筛选的全部可处理项', action: 'ai-review.batchAll', variant: 'ghost', disabled: busy || s.busy }) : ''}
     <p class="arv-muted">全选不包含待框选草稿及删除、清空、重置类操作；此类操作请逐项核对。</p>
     ${b.error ? html`<p class="arv-bulk-error" role="alert">${b.error}</p>` : ''}</section>`;

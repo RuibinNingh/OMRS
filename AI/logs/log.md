@@ -2,6 +2,7 @@
 
 > 由 `python3 tests/check_docs.py --write-log-index` 按文件名倒序生成，勿手改。新增任务只需在本目录新建 `YYYY-MM-DD_<topic>.md`。
 
+- [2026-12-17_ai-review-workbench](2026-12-17_ai-review-workbench.md)：审核中心工作台重设计
 - [2026-12-06_ai-review-interaction](2026-12-06_ai-review-interaction.md)：审核中心类型适配与批量同意
 - [2026-12-06_a4-single-left](2026-12-06_a4-single-left.md)：A4 单栏改为左半页排版
 - [2026-12-06_a4-single-left-deploy](2026-12-06_a4-single-left-deploy.md)：A4 单栏部署与 main 同步

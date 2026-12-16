@@ -41,11 +41,15 @@ export async function paintDraftCrops(root, value) {
   }
 }
 
-export function createDraftCanvas(root, canvasState, { afterEdit, createRegion, canEdit, onSelect }) {
+export const fullBox = box => !!box && box.x === 0 && box.y === 0 && box.w === 1 && box.h === 1;
+
+export function createDraftCanvas(root, canvasState, { afterEdit, createRegion, canEdit, onSelect, onDiscardDraw }) {
   const controller = createCanvasController(root, () => canvasState, afterEdit, {
     stageSelector: '#drf-stage-img', zoomSelector: '#drf-canvas-zoom', filenameSelector: '#drf-canvas-file',
     imageId: 'drf-stage-src', maskId: 'drf-cut-mask', imageUrl: item => imageUrl(item.id),
-    current: data => data.item, createRegion, canEdit, onSelect,
+    current: data => data.item, createRegion, canEdit, onSelect, onDiscardDraw,
+    // 整图正文框只作底色提示，不拦截指针：在图上拖动即为该块画出局部范围。
+    passive: region => region.target === 'body' && fullBox(region),
     onFinish({ item, region }) {
       // MCP 全幅原图经人工改为局部框后，来源应随范围改为人工框选。
       if (region?.origin === 'original' && (region.x !== 0 || region.y !== 0 || region.w !== 1 || region.h !== 1)) {
@@ -62,6 +66,9 @@ export function createDraftCanvas(root, canvasState, { afterEdit, createRegion, 
   const namespace = 'http://www.w3.org/2000/svg';
   function paint() {
     controller.paint();
+    // 「整页」按图片实际尺寸收缩，加载完成后再算一次缩放比例与控制点半径。
+    const image = root.querySelector('#drf-stage-src');
+    if (image && !image.complete) image.addEventListener('load', () => { if (image.isConnected) paint(); }, { once: true });
     const overlay = root.querySelector('#drf-stage-img .crp-overlay');
     const item = canvasState.item;
     if (!overlay || !item?.suggestions?.length) return;

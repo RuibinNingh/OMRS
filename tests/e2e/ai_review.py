@@ -141,7 +141,7 @@ def main():
                       page.locator('[data-tab="assistant"] + [data-tab="ai-review"]').count() == 1
                       and support.api(base, '/api/ai-review/counts')['counts']['pending'] == 3)
                 check('未批准文件不变并显示题干前后对照与公式', path.read_text() == original
-                      and page.locator('.arv-change').count() == 3 and page.locator('.arv-diff .katex').count() > 0)
+                      and page.locator('.arv-change').count() == 3 and page.locator('.arv-change .katex').count() > 0)
                 detail = support.api(base, '/api/ai-review/detail?id=' + first['id'])['item']
                 check('旧库一个月前的提案启动后仍可审且不显示有效期', detail['status'] == 'pending_confirmation'
                       and detail['expires_at'] is None and not page.get_by_text('有效期至', exact=True).count()
@@ -155,7 +155,7 @@ def main():
                 other.locator('[data-input="ai-review.editField"][data-arg="note"]').fill('另一窗口未保存内容')
                 page.locator('[data-input="ai-review.editField"][data-arg="question_text"]').fill('人工修订：求 $f(4)$。')
                 page.locator('[data-action="ai-review.save"]').click()
-                check('修订递增版本但未写题库', support.wait(page, "() => document.querySelector('.arv-operation')?.textContent.includes('人工修订：求')")
+                check('修订递增版本但未写题库', support.wait(page, "() => !document.querySelector('[data-action=\"ai-review.save\"]') && document.querySelector('.arv-operation')?.textContent.includes('人工修订：求')")
                       and support.api(base, '/api/ai-review/detail?id=' + first['id'])['item']['revision'] == 2
                       and path.read_text() == original)
                 other.wait_for_timeout(2800)
@@ -168,15 +168,21 @@ def main():
                 check('同页换目标取消后保留原地址及编辑', first['id'] in other.url
                       and other.locator('[data-input="ai-review.editField"][data-arg="note"]').input_value() == '另一窗口未保存内容')
                 page.locator('[data-action="ai-review.approve"]').click()
+                check('批准成功后自动打开下一项待审', support.wait(page, "() => { const el = document.querySelector('.arv-operation'); return !!el && !el.textContent.includes('%s') && !!el.querySelector('[data-action=\"ai-review.approve\"]'); }" % first['id']))
+                page.evaluate("id => window.__omrs.router.go('ai-review?operation=' + id)", first['id'])
                 check('批准执行用户修订且真实文件只出现最终内容', support.wait(page, "() => document.querySelector('.arv-operation')?.textContent.includes('当前状态：已执行')")
                       and '人工修订：求 $f(4)$。' in path.read_text() and 'AI 建议：求' not in path.read_text(), {'status': support.api(base, '/api/ai-review/detail?id=' + first['id'])['item']['status']})
                 check('已执行操作不再有审批或修订按钮', page.locator('[data-action="ai-review.approve"], [data-action="ai-review.edit"]').count() == 0)
+                if page.locator('.arv-trace').get_attribute('open') is None:
+                    page.locator('.arv-trace > summary').click()
                 check('决定追溯显示服务端记录的Web身份和IP', support.wait(page, "() => document.querySelector('.arv-facts')?.textContent.includes('Web · 本机访问')")
                       and page.get_by_text('127.0.0.1', exact=True).is_visible())
                 page.evaluate("id => window.__omrs.router.go('ai-review?operation=' + id)", second['id'])
                 page.locator('[data-action="ai-review.reject"]').wait_for()
                 page.locator('[data-action="ai-review.reject"]').click()
                 page.locator('dialog[open] [data-dialog-ok]').click()
+                support.wait(page, "() => { const el = document.querySelector('.arv-operation'); return !!el && !el.textContent.includes('%s'); }" % second['id'])
+                page.evaluate("id => window.__omrs.router.go('ai-review?operation=' + id)", second['id'])
                 check('拒绝从待审移除并保持题目内容', support.wait(page, "() => document.querySelector('.arv-operation')?.textContent.includes('当前状态：已拒绝')")
                       and '另一项待审备注' not in path.read_text())
                 page.locator('[data-action="ai-review.view"][data-arg="records"]').click()

@@ -25,8 +25,9 @@ WATCH = """() => {
   const host = document.querySelector('#ib-stage-drafts');
   const body = host.querySelector('.drf-review-workspace');
   const crop = host.querySelector('canvas[data-draft-crop]');
-  const detail = document.querySelector('.arv-detail');
-  const scroll = detail.scrollHeight > detail.clientHeight ? detail : document.scrollingElement;
+  // 桌面草稿由正文栏自身滚动；窄屏和旧布局退回详情或整页滚动。
+  const scroll = [host.querySelector('.drf-review-content'), document.querySelector('.arv-detail'), document.scrollingElement]
+    .find(el => el && el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY) || el === document.scrollingElement);
   scroll.scrollTo({top: 180, behavior: 'instant'});
   window.__refreshWatch?.observer.disconnect();
   const watch = window.__refreshWatch = { body, crop, scroll, scrollTop: scroll.scrollTop, detached: false, loading: false };

@@ -20,6 +20,10 @@ import { reviewView } from './view.js';
 import { confirmDraftCleanup, requestDraftCleanup } from './maintenance.js';
 import { reviewFilters, pendingDraftQueue } from './queue.js';
 import { createBatchReview, newBatchState, batchBusy } from './batch.js';
+import { visualOrder } from './queue-groups.js';
+import { bindReviewKeys, savedRail, saveRail } from './keyboard.js';
+import { suggestion } from './change-view.js';
+import { STATUS_LABELS } from './state.js';
 
 let controller = null;
 export function createReviewController(root, ctx, options = {}) {
@@ -27,9 +31,15 @@ export function createReviewController(root, ctx, options = {}) {
   const s = { view: 'pending', source: '', type: query.get('type') || '', status: '', range: '', items: [], loaded: false,
     listError: '', hasMore: false, nextOffset: 0, loadingMore: false, selectedId: null, item: null,
     detailLoading: false, detailError: '', counts: currentReviewCounts(), original: {}, edited: {},
-    labelPage: 0, revertPreview: null, revertRequest: null, editing: false, dirty: false, busy: false, error: '', note: '', mobileDetail: false, queueOpen: false, embedded: !!options.embedded, batch: newBatchState() };
+    labelPage: 0, revertPreview: null, revertRequest: null, editing: false, dirty: false, busy: false, error: '', note: '', mobileDetail: false, queueOpen: false, embedded: !!options.embedded, batch: newBatchState(), rail: savedRail(), fieldEditing: null, position: null };
   let alive = true, listRequest = 0, detailRequest = 0, poll = null, draft = null;
-  const paint = () => { if (alive) morph(root, reviewView(s)); };
+  const order = () => visualOrder(s.items, s.view);
+  const paint = () => {
+    if (!alive) return;
+    const rows = order(), index = rows.findIndex(item => item.id === s.selectedId);
+    s.position = index >= 0 ? { index, total: rows.length } : null;
+    morph(root, reviewView(s));
+  };
   const syncTarget = () => { if (!options.embedded) ctx.router.replaceQuery?.(s.selectedId ? `${s.item?.kind === 'draft' ? 'draft' : 'operation'}=${encodeURIComponent(s.selectedId)}` : s.type === 'draft' ? 'type=draft' : ''); };
   const batch = createBatchReview({ state: s, paint, guard, alive: () => alive, filters: () => reviewFilters(s),
     async afterRun() {
@@ -40,7 +50,7 @@ export function createReviewController(root, ctx, options = {}) {
       else if (s.selectedId && !s.dirty) await readDetail(s.selectedId, { refresh: true });
     } });
   function setItem(item) {
-    if (s.item?.id !== item.id) { s.labelPage = 0; s.revertPreview = null; s.revertRequest = null; }
+    if (s.item?.id !== item.id) { s.labelPage = 0; s.revertPreview = null; s.revertRequest = null; s.fieldEditing = null; }
     s.item = item; s.original = editableValues(item); s.edited = structuredClone(s.original);
     s.dirty = false; s.error = ''; s.note = ''; s.detailError = ''; s.detailLoading = false; paint();
   }
@@ -208,8 +218,12 @@ export function createReviewController(root, ctx, options = {}) {
   }
   async function decide(decision) {
     if (!isPending(s.item) || s.busy || batchBusy(s.batch) || s.detailError || s.error.startsWith('详情刷新失败')) return;
-    if (s.dirty) { s.error = '请先保存人工修订，再核对影响预览。'; paint(); return; }
+    if (s.dirty && (decision !== 'approve' || isLabelPlan(s.item))) { s.error = '请先保存或放弃人工修订。'; paint(); return; }
     if (decision === 'reject' && !await confirm('拒绝这项写入提案？', { okText: '拒绝', danger: true })) return;
+    // 有本地修订时先按 CAS 保存为新版本，只批准保存后服务端返回的版本。
+    if (s.dirty && !await save()) return;
+    const rows = order(), at = rows.findIndex(row => row.id === s.selectedId);
+    const following = [...rows.slice(at + 1), ...rows.slice(0, Math.max(0, at)).reverse()].map(row => row.id);
     s.busy = true; s.error = ''; paint(); const id = s.item.id;
     const out = await decideReview(id, s.item.revision, decision);
     if (!alive || s.selectedId !== id) return;
@@ -218,8 +232,25 @@ export function createReviewController(root, ctx, options = {}) {
       setItem(out.item); s.note = decision === 'approve' ? '决定已送达，执行结果以当前状态为准。' : '已拒绝。';
       await Promise.all([load(), refreshReviewCounts(), reloadData(), refreshSessions()]);
       invalidateQuestions(); notifyHistoryChanged('ai-review'); ctx.bus.emit('board:reload'); ctx.bus.emit('catalog:refresh');
+      // 正常结束才自动打开下一项；失败、部分成功等留在当前详情供核对。
+      const settled = ['applied', 'success', 'approved', 'unchanged', 'rejected'].includes(out.item?.status);
+      const next = following.find(value => s.items.some(row => row.id === value));
+      if (settled && next && !options.embedded && alive && s.selectedId === id) {
+        toast(`${out.item.label || '写操作'}：${STATUS_LABELS[out.item.status] || out.item.status}`, { kind: decision === 'approve' ? 'success' : 'info' });
+        await select(next); return;
+      }
     } else s.error = `未执行：${out.error}。请刷新详情后核对，原提案保留。`;
     paint();
+  }
+  function fieldSet(key, value) {
+    if (!isPending(s.item) || s.busy || batchBusy(s.batch) || !Object.hasOwn(s.original, key)) return;
+    s.edited[key] = structuredClone(value);
+    s.dirty = Object.keys(changedPatch(s.original, s.edited)).length > 0; s.error = ''; s.note = ''; paint();
+  }
+  async function step(delta) {
+    const rows = order(), at = rows.findIndex(row => row.id === s.selectedId);
+    const next = rows[at < 0 ? 0 : at + Number(delta)];
+    if (next && !s.busy) await select(next.id);
   }
   function beforeUnload(event) { if (s.dirty || draft?.state.dirty || batchBusy(s.batch)) { event.preventDefault(); event.returnValue = ''; } }
   function disclosure(event) {
@@ -236,6 +267,7 @@ export function createReviewController(root, ctx, options = {}) {
   function focus() { if (!document.hidden) { void load(); schedule(); } else if (poll) clearTimeout(poll); }
   window.addEventListener('focus', focus); document.addEventListener('visibilitychange', focus); window.addEventListener('beforeunload', beforeUnload);
   root.addEventListener('toggle', disclosure, true);
+  const offKeys = options.embedded ? () => {} : bindReviewKeys({ step, decide, editor: () => draft, item: () => s.item, busy: () => s.busy || batchBusy(s.batch) });
   paint();
   void load().then(() => { const id = options.id || query.get('draft') || query.get('operation'); if (id) void select(id); else if (s.type === 'draft' && s.items.length) void select(s.items.find(row => row.id === selectedDraftId())?.id || s.items[0].id); });
   schedule();
@@ -246,7 +278,13 @@ export function createReviewController(root, ctx, options = {}) {
     retry: () => { if (!s.dirty) void readDetail(s.selectedId, { refresh: Boolean(s.item) }); }, more: () => load(true),
     back() { s.mobileDetail = false; paint(); root.querySelector(`.arv-row[data-arg="${CSS.escape(s.selectedId || '')}"]`)?.focus(); },
     edit() { s.editing = !s.editing; paint(); },
-    dispose() { alive = false; batch.dispose(); listRequest++; detailRequest++; clearTimeout(poll); stopDraft(); stops.forEach(stop => stop());
+    step, fieldEdit(key) { s.fieldEditing = s.fieldEditing === key ? null : key; paint(); root.querySelector(`.arv-change[data-field="${CSS.escape(key)}"] .arv-change-edit :is(textarea, input, select)`)?.focus(); },
+    fieldReject(key) { const change = changesOf(s.item).find(row => row.field === key); if (change) fieldSet(key, change.before); },
+    fieldRestore(key) { const value = suggestion(s.item, key); if (value !== undefined) fieldSet(key, value); },
+    discardEdits() { s.edited = structuredClone(s.original); s.dirty = false; s.fieldEditing = null; s.error = ''; paint(); },
+    toggleRail(value) { s.rail = value === 'closed' || value === 'open' ? value : s.rail === 'closed' ? 'open' : 'closed'; s.queueOpen = false; saveRail(s.rail); paint(); },
+    batchHide() { if (!batchBusy(s.batch) && !s.batch.selected.length) { s.batch.explicit = false; paint(); } },
+    dispose() { alive = false; offKeys(); batch.dispose(); listRequest++; detailRequest++; clearTimeout(poll); stopDraft(); stops.forEach(stop => stop());
       root.removeEventListener('toggle', disclosure, true); window.removeEventListener('focus', focus); document.removeEventListener('visibilitychange', focus); window.removeEventListener('beforeunload', beforeUnload); },
   };
 }
@@ -262,6 +300,9 @@ export function reviewActions(current) {
     view: ({ arg }) => current()?.filter('view', arg), source: ({ value }) => current()?.filter('source', value),
     type: ({ value }) => current()?.filter('type', value), status: ({ value }) => current()?.filter('status', value), range: ({ value }) => current()?.filter('range', value),
     more: () => current()?.more(), back: () => current()?.back(), edit: () => current()?.edit(),
+    step: ({ arg }) => current()?.step(arg), fieldEdit: ({ arg }) => current()?.fieldEdit(arg), fieldReject: ({ arg }) => current()?.fieldReject(arg),
+    fieldRestore: ({ arg }) => current()?.fieldRestore(arg), discardEdits: () => current()?.discardEdits(),
+    toggleRail: ({ arg }) => current()?.toggleRail(arg), batchHide: () => current()?.batchHide(),
     editField: ({ arg, value }) => current()?.field(arg, value), save: () => current()?.save(),
     labelField: ({ arg, el, value }) => { const [kind, id, field] = JSON.parse(arg); current()?.labelField(kind, id, field, el.type === 'checkbox' ? el.checked : value); },
     labelChoice: ({ arg, el }) => { const [id, field, ref] = JSON.parse(arg); current()?.labelField('question', id, field, [ref, el.checked]); },

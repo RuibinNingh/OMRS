@@ -89,7 +89,7 @@ def verify_columns(page, base, first, second, shots, check):
       };
       const question = document.querySelector('.drf-review-question'), answer = document.querySelector('.drf-review-answer');
       const scroll = parent(question);
-      return scroll?.matches('.arv-detail') && scroll === parent(answer)
+      return scroll?.matches('.arv-detail, .drf-review-content') && scroll === parent(answer)
         && document.querySelectorAll('.drf-footer').length === 1;
     }"""))
     for theme in ('light', 'dark'):
@@ -196,12 +196,11 @@ def main():
                         content = page.locator('.drf-review-content').bounding_box()
                         source = page.locator('.drf-entry-source').bounding_box()
                         check('桌面正文与原图同时可见且左右排列', content['x'] + content['width'] <= source['x'])
-                        check('草稿队列收进顶部选择器', page.locator('#arv-entry-select').is_visible()
+                        check('桌面草稿默认显示分组队列侧栏', page.locator('.arv-queue').is_visible()
+                              and page.locator('.arv-row').count() == 4 and not page.locator('#arv-entry-select').is_visible())
+                        page.locator('[data-action="ai-review.toggleRail"][data-arg="closed"]').click()
+                        check('收起侧栏后队列收进顶部选择器', page.locator('#arv-entry-select').is_visible()
                               and not page.locator('.arv-queue').is_visible())
-                        page.locator('[data-action="ai-review.toggleQueue"]').click()
-                        check('桌面可展开完整审核队列', page.locator('.arv-queue').is_visible()
-                              and page.locator('.arv-row').count() == 4)
-                        page.locator('[data-action="ai-review.toggleQueue"]').click()
                         check('未框图片显示明确占位并阻止入库', page.locator('.drf-image-pending').is_visible()
                               and page.locator('[data-action="ai-review.draftCommit"]').is_disabled())
                         page.locator('[data-action="ai-review.draftEditFields"]').click()
@@ -214,16 +213,18 @@ def main():
                         page.locator('[data-action="ai-review.draftEditFields"]').click()
                         page.locator(f'[data-action="ai-review.draftCanvasImage"][data-arg="{images[1]["sha256"]}"]').click()
                         ready()
-                        page.locator('[data-action="ai-review.draftAddSourceImage"][data-arg="答案"]').click()
-                        local_key = page.locator('#drf-canvas-block').input_value()
-                        check('来源图可直接添加答案图片并选中新块', local_key.startswith('local-'))
+                        page.locator('[data-action="ai-review.draftNewBox"][data-arg="答案"]').click()
+                        check('来源图可直接新增答案配图', page.locator('[data-action="ai-review.draftNewBox"][data-arg="答案"]').get_attribute('aria-pressed') == 'true')
+                        draw()
+                        local_key = page.locator('[data-action="ai-review.draftCanvasBlock"]').first.get_attribute('data-arg')
+                        check('画框即新建答案图片块并实时回填正文裁图预览', local_key.startswith('local-')
+                              and page.locator('.drf-review-answer canvas[data-draft-crop]').is_visible()
+                              and '未保存' in page.locator('.drf-detail h2').inner_text())
                         page.locator(f'[data-action="ai-review.draftCanvasImage"][data-arg="{images[0]["sha256"]}"]').click()
                         page.locator(f'[data-action="ai-review.draftCanvasImage"][data-arg="{images[1]["sha256"]}"]').click()
-                        check('切换来源图后仍按本地稳定键选中新图片区块', page.locator('#drf-canvas-block').input_value() == local_key)
+                        check('切换来源图后仍按本地稳定键保留新图片区块与裁框',
+                              '已框' in page.locator(f'[data-action="ai-review.draftCanvasBlock"][data-arg="{local_key}"]').inner_text())
                         ready()
-                        draw()
-                        check('画框实时回填正文裁图预览', page.locator('canvas[data-draft-crop]').is_visible()
-                              and '未保存' in page.locator('.drf-detail h2').inner_text())
                         check('画框尚未写入服务端', len(current()['blocks']) == 3)
                         page.locator(f'[data-action="ai-review.draftCanvasImage"][data-arg="{images[0]["sha256"]}"]').click()
                         ready()
@@ -258,7 +259,7 @@ def main():
                         check('核对后实际入库并推进下一份', response.value.ok and current()['status'] == 'done')
                         open_app(page, base, 'ai-review?draft=' + first['id'])
                         ready()
-                        check('已入库正文只读且不能新增配图', page.locator('[data-action="ai-review.draftAddSourceImage"]').count() == 0
+                        check('已入库正文只读且不能新增配图', page.locator('[data-action="ai-review.draftNewBox"]').count() == 0
                               and page.locator('[data-action="ai-review.draftCommit"]').count() == 0)
                         verify_columns(page, base, first, second, shots, check)
                         check('真实页面没有脚本错误', not errors)

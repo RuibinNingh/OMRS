@@ -3,6 +3,17 @@ import { html, each } from '../../core/html.js';
 import { button } from '../../ui/button.js';
 import { imageSha, imageUrl, latestDetectResult } from './drafts-state.js';
 import { reviewActions } from './drafts-review.js';
+import { fullBox } from './drafts-canvas.js';
+
+const boxState = row => !row.box ? '待框' : fullBox(row.box) ? '整图' : '已框';
+function targetName(row, value) {
+  const peers = value.blocks.filter(item => item.kind === 'image' && item.section === row.section);
+  return `${row.section}图 ${peers.indexOf(row) + 1}`;
+}
+function cropHint(selected, value, drawNew, section) {
+  if (selected) return `在图上拖动，为「${targetName(selected, value)}」框出范围；拖动已有框可移动，拉边角可缩放。`;
+  return `在图上拖动，新增一张${drawNew ? section : section || '题目'}配图。`;
+}
 
 const trainingStatus = status => ({ pending: '待框选', ready: '已框选', registered: '已登记', error: '登记失败' })[status] || '待创建';
 const boxOrigin = origin => ({ original: '完整原图', manual: '手动', ai: 'AI 建议', ai_edited: 'AI 建议后人工调整' })[origin] || '手动';
@@ -52,7 +63,7 @@ function detectPanel(detected, mode, readonly, busy, revision, trainingReadonly)
   return '';
 }
 
-export function canvasPanel({ draft, value, training, canvasSha, canvasMode, selectedBlock, drawSection, busy, job }) {
+export function canvasPanel({ draft, value, training, canvasSha, canvasMode, selectedBlock, drawSection, drawNew, canvasZoom: zoom, busy, job }) {
   const images = (draft.source_images || []).filter(image => value.source_images.includes(imageSha(image)));
   if (!images.length || draft.status === 'discarded') return '';
   const current = images.find(image => imageSha(image) === canvasSha) || images[0];
@@ -68,41 +79,46 @@ export function canvasPanel({ draft, value, training, canvasSha, canvasMode, sel
   const canDetect = !busy && !job && task?.status !== 'registered'
     && (['cropping', 'review'].includes(draft.status) || (draft.status === 'done' && !bodyBlocks.length));
   const selected = bodyBlocks.find(row => (row.id || row._key) === selectedBlock);
-  return html`<section class="drf-canvas"><div class="drf-section-head"><h3>原图与框选</h3><span>${images.length} 张来源图片</span></div>
-    <div class="drf-canvas-tabs" role="group" aria-label="来源图">
+  return html`<section class="drf-canvas"><div class="drf-canvas-head"><h3>原图框选</h3>
+      <span class="drf-hint">${current.ref || sha.slice(0, 10)} · ${current.width}×${current.height}</span>
+      <div class="drf-canvas-head-actions">
+        ${trainingAvailable ? html`<div class="drf-canvas-tabs" role="group" aria-label="框选用途">
+          ${button({ label: '题目正文', size: 'sm', variant: 'ghost', action: 'ai-review.draftCanvasMode', arg: 'body', pressed: canvasMode !== 'training' })}
+          ${button({ label: '独立训练框', size: 'sm', variant: 'ghost', action: 'ai-review.draftCanvasMode', arg: 'training', pressed: canvasMode === 'training' })}</div>` : ''}
+        ${canDetect ? button({ label: 'AI 框选', size: 'sm', variant: 'ghost', action: 'ai-review.draftDetect', arg: sha }) : ''}
+        ${current.inbox_item_id ? html`<span class="drf-hint">训练图已登记</span>` : button({ label: trainingOn ? '参与训练：开' : '参与训练：关', size: 'sm', variant: 'ghost',
+          action: 'ai-review.draftTrainToggle', arg: sha, disabled: busy })}</div></div>
+    ${images.length > 1 ? html`<div class="drf-canvas-tabs drf-canvas-images" role="group" aria-label="来源图">
       ${images.map((image, index) => html`<button type="button" class="drf-canvas-image" data-action="ai-review.draftCanvasImage"
         data-arg="${imageSha(image)}" aria-pressed="${String(sha === imageSha(image))}" aria-label="选择来源图 ${image.ref || index + 1}">
         <img loading="lazy" src="${imageUrl(imageSha(image))}" alt=""><span><strong>${image.ref || `来源图 ${index + 1}`}</strong><small>${image.width} × ${image.height}</small></span></button>`)}
-    </div>
-    <div class="drf-canvas-meta"><span>${current.ref || sha.slice(0, 10)} · ${current.width}×${current.height}</span>
-      ${current.inbox_item_id ? html`<span>训练图已登记</span>` : button({ label: trainingOn ? '参与训练：开' : '参与训练：关', size: 'sm',
-        action: 'ai-review.draftTrainToggle', arg: sha, disabled: busy })}
-      ${!current.inbox_item_id && trainingOn ? html`<small>该图片的训练开关由同图草稿共享。</small>` : ''}
-      ${task?.force_crop && task.status !== 'registered' ? html`<small>这张图有独立训练框任务；可以先入库，再补标。</small>` : ''}
-    </div>
-    <div class="drf-canvas-tabs" role="group" aria-label="框选用途">
-      ${button({ label: '题目正文', size: 'sm', action: 'ai-review.draftCanvasMode', arg: 'body', pressed: canvasMode !== 'training' })}
-      ${trainingAvailable ? button({ label: '独立训练框', size: 'sm', action: 'ai-review.draftCanvasMode', arg: 'training', pressed: canvasMode === 'training' }) : ''}
-      ${canDetect ? button({ label: 'AI 框选', size: 'sm', action: 'ai-review.draftDetect', arg: sha }) : ''}
-    </div>
+    </div>` : ''}
+    ${!current.inbox_item_id && trainingOn ? html`<small class="drf-hint">该图片的训练开关由同图草稿共享。</small>` : ''}
+    ${task?.force_crop && task.status !== 'registered' ? html`<small class="drf-hint">这张图有独立训练框任务；可以先入库，再补标。</small>` : ''}
     ${canvasMode === 'training' && trainingAvailable ? html`<div class="drf-canvas-tools">
       <span>训练任务：${trainingStatus(task?.status)}${task?.error ? ` · ${task.error}` : ''}</span>
       ${button({ label: '画题目框', size: 'sm', action: 'ai-review.draftDrawSection', arg: '题目', pressed: drawSection !== '答案', disabled: trainReadonly })}
       ${button({ label: '画答案框', size: 'sm', action: 'ai-review.draftDrawSection', arg: '答案', pressed: drawSection === '答案', disabled: trainReadonly })}
       <small>训练框独立于正文；题目入库后仍可补标。${!trainingOn ? '当前未开启参与训练，保存标注不会登记数据集。' : ''}</small></div>`
-    : html`<div class="drf-canvas-tools"><label for="drf-canvas-block">当前图片区块</label>
-      <select id="drf-canvas-block" class="ui-select" data-change="ai-review.draftCanvasBlock"${bodyReadonly ? html` disabled` : ''}>
-        <option value="">选择要框选的图片块</option>${bodyBlocks.map((row, index) => html`<option value="${row.id || row._key}"${(row.id || row._key) === selectedBlock ? html` selected` : ''}>${row.section}图片 ${index + 1}${row.box ? ' · 已框' : ' · 待框'}</option>`)}</select>
-      ${selected && !bodyReadonly ? button({ label: '整图', size: 'sm', action: 'ai-review.draftWhole', arg: selected.id || selected._key }) : ''}
-      <small>${bodyBlocks.length ? '选择图片块后，在图上画框、拖动或拉动边角。'
-        : draft.status === 'done' ? '正文已入库且只读；可切换独立训练框继续标注来源图。'
-          : '添加题目或答案图片后可框选配图；独立训练框不影响正文。'}</small></div>`}
-    ${canvasMode !== 'training' && !bodyReadonly ? html`<div class="drf-canvas-add">
-      ${button({ label: '添加题目图片', icon: 'plus', size: 'sm', variant: 'ghost', action: 'ai-review.draftAddSourceImage', arg: '题目' })}
-      ${button({ label: '添加答案图片', icon: 'plus', size: 'sm', variant: 'ghost', action: 'ai-review.draftAddSourceImage', arg: '答案' })}</div>` : ''}
-    <div class="drf-canvas-wrap"><div class="ib-stage-img" id="drf-stage-img" data-morph="skip"></div></div>
-    <p class="drf-hint"><span id="drf-canvas-file"></span><span id="drf-canvas-zoom"></span> · 鼠标或触摸画框、移动和缩放。</p>
-    ${canvasMode !== 'training' && !bodyReadonly ? html`<p class="drf-canvas-sync" role="status">${selected?.box ? '选区已同步到正文配图；暂存或入库后保存。' : '画框后实时预览到正文，完整原图保留。'}</p>` : ''}
+    : bodyReadonly && !bodyBlocks.length ? html`<p class="drf-hint">${draft.status === 'done' ? '正文已入库且只读；可切换独立训练框继续标注来源图。' : '处理中，请稍候。'}</p>`
+    : html`<div class="drf-crop-targets" role="group" aria-label="框选目标">
+      ${bodyBlocks.map(row => { const key = row.id || row._key;
+        return html`<button type="button" class="drf-crop-target" data-role="${row.section === '答案' ? 'answer' : 'question'}" data-action="ai-review.draftCanvasBlock" data-arg="${key}"
+          aria-pressed="${String(key === selectedBlock)}"${bodyReadonly ? html` disabled` : ''}>${targetName(row, value)}<small>${boxState(row)}</small></button>`; })}
+      ${bodyReadonly ? '' : ['题目', '答案'].map(section => html`<button type="button" class="drf-crop-target is-new" data-role="${section === '答案' ? 'answer' : 'question'}" data-action="ai-review.draftNewBox" data-arg="${section}"
+          aria-pressed="${String(Boolean(drawNew && !selectedBlock && drawSection === section))}">+ ${section}配图</button>`)}</div>`}
+    <div class="drf-canvas-wrap" data-zoom="${zoom || 'fit'}"><div class="ib-stage-img" id="drf-stage-img" data-morph="skip" tabindex="-1"></div></div>
+    <div class="drf-canvas-foot"><div class="drf-zoom" role="group" aria-label="原图缩放">
+      ${[['fit', '整页'], ['width', '适宽'], ['zoom', '放大']].map(([mode, label]) => button({ label, size: 'sm', variant: 'ghost', action: 'ai-review.draftZoom', arg: mode, pressed: (zoom || 'fit') === mode }))}<span class="drf-hint" id="drf-canvas-zoom"></span></div>
+      <p class="drf-hint" role="status">${canvasMode === 'training' ? '在图上拖动画训练框。' : bodyReadonly ? '正文只读。' : cropHint(selected, value, drawNew, drawSection)}</p>
+</div>
+    ${canvasMode !== 'training' && selected && !bodyReadonly ? html`<div class="drf-canvas-tools">
+      ${selected.box && !fullBox(selected.box) ? button({ label: '改回整图', size: 'sm', action: 'ai-review.draftWhole', arg: selected.id || selected._key }) : ''}
+      ${!selected.box ? button({ label: '使用整图', size: 'sm', action: 'ai-review.draftWhole', arg: selected.id || selected._key }) : ''}
+      ${selected.box ? button({ label: '删除当前框', size: 'sm', variant: 'danger', action: 'ai-review.draftClearBox', arg: selected.id || selected._key }) : ''}
+      ${selected.box ? button({ label: job ? '正在转文字…' : '转为文字', size: 'sm', action: 'ai-review.draftExtract', arg: selected.id || selected._key,
+        disabled: busy || Boolean(job) || !selected.id }) : ''}
+      ${selected.box && !selected.id ? html`<small>先暂存新配图，再转文字。</small>` : ''}</div>` : ''}
     ${detectPanel(detected, canvasMode, draft.status === 'done', busy, draft.revision, trainReadonly)}
     ${canvasMode === 'training' && trainingAvailable ? html`<div class="drf-training-boxes">
       ${boxes.map(box => html`<div class="drf-training-box" data-key="${box.id || box._key}"><span>${box.section}框 · ${boxOrigin(box.box_origin)}</span>
@@ -110,11 +126,6 @@ export function canvasPanel({ draft, value, training, canvasSha, canvasMode, sel
           <option value="题目"${box.section === '题目' ? html` selected` : ''}>题目</option><option value="答案"${box.section === '答案' ? html` selected` : ''}>答案</option></select>
           ${button({ label: '删除框', size: 'sm', variant: 'danger', action: 'ai-review.draftTrainingRemove', arg: `${task.id}|${box.id || box._key}` })}`}</div>`)}
       ${!boxes.length ? html`<p class="drf-hint">尚无训练框。画框后点「保存」登记标注。</p>` : ''}</div>` : ''}
-    ${canvasMode !== 'training' && selected?.box && !bodyReadonly ? html`<div class="drf-canvas-tools">
-      ${button({ label: '删除当前框', size: 'sm', variant: 'danger', action: 'ai-review.draftClearBox', arg: selected.id || selected._key })}
-      ${button({ label: job ? '正在转文字…' : '转为文字', size: 'sm', action: 'ai-review.draftExtract', arg: selected.id || selected._key,
-        disabled: busy || Boolean(job) || !selected.id })}
-      ${!selected.id ? html`<small>先保存新图片区块，再转文字。</small>` : ''}</div>` : ''}
     ${job ? html`<p class="drf-message" role="status">${job.type === 'detect' ? 'AI 框选' : '转文字'}任务：${job.status === 'queued' ? '排队中' : '处理中'} · ${job.processed || 0}/${job.total || 1}</p>` : ''}
   </section>`;
 }

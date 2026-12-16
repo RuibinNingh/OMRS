@@ -1,12 +1,11 @@
 /* 审核中心沿用题库与草稿的工作台尺度。 */
-.arv { display: flex; flex-direction: column; min-height: 0; min-width: 0; height: 100%; gap: var(--sp-4); }
-.arv-header, .arv-toolbar, .arv-tabs, .arv-detail-head, .arv-decision > div { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
-.arv-header, .arv-detail-head { justify-content: space-between; flex-shrink: 0; }
-.arv-header h2, .arv-header p, .arv-detail-head h2, .arv-detail-head p { margin: 0; }
-.arv-header h2, .arv-detail-head h2 { font-size: var(--text-xl); }
+.arv { display: flex; flex-direction: column; min-height: 0; min-width: 0; height: 100%; gap: var(--sp-3); }
+.arv-tabs, .arv-detail-head, .arv-decision > div { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+.arv-detail-head { justify-content: space-between; flex-shrink: 0; }
+.arv-detail-head h2, .arv-detail-head p { margin: 0; }
+.arv-detail-head h2 { font-size: var(--text-xl); }
 .arv-muted { color: var(--fg-3); font-size: var(--text-sm); line-height: var(--leading-read); }
-.arv-toolbar { flex-shrink: 0; }
-.arv-workspace { display: grid; grid-template-columns: minmax(210px, 280px) minmax(0, 1fr); gap: var(--sp-4); flex: 1; min-height: 0; min-width: 0; }
+.arv-workspace { display: grid; grid-template-columns: minmax(220px, 264px) minmax(0, 1fr); gap: var(--sp-3); flex: 1; min-height: 0; min-width: 0; }
 .arv-queue, .arv-detail { min-width: 0; min-height: 0; overflow-y: auto; border: 1px solid var(--border-1); border-radius: var(--r-lg); background: var(--surface-1); }
 .arv-queue { padding: var(--sp-3); }
 .arv-detail { padding: var(--sp-5); scroll-padding-block: var(--sp-4); }
@@ -44,22 +43,13 @@
 .arv-mobile-back { display: none; }
 .arv #ib-stage-drafts .drf-detail { border: 0; padding: 0; background: transparent; }
 .arv #ib-stage-drafts .drf-review-nav { display: none; }
-.arv[data-entry="true"] .arv-workspace { grid-template-columns: minmax(0, 1fr); }
-.arv[data-entry="true"][data-queue-open="false"] .arv-queue { display: none; }
-.arv[data-entry="true"][data-queue-open="true"] .arv-queue { max-height: 240px; }
 .arv[data-entry="true"] #ib-stage-drafts .drf-review-nav { display: flex; }
-.arv-entry-nav { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); flex-shrink: 0; padding: var(--sp-3); border: 1px solid var(--border-1); border-radius: var(--r-md); background: var(--surface-1); }
+.arv-entry-nav { display: none; align-items: center; flex-wrap: wrap; gap: var(--sp-3); flex-shrink: 0; padding: var(--sp-3); border: 1px solid var(--border-1); border-radius: var(--r-md); background: var(--surface-1); }
 .arv-entry-nav > label { color: var(--fg-2); font-size: var(--text-sm); }
 .arv-entry-nav > .ui-select { min-width: 0; flex: 1 1 200px; width: 0; }
-@media (max-width: 760px) {
-  .arv-entry-nav > .ui-select { flex-basis: calc(100% - var(--sp-2)); width: 100%; }
-  .arv[data-entry="true"][data-mobile-detail="false"] .arv-queue { display: block; max-height: none; }
-  .arv[data-entry="true"][data-mobile-detail="false"] .arv-entry-nav { display: none; }
-}
 @media (max-width: 1160px) { .arv-workspace { grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .arv { height: auto; }
-  .arv-header h2 { font-size: var(--text-lg); }
   .arv-workspace { display: block; }
   .arv-detail { padding: var(--sp-4); }
   .arv[data-mobile-detail="false"] .arv-detail, .arv[data-mobile-detail="true"] .arv-queue { display: none; }
@@ -68,7 +58,6 @@
   .arv-decision { position: static; }
   .arv-decision > div { width: 100%; }
   .arv-decision > div .ui-btn { flex: 1; }
-  .arv-toolbar > select { flex: 1 1 calc(50% - var(--sp-2)); min-width: 0; }
 }
 /* 整批方案沿用审核页的文本、边界与控件 token。 */
 .arv-label-plan { display: grid; gap: var(--sp-4); min-width: 0; }

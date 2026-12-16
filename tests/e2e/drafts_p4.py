@@ -218,7 +218,7 @@ def main():
                     check('训练关闭仍可保存强制框且不登记', item('force')['training_tasks'][0]['status'] == 'ready'
                           and support.api(base, '/api/inbox/dataset/stats')['chat']['images'] == 0)
                     page.locator('[data-action="ai-review.draftTrainToggle"]').click()
-                    check('开启训练后登记 chat 且正文仍只读', support.wait(page, "() => !!document.querySelector('.drf-canvas-meta span:nth-child(2)')?.textContent.includes('已登记')", 15000)
+                    check('开启训练后登记 chat 且正文仍只读', support.wait(page, "() => !!document.querySelector('.drf-canvas-head-actions')?.textContent.includes('训练图已登记')", 15000)
                           and item('force')['training_tasks'][0]['status'] == 'registered'
                           and item('force')['blocks'][0]['kind'] == 'text')
                     page.evaluate("() => window.__omrs.router.go('create')")

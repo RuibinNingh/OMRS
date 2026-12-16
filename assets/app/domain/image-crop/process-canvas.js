@@ -29,7 +29,10 @@ export function canvasView(item, selectedId = '', displayWidth = 600, options = 
       ${regions.length ? html`<rect class="crp-cut__shade" width="100%" height="100%" mask="url(#${maskId})"></rect>` : ''}
     </svg>
     <svg class="crp-overlay" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-label="图片框位">
-      ${regions.map(region => html`<g data-rid="${region.id}">
+      ${regions.map(region => options.passive?.(region) ? html`<g class="crp-passive">
+        <rect class="crp-box is-passive" data-role="${region.role}" x="${region.x * width}" y="${region.y * height}" width="${region.w * width}" height="${region.h * height}"></rect>
+        <text class="crp-label" x="${region.x * width + radius}" y="${Math.max(labelOffset, region.y * height + labelOffset)}">${ROLES[region.role] || region.role} · 整图</text>
+      </g>` : html`<g data-rid="${region.id}">
         <rect class="crp-box${selectedId === region.id ? ' is-selected' : ''}" data-rid="${region.id}" data-role="${region.role}" x="${region.x * width}" y="${region.y * height}" width="${region.w * width}" height="${region.h * height}"></rect>
         <text class="crp-label" x="${region.x * width + radius}" y="${Math.max(labelOffset, region.y * height + labelOffset)}">${ROLES[region.role] || region.role}${multi ? ` · 题卡${region.card}` : ''}${region.origin === 'ai' ? ` · AI ${(region.conf ?? 0).toFixed(2)}` : region.origin === 'ai_edited' ? ' · AI 已调' : ''}</text>
         ${selectedId === region.id ? handles(region, width, height, radius) : ''}

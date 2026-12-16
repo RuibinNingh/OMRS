@@ -515,23 +515,21 @@ def run_mcp_crop(page, base, vault, results):
         assert wait(page, "() => document.querySelector('.drf-message')?.textContent.includes('已保存') && !document.querySelector('.drf-detail [aria-busy=true]')")
 
     open_source()
-    page.locator('#drf-stage-img .crp-box').click()
-    check('MCP 仅选中全幅框不产生修改并保持 original',
-          page.locator('[data-action="ai-review.draftSave"]').is_disabled()
+    passive = page.locator('#drf-stage-img .crp-box.is-passive')
+    check('MCP 全幅框只作底色显示、不截获拖动且不产生修改',
+          passive.count() == 1 and page.locator('#drf-stage-img .crp-handle').count() == 0
+          and page.locator('[data-action="ai-review.draftSave"]').is_disabled()
           and current()['blocks'][0]['box_origin'] == 'original')
-    handle = page.locator('#drf-stage-img .crp-handle[data-h="se"]')
-    point = handle.bounding_box()
-    # 全幅框的角柄中心位于 SVG 边界；从仍可见的内侧命中，避免容器截获。
-    handle.hover(position={'x': point['width'] / 2 - 2, 'y': point['height'] / 2 - 2})
-    point = handle.bounding_box()
-    x, y = point['x'] + point['width'] / 2 - 2, point['y'] + point['height'] / 2 - 2
+    # 直接在全幅底色上拖出局部框，替换该图片块的整图范围。
+    stage = page.locator('#drf-stage-img').bounding_box()
+    x, y = stage['x'] + stage['width'] * .1, stage['y'] + stage['height'] * .1
     page.mouse.move(x, y)
     page.mouse.down()
-    page.mouse.move(x - 80, y - 50, steps=5)
+    page.mouse.move(stage['x'] + stage['width'] * .6, stage['y'] + stage['height'] * .7, steps=6)
     page.mouse.up()
     save()
     resized = current()['blocks'][0]
-    check('MCP 缩小全幅框后可暂存为人工局部框', resized['box_origin'] == 'manual'
+    check('MCP 在全幅图上直接画框后可暂存为人工局部框', resized['box_origin'] == 'manual'
           and resized['box']['w'] < 1 and resized['box']['h'] < 1 and resized['ai_box'] is None)
     open_source()
     shown = page.locator('#drf-stage-img .crp-box')

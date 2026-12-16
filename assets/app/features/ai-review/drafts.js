@@ -389,7 +389,7 @@ export function createDrafts(root, ctx, options = {}) {
   }
   function beforeUnload(event) { if (!state.dirty) return; event.preventDefault(); event.returnValue = ''; }
   root.ownerDocument.defaultView.addEventListener('beforeunload', beforeUnload);
-  return { state, paint, enter, open, navigate, toggleQueue, toggleSource, workspaceMode, editFields, queueMenu, guard, filter, reload, reloadDetail, field,
+  return { state, canvas, paint, enter, open, navigate, toggleQueue, toggleSource, workspaceMode, editFields, queueMenu, guard, filter, reload, reloadDetail, field,
     openLabels, editBlock: blocks.editBlock, editImage: blocks.editImage, blockMenu: blocks.blockMenu, locateIssue: blocks.locateIssue,
     sourceAdd, sourceRemove, previewSource: sha => previewDraftSource(state, sha), addBlock: blocks.addBlock, addImage: blocks.addImage, whole, canvasImage: canvas.image, canvasMode: canvas.mode, canvasBlock: canvas.selectBlock,
     drawSection: canvas.section, clearBox: canvas.clearBox, trainingSection: canvas.trainingSection, trainingRemove: canvas.trainingRemove,

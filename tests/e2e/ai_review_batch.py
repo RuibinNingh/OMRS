@@ -141,6 +141,7 @@ def main():
                     drafts.create_draft(vault, {'subject': '数学', 'category': '跨页', 'blocks': [{'section': '题目', 'kind': 'text', 'text': f'跨页草稿 {n}'}]},
                                         {'conversation_id': 'batch-pages', 'run_id': 'pages', 'tool_call_id': f'page-{n}'})
                 page.locator('[data-change="ai-review.type"]').select_option('draft')
+                page.locator('[data-action="ai-review.batchShow"]').click()
                 page.locator('[data-action="ai-review.batchAll"]').wait_for()
                 captured = []
                 def new_after_selection(route):

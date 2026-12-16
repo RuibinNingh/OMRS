@@ -23,7 +23,7 @@ export function createDraftBlockActions(host, state, { isAlive, block, paint, ma
     state.canvasSha = row.image_sha;
     state.canvasMode = 'body'; state.selectedBlock = key;
     canvas.refresh(); paint();
-    focus('#drf-canvas-block');
+    focus('[data-action="ai-review.draftCanvasBlock"]', key);
   }
   function addBlock(section, kind, afterKey = null, sourceSha = null) {
     if (!editable() || !['题目', '答案'].includes(section) || !['text', 'image'].includes(kind)) return;
