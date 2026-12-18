@@ -69,7 +69,7 @@ assets/
 | 回顾 | 数据复盘 data、报告 reports、历史记录 history |
 | 设置 | 设置 settings |
 
-- 侧栏页脚在 `omrs_dashboard.html` 声明当前版本号，与 `omrs/version.py`、根 `README.md` 和 `AI/README.md` 保持同步；运行中 `/api/status` 返回同一版本。纯版本更新的截图差异应限于页脚数字，手机上侧栏收起、页脚不可见。发布验证同时核对接口版本、实际页面页脚和生产资源与发布归档的字节一致性；助手权限菜单等新增模块也须核验其运行资源，版本变更摘要只写在 `AI/changelog.md`。
+- 侧栏页脚在 `omrs_dashboard.html` 声明当前版本号，与 `omrs/version.py`、根 `README.md` 和 `AI/README.md` 保持同步；运行中 `/api/status` 返回同一版本。纯版本更新（含只改助手规则的小版本）的截图差异应限于页脚数字，手机上侧栏收起、页脚不可见。发布验证同时核对接口版本、实际页面页脚和生产资源与发布归档的字节一致性；助手权限菜单等新增模块也须核验其运行资源，版本变更摘要只写在 `AI/changelog.md`。
 - 源码发布在隔离实例核对页脚，并以 GitHub main 分支头核对提交；生产使用同一提交的精确归档，版本号、工作区未提交内容与在线运行目录分别核对，发布结果单独记录。
 - 侧栏一级入口、折叠按钮的图标都引用页面内的 `#i-*` SVG sprite；`.nav-ico` 统一设置 `currentColor` 描边、无填充、圆角线帽和 18px 盒子，避免 symbol 缺少外观规则时退回浏览器默认填充。
 - 折叠：侧栏按钮的 `data-action="app.collapse"` 更新 `<html data-sidebar>` 和 localStorage，侧栏收成 58px 图标栏；入口文字淡出，外壳给一级入口挂 `data-tooltip`（分组名），审核角标缩到图标右上角。

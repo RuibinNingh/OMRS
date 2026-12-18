@@ -21,6 +21,7 @@
 - [2026-12-18_ai-entry-auto-b](2026-12-18_ai-entry-auto-b.md)：自动录入：B 助手草稿工具补齐
 - [2026-12-18_ai-entry-auto-a2](2026-12-18_ai-entry-auto-a2.md)：自动录入：A2 作业帮页选题与 A3 审核中心
 - [2026-12-18_ai-entry-auto-a1](2026-12-18_ai-entry-auto-a1.md)：自动录入：阶段 0 与 A1 录入任务领域层
+- [2026-12-18_ai-answer-svg](2026-12-18_ai-answer-svg.md)：AI 录题补写答案解析与复杂题配 SVG（v3.1.1）
 - [2026-12-17_ux-pwa-redesign](2026-12-17_ux-pwa-redesign.md)：UI 便捷性重设计与 PWA 规划
 - [2026-12-17_ux-pwa-redesign-p2](2026-12-17_ux-pwa-redesign-p2.md)：作业帮原生搜题体验与 AI 结果确认（v2.20.0）
 - [2026-12-17_ai-review-workbench](2026-12-17_ai-review-workbench.md)：审核中心工作台重设计

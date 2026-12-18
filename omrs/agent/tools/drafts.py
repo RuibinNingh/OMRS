@@ -291,7 +291,7 @@ SPECS = [
      {"type": "object", "required": ["draft_id", "expected_revision"], "additionalProperties": False,
       "properties": {"draft_id": _S, "expected_revision": {"type": "integer", "minimum": 1}}}, discard_draft_tool),
     ("create_draft", "rev",
-     "按原题顺序提交文字、图片或 SVG 块，创建待审草稿。",
+     "按原题顺序提交文字、图片或 SVG 块，创建待审草稿；缺少解析时可补写 AI 解析，复杂图形可配 SVG。",
      {"type": "object", "required": ["subject", "category", "blocks"], "properties": {
          "subject": _S, "category": _S,
          "knowledge_points": {"type": "array", "maxItems": 8, "items": _S},

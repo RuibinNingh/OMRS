@@ -10,7 +10,7 @@ sys.path.insert(0, ROOT)
 
 from omrs import drafts  # noqa: E402
 from omrs.agent.store import AgentStore  # noqa: E402
-from omrs.agent.tools import build_registry  # noqa: E402
+from omrs.agent.tools import build_registry, groups  # noqa: E402
 from omrs.agent.tools import drafts as tools  # noqa: E402
 from tests.test_drafts import data_url, make_png  # noqa: E402
 from tests.test_question_svg import diagram  # noqa: E402
@@ -128,6 +128,19 @@ class DraftOpsTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, pattern):
                 self.ops(draft, ops)
         self.assertEqual(drafts.get_draft(self.vault, draft["id"])["revision"], draft["revision"])
+
+    def test_ai_explanation_and_answer_svg_rules(self):
+        rules = "".join(groups.RULES["录题"])
+        for needle in ("【AI 解析】", "含 AI 生成解析，请核对", "viewBox", "白底 rect", "8.5pt"):
+            self.assertIn(needle, rules)
+        draft = self.create([TEXT[0],
+                             {"section": "答案", "kind": "text", "text": "F=mg\n【AI 解析】物块静止，支持力与重力平衡。",
+                              "note": "含 AI 生成解析，请核对"},
+                             {"section": "答案", "kind": "svg", "svg": diagram().decode(), "note": "受力图"}])
+        self.assertEqual([(b["section"], b["kind"]) for b in draft["blocks"]],
+                         [("题目", "text"), ("答案", "text"), ("答案", "svg")])
+        self.assertEqual(draft["blocks"][1]["note"], "含 AI 生成解析，请核对")
+        self.assertIn("【AI 解析】", draft["blocks"][1]["text"])
 
     def test_discard_draft(self):
         draft = self.create()

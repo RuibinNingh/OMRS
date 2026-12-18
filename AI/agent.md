@@ -7,7 +7,7 @@
 > - 必跑测试：`tests/test_agent_permissions.py`、`tests/e2e/assistant_permissions.py`、`tests/test_agent_loop.py`、`tests/test_llm_responses.py`、`tests/test_agent_tools.py`、`tests/app/assistant.test.mjs`、`tests/e2e/assistant.py`、`tests/e2e/assistant_responses.py`
 > - 相关：`AI/frontend/assistant.md`、`AI/ledger.md`（写入来源、正文入账）、`AI/api.md`（并发与写锁）、`AI/security.md`、`AI/data.md`
 
-共享草稿读取可以返回MCP来源SVG块的标题、哈希与纸面元信息，不把它伪装为缺失IMG来源；入库审批快照保留配图预览和检查信息。内置助手创建参数仍沿用现有文字与位图协议；MCP新题的SVG输入见`AI/mcp.md`。
+共享草稿读取可以返回MCP来源SVG块的标题、哈希与纸面元信息，不把它伪装为缺失IMG来源；入库审批快照保留配图预览和检查信息。内置助手 `create_draft` 可直接提交 `svg` 块；MCP新题的SVG输入见`AI/mcp.md`。
 
 ## 1. 组成与数据流
 
@@ -120,6 +120,8 @@ SSE 按 Responses 事件解析文字、拒答、推理摘要与工具参数增�
 草稿工具的 `question_preview` 为纯文本摘要，题目文字块先移除成对双星号，再截取前 60 字。
 
 助手建草稿允许题目图文混排：各文字块必须能完整转述，局部图片块须能独立准确框出，按原题阅读顺序排列；同一来源图确有多个独立局部时可重复引用。题干、图表和小问相互依赖，或无法确定拆开后信息完整时，提示词要求把整道题目保留为一个图片块，覆盖题干、必要图表和全部小问。答案有独立的块边界规则：没有图片时所有文字、公式、步骤和段落必须是一个文字块；只有图片夹在答案文字中间时才在图片处分块，图片开头或结尾时合并相邻文字。`create_draft` 工具会合并模型连续生成的答案文字块，确保块边界只由图片造成。
+
+录题组规则（v3.1.1 起）：原图答案照录；缺答案、缺解析或过简时助手补写，以「【AI 解析】」起行，块 note 标「含 AI 生成解析，请核对」。复杂图形或解析需示意图时可写 SVG 块（≤3），原图清楚时优先原图；规则附 90mm 双栏 SVG 规范，与 `question_svg` 校验一致。
 
 正式正文与知识点提案经 `omrs/question_update.py` 转成受限字段补丁，执行采用原生文件日志、原子替换与同事务 Ledger 回执，前后正文进 blobs。移动、停用、标记等原领域写入保持已有正文历史契约。所有助手业务写的 Ledger 提交仍带原 `_agent` 对话、run 和 tool_call_id，可以按运行撤销。普通模型工具结果超过 6000 字符时截断并注明。推荐工具把本批总题数、建议题量与有序 `selection` 优先交给模型，最多 30 条，以兼容正式计划工具的单次上限。余量用于附上同序的推荐理由与记忆预测估计，保持模型消息为有效 JSON。
 
