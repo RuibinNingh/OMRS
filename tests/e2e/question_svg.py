@@ -85,7 +85,6 @@ def main():
                 errors = []
                 page.on('pageerror', lambda error: errors.append(str(error)))
                 open_app(page, base, 'create')
-                page.locator('#create-flow [data-ib-stage="quick"]').click()
                 page.locator('#cr-q-file').set_input_files({'name': 'tiny.svg', 'mimeType': question_svg.MIME,
                                                            'buffer': diagram(size=6)})
                 page.locator('#cr-classify-status').filter(has_text='至少8.5pt').wait_for()

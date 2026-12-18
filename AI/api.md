@@ -153,3 +153,5 @@ POST `/api/schedule-banner`可用reminder_id选择素材，并以enabled/expecte
 
 
 助手的推荐工具事件保留原推荐响应结构。模型消息中的推荐清单按正式计划单次上限和消息大小精简，见 `AI/agent.md`。
+
+POST /share-target 未经 Service Worker 接管时返回 303，跳转录入页并提示重新选图，不写题库。

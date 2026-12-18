@@ -44,10 +44,10 @@ class PwaRoutes:
         self.wfile.write(data)
 
     def _share_target_fallback(self):
-        """SW 未接管时系统分享的 POST 直达这里：不读正文、不写任何数据，只把人带到 /m。"""
+        """SW 未接管时系统分享的 POST 直达这里：不读正文、不写任何数据，只把人带到录入页。"""
         self.close_connection = True
         self.send_response(303)
-        self.send_header("Location", "/m?shared=unavailable")
+        self.send_header("Location", "/?unlocked=1#/create?shared=unavailable")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", "0")
         self.end_headers()

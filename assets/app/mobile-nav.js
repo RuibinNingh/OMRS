@@ -13,9 +13,8 @@ import { openDrawer } from './ui/drawer.js';
 
 const DESKTOP_FIRST = { board: '展示板编辑需要较大屏幕和鼠标拖放' };
 const CAPTURE = [
-  { go: '/m', icon: 'inbox', label: '拍照上传到收件箱', hint: '拍照或选图，先进收件箱，稍后整理成题' },
+  { go: 'create', icon: 'camera', label: '录入题目', hint: '拍照或选图交给 AI，也可以手动填写' },
   { go: 'zuoyebang', icon: 'search', label: '作业帮拍题搜索', hint: '拍题即搜，选中结果加入错题本' },
-  { go: 'create', icon: 'plus', label: '完整录入题目', hint: '粘贴、裁剪、AI 识别后逐卡确认' },
 ];
 
 /** 切页时调用：底栏高亮与「建议在电脑上使用」提示。 */

@@ -19,7 +19,6 @@ const ACTIONS = [
   { id: 'create', label: '录入题目', hint: '拍照、粘贴或手写录入', icon: 'plus', run: ({ router }) => router.go('create') },
   { id: 'zuoyebang', label: '作业帮搜题', hint: '拍题搜索，加入错题本', icon: 'search', run: ({ router }) => router.go('zuoyebang') },
   { id: 'instant', label: '开始即时练习', hint: '按推荐抽题练习', icon: 'play', run: ({ router }) => router.go('instant') },
-  { id: 'mobile', label: '打开手机上传页', hint: '/m 收件箱上传', icon: 'camera', run: ({ win }) => { win.location.assign('/m'); } },
   { id: 'dock', label: '打开 AI 侧栏', hint: 'Ctrl/⌘+J', icon: 'sparkle', ai: true, run: () => askAi('', { send: false }) },
 ];
 

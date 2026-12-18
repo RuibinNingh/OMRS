@@ -153,3 +153,5 @@ extract 用途先检查模型 finish_reason；length/max_tokens 表示长度截�
 ## 快速录入的静态配图
 
 快速录入可选择静态SVG并通过create用途暂存检查，保留原件及原生Obsidian引用，规范见 `AI/question-svg.md`。本入口不把SVG送进截图框选、原件裁图或训练数据集；收件箱原件契约保持PNG/JPEG/GIF。独立识别器遇到已验证SVG输入时仅为模型派生PNG，不改正式附件。
+
+工作台的录入和手机拍照入口均进入 AI 录入与快速录入，分享图片交给 AI 侧栏。

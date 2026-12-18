@@ -35,7 +35,7 @@
 | GET | `/api/annotate/images` | `AI/api/extensions.md` |
 | GET | `/api/annotate/raw` | `AI/api/extensions.md` |
 | POST | `/api/annotate/save` | `AI/api/extensions.md`、`AI/frontend/annotate.md` |
-| GET | `/api/annotate/stats` | `AI/api/extensions.md`、`AI/frontend/annotate.md`、`AI/frontend/create.md` |
+| GET | `/api/annotate/stats` | `AI/api/extensions.md`、`AI/frontend/annotate.md` |
 | POST | `/api/annotate/upload` | `AI/api/extensions.md`、`AI/frontend/annotate.md` |
 | POST | `/api/annotate/upload-refs` | `AI/api/extensions.md`、`AI/frontend/annotate.md` |
 | POST | `/api/auth/activity` | `AI/api/mutations.md`、`AI/security.md` |
@@ -100,10 +100,10 @@
 | POST | `/api/history/state/restore` | `AI/api/mutations.md`、`AI/ledger.md` |
 | GET | `/api/image` | `AI/api/queries.md`、`AI/data/storage.md`、`AI/export.md`等 |
 | POST | `/api/inbox/cleanup` | `AI/inbox.md` |
-| POST | `/api/inbox/commit` | `AI/frontend/create.md`、`AI/inbox.md` |
+| POST | `/api/inbox/commit` | `AI/inbox.md` |
 | POST | `/api/inbox/crops` | `AI/inbox.md` |
 | GET | `/api/inbox/dataset/export` | `AI/inbox.md` |
-| GET | `/api/inbox/dataset/stats` | `AI/frontend/create.md`、`AI/inbox.md` |
+| GET | `/api/inbox/dataset/stats` | `AI/inbox.md` |
 | POST | `/api/inbox/discard` | `AI/inbox.md` |
 | GET | `/api/inbox/item` | `AI/inbox.md` |
 | POST | `/api/inbox/item/reset` | `AI/inbox.md` |
@@ -114,7 +114,7 @@
 | GET | `/api/inbox/raw` | `AI/inbox.md` |
 | GET | `/api/inbox/slice-plan` | `AI/inbox.md` |
 | POST | `/api/inbox/upload` | `AI/api/extensions.md`、`AI/inbox.md` |
-| POST | `/api/inbox/upload-refs` | `AI/api/extensions.md`、`AI/frontend/create.md` |
+| POST | `/api/inbox/upload-refs` | `AI/api/extensions.md` |
 | POST | `/api/label-plan/revert` | `AI/api.md` |
 | GET | `/api/label-plan/revert-preview` | `AI/api.md` |
 | POST | `/api/label/delete` | `AI/api/mutations.md`、`AI/labels.md` |

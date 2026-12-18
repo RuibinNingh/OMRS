@@ -17,7 +17,7 @@
   ],
   "shortcuts": [
     { "name": "今日复习", "short_name": "复习", "url": "/?source=pwa#/schedule", "icons": [{ "src": "/pwa/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
-    { "name": "拍照上传", "short_name": "拍照", "url": "/m", "icons": [{ "src": "/pwa/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "拍照上传", "short_name": "拍照", "url": "/?unlocked=1#/create", "icons": [{ "src": "/pwa/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
     { "name": "作业帮搜题", "short_name": "搜题", "url": "/?source=pwa#/zuoyebang", "icons": [{ "src": "/pwa/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
   ],
   "share_target": {

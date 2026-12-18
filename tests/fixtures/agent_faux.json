@@ -17,6 +17,13 @@
    ]
   },
   {
+   "match": "请把这些题录成草稿",
+   "rounds": [
+    {"tool_calls": [{"name": "create_draft", "arguments": {"subject": "数学", "category": "函数", "images": ["IMG-1"], "blocks": [{"section": "题目", "kind": "text", "text": "截图中题目的文字。"}, {"section": "答案", "kind": "text", "text": "答案也是文字。"}]}}]},
+    {"text": "已建文字草稿。"}
+   ]
+  },
+  {
    "match": "文字截图草稿",
    "rounds": [
     {"tool_calls": [{"name": "create_draft", "arguments": {"subject": "数学", "category": "函数", "images": ["IMG-1"], "blocks": [{"section": "题目", "kind": "text", "text": "截图中题目的文字。"}, {"section": "答案", "kind": "text", "text": "答案也是文字。"}]}}]},

@@ -298,7 +298,7 @@ export function createController(root, opts = {}) {
   const onDoc = event => { if (S.popOpen && !event.target.closest('.ast-pop, .ast-meter')) { S.popOpen = false; schedule(); } };
   document.addEventListener('click', onDoc);
   return {
-    S, load, schedule, bump, openConv, send, gate, sendInput: () => send($('ast-input')?.value), focusInput: () => $('ast-input')?.focus(), syncViewport, undo, loadHistory, loadRunEvents, moreConversations: () => loadList(true),
+    S, load, schedule, bump, openConv, send, addFiles, gate, sendInput: () => send($('ast-input')?.value), focusInput: () => $('ast-input')?.focus(), syncViewport, undo, loadHistory, loadRunEvents, moreConversations: () => loadList(true),
     async newConv() { S.attachmentGeneration += 1; S.pendingFiles = 0; S.attachments = []; schedule(); const res = await post('/api/agent/conversation/create', {}); if (res.ok && S.alive) { S.convs.unshift({ ...res.data.conversation, msgs: 0, writes: 0, snippet: '' }); await openConv(res.data.conversation.id); $('ast-input')?.focus(); } },
     toggleStep(arg) { const k = String(arg); const { st } = findStep(k); const open = S.open.has(k) || ((st?.kind === 'think' || ['create_draft', 'update_draft', 'create_category', 'create_practice_card'].includes(st?.name) && st.status === 'done') && !S.closed.has(k)); if (open) { S.open.delete(k); S.closed.add(k); } else { S.open.add(k); S.closed.delete(k); } bump(); },
     deny(arg) { const { st } = findStep(arg); if (st) void reviewCards.reject(st, message => toast(message, { kind: 'error' })); },

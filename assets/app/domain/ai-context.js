@@ -55,9 +55,9 @@ export function registerAsk(fn) {
  * 打开 AI 侧栏；text 非空且 send 不为 false 时直接发送。fresh：当前对话已有内容时先新建对话（就地动作用）。
  * 助手未启用或侧栏未安装时返回 false。
  */
-export function askAi(text = '', { refs = [], send = true, fresh = false } = {}) {
+export function askAi(text = '', { refs = [], send = true, fresh = false, files } = {}) {
   if (!available || !asker) return false;
-  return asker(String(text || ''), { refs: cleanRefs(refs), send, fresh });
+  return asker(String(text || ''), { refs: cleanRefs(refs), send: files ? false : send, fresh, ...(files ? { files } : {}) });
 }
 
 export const aiAvailable = () => available;

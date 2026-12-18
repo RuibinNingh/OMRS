@@ -2,7 +2,7 @@
  * OMRS Service Worker（作用域 /）。
  * - 导航只走网络，断网时回退到预缓存的 /offline；工作台 HTML 与任何 /api/ 都不进缓存。
  * - /assets/_v/<版本>/ 内容寻址地址缓存优先，只存同源 ok 响应；出现新版本时清掉旧版本条目。
- * - 系统分享（POST /share-target）在这里拦截：图片暂存 Cache Storage，303 跳 /m?shared=<id> 由页面上传。
+ * - 系统分享（POST /share-target）在这里拦截：图片暂存 Cache Storage，303 跳 /?unlocked=1#/create?shared=<id> 由页面附到 AI 侧栏。
  */
 const VERSION = '2.20.0-1';
 const SHELL = `omrs-shell-${VERSION}`;
@@ -42,7 +42,7 @@ async function receiveShare(request) {
     files = (await request.formData()).getAll('files')
       .filter(file => file && typeof file === 'object' && /^image\//.test(file.type || ''));
   } catch { files = []; }
-  if (!files.length) return Response.redirect('/m?shared=empty', 303);
+  if (!files.length) return Response.redirect('/?unlocked=1#/create?shared=empty', 303);
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const cache = await caches.open(SHARE);
   const at = String(Date.now());
@@ -50,7 +50,7 @@ async function receiveShare(request) {
     headers: { 'Content-Type': file.type, 'X-Name': encodeURIComponent(file.name || `shared-${index + 1}.jpg`), 'X-Shared-At': at },
   }))));
   pruneShares().catch(() => {});
-  return Response.redirect(`/m?shared=${id}`, 303);
+  return Response.redirect(`/?unlocked=1#/create?shared=${id}`, 303);
 }
 
 const versionOf = url => url.pathname.slice(VERSIONED.length).split('/')[0];

@@ -113,7 +113,7 @@ assets/app/
 
 反馈同 UID 历史条目由 `tests/app/feedback.test.mjs` 和 `tests/e2e/feedback.py` 验证。浏览器替换 Session 列表，真实服务提供题面和页面资源，覆盖 40 题、31 已录、9 待录与四档布局。
 
-录入页的数据所有者在 `tests/app/create-inbox.test.mjs` 用替身接口验证保存队列、字段补丁、revision 冲突、load 与保存交错、旧模板配置兼容及截图重置时旧请求的处理；`tests/app/create-process.test.mjs` 检查框选和批量栏不出现模板与沿用框位入口，并固定录入成功状态块；`tests/e2e/create.py` 用隔离服务和真实浏览器验证提取中重置、旧任务结束后进度保持清空、保存失败不入库、继续画框，以及标记就绪成功反馈留在工作区内而不再弹同文 toast。公式漏转义回归只替换外部模型，真实解析器处理响应后核对框位不变与 KaTeX 渲染。`tests/app/annotate.test.mjs`、`board-locked.test.mjs` 与 `tests/e2e/assistant_race.py` 分别固定标注版本冲突、换板读取失败和迟到对话响应不覆盖当前状态。
+
 
 设置页的配置读写在 `tests/app/settings.test.mjs` 用替身接口验证；MCP 密钥元数据投影同时覆盖到期边界、吊销优先、本地时间与名称转义。`tests/e2e/settings.py` 用隔离服务和真实浏览器验证「AI 识别」思考开关、助手最大输出 Token 的默认状态、保存与回读，并复核四档页面布局。
 
@@ -130,7 +130,7 @@ assets/app/
 - `domain/sessions.js` 持有列表、反馈计划、详情、删除、暂停、跳过和结单。列表包含全部停用的活动计划。读取只认最新响应并发布 `sessions`，写回 Session 快照后旧列表请求失效，失败保留快照。规则见 `AI/frontend/review.md`。
 - `domain/labels/` 持有标记定义、芯片、选择器和管理弹层；写入后通过 `labels`、`questions:render`、`schedule:render`、`feedback:render`、`board:reload` 通知已挂载页面。`domain/items.js` 集中题库、练习和导出的筛选语义与到期天数；`domain/entry-date.js` 提供题库和调度共用的录入日期解析、筛选、排序与自定义草稿规则。
 - `domain/question/` 提供 Markdown / KaTeX 渲染、题目详情缓存、共享题目视图、弹窗和编辑器。渲染默认保留普通换行、空行仍按 Markdown 分段，显式「简略」偏好才合并单个换行；题库、录入预览、反馈、即时练习和展示板详情共用这条路径。题目内容或练习记录变化后，由调用方让缓存失效并重绘挂载视图。`domain/board/` 持有板列表与选板浮层，板详情经 `detail-port.js` 连接到 `features/board/runtime.js`，domain 不反向 import feature。
-- `features/create/inbox-store.js` 持有收件箱图片列表、当前图、勾选、保存队列和任务轮询；录入页的网格、处理、题卡与训练工作区共用该状态，变化时发 `inbox:changed`。`domain/drafts.js` 持有跨页草稿导航目标与草稿四态计数，统一审核角标由 `domain/ai-review.js` 持有，不持有草稿编辑表单。
+
 
 其他跨页入口包括 `domain/history.js`（学习与运行记录读取、修正与通知）、`domain/exporting.js`（导出请求和下载）、`domain/scan.js`（扫描后刷新统计与 Session）。页面之间的导航与刷新由路由和 bus 协调：外壳发 `page:change`，仪表盘可发 `questions:preset`、`instant:load`、`schedule:view` 或 `feedback:session`，设置页发 `agent:config` 后由入口同步助手导航。新增跨页事件时在这里登记其来源与接收方。
 
@@ -162,11 +162,11 @@ PWA 的 `assets/app/pwa/sw.js` 只缓存 `/offline` 与 `/assets/_v/` 内容寻�
 
 草稿后台作业由原 `drafts-job.js` 拥有；中心在作业或提交忙碌时不启动竞争的详情重读，同版本刷新不清空反馈或编辑器。草稿变化以 revision 为边界，不覆盖脏输入。`tests/app/ai-review.test.mjs` 验证权威卡片、修订类型、并发决定与导航；`tests/e2e/ai_review.py` 验证真实双标签、修订 CAS、同页守卫、实际文件执行与八档审计。既有草稿 E2E 保留图文、块身份、来源、框选、独立训练和失败保护的回归。drafts-sources.js 独立渲染来源选择、框选及关联管理，drafts-review.js 通过来源插槽组成并排视图。顶部选择器仍调用中心 select/guard，取消切换恢复控件原值；新块以本地稳定键绑定来源图，保存后映射为服务端身份。tests/e2e/ai_review_entry.py 验证完整并排录入与真实裁图入库。
 
-录入页端到端测试 `tests/e2e/create.py` 使用临时 Vault、随机高端口和真实后台提取任务，只替换外部模型调用；覆盖一键提取、部分失败重试、结果后改存图片／切回文本、人工审核及提取结果四档审计。
+录入页端到端测试 `tests/e2e/create.py` 在桌面与手机用假模型走通附图、发送、草稿计数、审核跳转和手动录入。
 
 审核草稿的题答分栏由正文具名容器查询拥有，不在控制器保存布局状态；原图占宽、窄抽屉或窗口缩放均由CSS重排。`tests/e2e/ai_review_entry.py` 在实际服务中检查999/1000px断点、空答案、多块、长公式与解析、共享滚动、输入节点／焦点／选区保持、真实保存、原图占宽及只读裁图，并通过当前版本的domain面板端口打开真实抽屉检查窄正文布局。
 
-录入处理区的提取成功反馈由 `inbox-ops.js` 的完成回调交给 `process.js`，绑定控制器生命周期、图片 ID 与重置代次；只显示在当前处理区的局部状态块。失败仍由收件箱全局通知报告，页面卸载后后台任务照常同步数据。录入 E2E 验证成功、重复点击、失败警告和重置／离页后的旧结果。
+
 
 作业帮控制器 `features/zuoyebang/zyb.js` 独立拥有取图、题框与核对生命周期。页面actions使用zuoyebang命名空间；文档级paste只在本页接管图片，卸载移除。摄像头切上传或离页立即释放，取帧和剪贴板校验页面／输入代次。`zyb-paper.js` 在skip子树渲染原图SVG题框，通过共享控制器移动／缩放，原始尺寸与同源受鉴权图片URL来自搜索记录。
 

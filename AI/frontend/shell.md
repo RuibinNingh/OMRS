@@ -36,7 +36,7 @@ assets/
 
 **加载约定：**
 - 锁屏入口内联既有 OMRS SVG favicon，避免浏览器额外请求不存在的默认图标；工作台继续复用原图标文件。
-- PWA：入口、工作台与 `/m` 的 `<head>` 链接公开的 `/manifest.webmanifest`（名称「OMRS 错题重构系统」、`start_url /?source=pwa`、`display standalone`、深色 `#141311` 底与 192／512／maskable 图标，另有「今日复习」「拍照上传」「作业帮搜题」三个快捷方式，对应手机的三条主路径）。只在安全上下文（HTTPS 或 localhost）注册 `/sw.js`，HTTP 局域网访问没有 SW 和安装能力，其余照常。SW 导航只走网络、断网回退 `/offline`；只缓存 `/assets/_v/` 内容寻址资产，HTML 与 `/api/` 不缓存；系统分享经 SW 暂存后由 `/m` 上传。桌面图标启动且会话有效时由服务端直接交接进工作台。
+- PWA：入口与工作台 的 `<head>` 链接公开的 `/manifest.webmanifest`（名称「OMRS 错题重构系统」、`start_url /?source=pwa`、`display standalone`、深色 `#141311` 底与 192／512／maskable 图标，另有「今日复习」「拍照上传」「作业帮搜题」三个快捷方式，对应手机的三条主路径）。只在安全上下文（HTTPS 或 localhost）注册 `/sw.js`，HTTP 局域网访问没有 SW 和安装能力，其余照常。SW 导航只走网络、断网回退 `/offline`；只缓存 `/assets/_v/` 内容寻址资产，HTML 与 `/api/` 不缓存；系统分享经 SW 暂存后跳转录入页，附图到 AI 侧栏后清除暂存。桌面图标启动且会话有效时由服务端直接交接进工作台。
 - `<head>` 先运行 `assets/app/theme-boot.js` 读取主题、密度、侧栏与图片反色偏好；随后加载本地字体、`tokens.css`、`index.css` 和 KaTeX 脚本。`index.css` 用 `@layer` 引入 KaTeX 样式、基础样式、组件、领域与页面样式。
 - 页面底部仅以 `<script type="module">` 加载 `assets/app/main.js`。它安装共享组件，创建外壳和页面路由，连接领域服务，先进入当前 hash 页面，再并行读取初始标签、统计与 Session；详见 `AI/frontend/architecture.md` §2。
 - 题目 Markdown 的 HTML 由 `domain/question/markdown.js` 统一生成，`domain/question/qview.css` 提供题面块与换行样式；普通换行默认逐行显示，空行仍分段。题库显示设置可显式切回简略模式，测试见 `tests/app/question.test.mjs`。
@@ -80,7 +80,7 @@ assets/
 
 ## 命令面板（`assets/app/features/palette/`）
 
-顶栏「搜索或问 AI」或 Ctrl/⌘+K（输入框里、对话框上也生效；面板开着时再按关闭）打开 `<dialog class="cmdk">`，经 `ui/overlay` 获得焦点陷阱与 Esc 关闭。输入即用本地快照匹配：页面（标题、id、分组名）、题目（题号、科目、分类、状态、知识点、标记，题号开头的排前面，最多 6 道）、常用动作（录入题目、作业帮搜题、开始即时练习、打开手机上传页 `/m`、打开 AI 侧栏）。助手启用且有输入时最后一行固定为「问 AI：<输入>」。
+顶栏「搜索或问 AI」或 Ctrl/⌘+K（输入框里、对话框上也生效；面板开着时再按关闭）打开 `<dialog class="cmdk">`，经 `ui/overlay` 获得焦点陷阱与 Esc 关闭。输入即用本地快照匹配：页面（标题、id、分组名）、题目（题号、科目、分类、状态、知识点、标记，题号开头的排前面，最多 6 道）、常用动作（录入题目、作业帮搜题、开始即时练习、打开 AI 侧栏）。助手启用且有输入时最后一行固定为「问 AI：<输入>」。
 
 ↑↓ 选择、Enter 打开、Ctrl/⌘+Enter 直接问 AI；对话框关闭动画结束后才执行，题目弹窗与 AI 侧栏能拿到焦点。题目在弹窗里打开，翻页序列是整个题库。面板不请求接口、不调模型；结果组装是纯函数 `paletteResults`，单测见 `tests/app/ai-dock.test.mjs`。
 
@@ -91,7 +91,7 @@ assets/
 - **今天**：`a[data-group="today"]`，与侧栏一级入口一样回到今天分组上次停留的页面；
 - **搜题**：题目库（窄屏卡片列表与题目弹窗）；
 - **AI**：中间凸起的圆键（`.ai-only`），打开全屏 AI 侧栏；
-- **拍照**：底部面板，选「拍照上传到收件箱」（`/m`）、「作业帮拍题搜索」或「完整录入题目」；
+- **拍照**：底部面板提供「录入题目」和「作业帮拍题搜索」。
 - **更多**：底部面板，按顶栏二级导航分组列出全部页面，另有 AI 助手整页入口。
 
 高亮由 `syncMobileChrome` 在切页时设置：题目库亮「搜题」，今天与录入分组各亮对应键，其余亮「更多」。不适合手机的展示板在窄屏顶部显示 `#mobile-hint`「建议在电脑上使用」，仍可进入；独立的标注页与训练面板在各自 HTML 里有同样的静态提示。两个面板复用 `ui/drawer`（窄屏自动贴底），选中后先关面板再跳转。

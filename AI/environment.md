@@ -313,3 +313,5 @@ tests/run_gates.py显式包含services组（两服务单测和网关浏览器）
 掌握度综合验收使用 `tests/e2e/mastery_value.py --stage data|full --out <目录>`，合法SVG夹具及固定日服务在 `tests/mastery_value_fixture.py`；临时Vault、随机端口、清除生产控制变量并禁止其它出站，详见 `AI/plans/mastery-value/validation.md`。
 
 离线演练 `tests/mastery_value_offline.py` 用纯rb守卫源，再仅在中转恢复WAL／backup，双版本比较SQL原提交、投影、配置和选题。源不打开SQLite；命令与边界见 `AI/plans/mastery-value/validation.md`。
+
+录入附图假模型场景匹配「请把这些题录成草稿」，使用 fixtures 目录的 agent_faux.json；PWA 验收用真实刷新触发离线导航。

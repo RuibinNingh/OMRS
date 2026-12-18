@@ -106,6 +106,9 @@ export const page = {
     });
     service.load();
     mcpKeys.load();
+    if (current === 'access' && routeQuery.get('focus') === 'mcp') {
+      requestAnimationFrame(() => root?.querySelector('[data-action="settings.mcpCreate"]')?.focus());
+    }
     zuoyebang.load();
     boxdetect.load();
     return () => {

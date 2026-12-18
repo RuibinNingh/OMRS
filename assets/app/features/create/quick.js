@@ -149,7 +149,7 @@ export function createQuick(root, ctx) {
   }
 
   function onPaste(event) {
-    if (!root.classList.contains('active') || !host.classList.contains('on')) return;
+    if (!root.classList.contains('active') || !host.contains(event.target)) return;
     const files = [...(event.clipboardData?.items || [])]
       .filter(item => item.kind === 'file' && item.type.startsWith('image/'))
       .map(item => item.getAsFile()).filter(Boolean);

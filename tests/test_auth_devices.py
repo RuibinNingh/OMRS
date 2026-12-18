@@ -281,7 +281,7 @@ class AuthHttpTests(unittest.TestCase):
         self.assertEqual(self.request("GET", "/assets/app/omrs-icon.svg", headers)[0], 401)
         self.assertEqual(self.request("GET", "/assets/app/pwa/sw.js", headers)[0], 401)
         status, response, _ = self.request("POST", "/share-target", {**headers, "Content-Type": "multipart/form-data; boundary=x"}, b"--x--")
-        self.assertEqual((status, response["Location"]), (303, "/m?shared=unavailable"))
+        self.assertEqual((status, response["Location"]), (303, "/?unlocked=1#/create?shared=unavailable"))
 
 
 if __name__ == "__main__":

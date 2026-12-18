@@ -20,7 +20,7 @@ PIN = '135790'
 
 
 def start(vault, port, log_path):
-    env = dict(os.environ)
+    env = dict(os.environ, OMRS_AGENT_FAUX_SCRIPT=str(ROOT / 'tests' / 'fixtures' / 'agent_faux.json'))
     for key in ('OMRS_SYSTEMD_SERVICE', 'OMRS_BOXDETECT_CONTROL'):
         env.pop(key, None)
     log = open(log_path, 'a')
@@ -82,7 +82,8 @@ def main():
         subprocess.run([sys.executable, str(ROOT / 'tests' / 'fixtures' / 'make_vault.py'), '--out', vault],
                        check=True, capture_output=True)
         sys.path.insert(0, str(ROOT))
-        from omrs import security
+        from omrs import security, common
+        common.save_config(vault, {'agent_enabled': True})
         security.set_pin(vault, PIN)
         port = free_port()
         base = f'http://127.0.0.1:{port}'
@@ -113,7 +114,7 @@ def main():
                       wait(page, "() => !document.querySelector('#enter').hidden && document.querySelector('#entry-form').hidden"))
 
                 # §8.7 SW 激活与缓存边界
-                page.goto(base + '/?unlocked=1#/dashboard')
+                page.reload()
                 ready = wait(page, "async () => !!(await navigator.serviceWorker.ready).active", timeout=15000)
                 page.reload()
                 page.wait_for_load_state('networkidle')
@@ -137,7 +138,6 @@ def main():
                 check('manifest 解析无错误', not manifest.get('errors'), json.dumps(manifest.get('errors'), ensure_ascii=False)[:300])
 
                 # §8.9 分享目标：真实的 multipart 导航 POST 交给 SW 中转
-                before = page.evaluate("async () => (await (await fetch('/api/inbox/items')).json()).items.length")
                 page.evaluate("""async () => {
                   const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 360 });
                   const g = canvas.getContext('2d'); g.fillStyle = 'white'; g.fillRect(0, 0, 640, 360);
@@ -148,18 +148,17 @@ def main():
                   const files = new DataTransfer(); files.items.add(new File([blob], 'share.png', { type: 'image/png' }));
                   input.files = files.files; form.append(input); document.body.append(form); form.submit();
                 }""")
-                page.wait_for_url('**/m**', timeout=15000)
-                uploaded = wait(page, "() => document.querySelector('#share')?.textContent.includes('已处理')", timeout=20000)
-                after = page.evaluate("async () => (await (await fetch('/api/inbox/items')).json()).items.length")
+                page.wait_for_url('**#/create?shared=*', timeout=15000)
+                attached = wait(page, "() => document.querySelector('.ast-attachment') && document.querySelector('#ast-input')?.value === '请把这些题录成草稿'", timeout=20000)
                 left = page.evaluate("async () => (await (await caches.open('omrs-share')).keys()).length")
-                check('分享的图片在 /m 自动上传进收件箱', uploaded and after == before + 1, f'{before}->{after}')
-                check('上传完成后删除分享暂存', left == 0)
+                check('分享图片附到侧栏等待发送', attached)
+                check('附图完成后删除分享暂存', left == 0)
                 page.screenshot(path=os.path.join(os.environ.get('OMRS_PREVIEW_DIR', work), 'pwa-share-m.png'))
 
                 # 离线：导航回退到离线页
                 local.set_offline(True)
                 try:
-                    page.goto(base + '/?unlocked=1#/dashboard')
+                    page.reload()
                 except Exception:
                     pass
                 check('断网刷新显示离线提示页', wait(page, "() => document.body.textContent.includes('暂时连不上 OMRS')"))

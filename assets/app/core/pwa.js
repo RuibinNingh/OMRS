@@ -18,7 +18,7 @@ export function installState(win = globalThis) {
   const standalone = win.matchMedia?.('(display-mode: standalone)')?.matches || win.navigator?.standalone === true;
   if (standalone) return { can: false, reason: '已经在应用窗口里运行。' };
   if (!win.isSecureContext) return { can: false, reason: '需要通过 HTTPS（或本机 localhost）打开 OMRS 才能安装。' };
-  if (deferred) return { can: true, reason: '安装后有独立窗口和桌面图标，手机还能从相册直接分享图片进收件箱。' };
+  if (deferred) return { can: true, reason: '安装后有独立窗口和桌面图标，手机还能从相册直接分享图片到 AI 录入。' };
   return { can: false, reason: '浏览器暂未给出安装入口：可能已经安装过，或需从 Chrome 菜单选择「安装应用 / 添加到主屏幕」。' };
 }
 

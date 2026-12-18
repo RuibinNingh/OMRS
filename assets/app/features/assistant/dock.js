@@ -47,7 +47,7 @@ export function createDock({ doc, router, bus, attach }) {
     D.ready = Promise.resolve(D.ctrl.load()).catch(error => console.error('[assistant/dock] 载入对话出错', error));
     return D.ready;
   }
-  async function open({ refs: extra = [], text = '', send = false, fresh = false } = {}) {
+  async function open({ refs: extra = [], text = '', send = false, fresh = false, files } = {}) {
     if (extra.length) { D.extra = extra; D.removed.clear(); }
     if (!D.open) {
       D.opener = doc.activeElement;
@@ -62,7 +62,12 @@ export function createDock({ doc, router, bus, attach }) {
     if (!ctrl || !D.open) return false;
     if (fresh && text && send && (ctrl.S.msgs || ctrl.S.liveRun)) await ctrl.newConv();
     if (text && send) { const sent = await ctrl.send(text); if (D.open) ctrl.focusInput(); return sent; }
+    if (files) {
+      await ctrl.addFiles(files);
+      if (D.ctrl !== ctrl || !ctrl.S.attachments.length) return false;
+    }
     const input = body.querySelector('#ast-input');
+    if (files && input?.value.trim()) text = ''; // 保留用户写到一半的要求。
     if (input && text) { input.value = text; input.dispatchEvent(new Event('input', { bubbles: true })); }
     ctrl.focusInput();
     return true;

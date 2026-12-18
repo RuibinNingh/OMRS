@@ -37,10 +37,10 @@ async function watchStatus(doc = document) {
 }
 
 /** 打开 AI：在整页时交给整页控制器，否则打开侧栏；题目弹窗开着时先关掉（模态背景不可交互）。 */
-async function ask(text, { refs = [], send = false, fresh = false } = {}) {
+async function ask(text, { refs = [], send = false, fresh = false, files } = {}) {
   if (modalOpen()) await closeModal();
   if (topModal()) return false;
-  if (dock && !onAssistantPage()) return dock.open({ refs, text, send, fresh });
+  if (dock && !onAssistantPage()) return dock.open({ refs, text, send, fresh, files });
   if (!C) return false;
   if (fresh && text && send && (C.S.msgs || C.S.liveRun)) await C.newConv();
   if (text && send) return C.send(text);
