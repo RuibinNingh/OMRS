@@ -46,18 +46,19 @@ test('标记回执解释变更和跳过数量，成功卡片不保留待确认�
   assert.doesNotMatch(String(reviewCard(S, run, step)), /assistant.approve|assistant.deny/);
 });
 test('统一导航与角标：草稿去重总数、失败保留、同页目标和修改通知', async () => {
-  const bus = createBus(), badge = { hidden: true, setAttribute() {} }, seen = [];
+  const bus = createBus(), badge = { hidden: true, setAttribute() {} }, tab = { hidden: true, setAttribute() {} }, seen = [];
   let count = 3, route = 'assistant';
-  const nav = createReviewNavigation({ bus, document: { getElementById: () => badge, addEventListener() {}, removeEventListener() {} }, timers: timers(),
+  const nav = createReviewNavigation({ bus, document: { querySelectorAll: () => [badge, tab], addEventListener() {}, removeEventListener() {} }, timers: timers(),
     router: { current: () => route.split('?')[0], go: value => { route = value; } },
     request: async () => count == null ? { ok: false } : { ok: true, data: { counts: { pending: count, drafts: 2, operations: 1 } } } });
   bus.on('ai-review:counts', value => seen.push(value.pending));
   await nav.refresh(); assert.equal(badge.textContent, '3'); assert.equal(badge.hidden, false);
+  assert.equal(tab.textContent, '3'); assert.equal(tab.hidden, false); // 二级「审核中心」页签同步显示
   count = null; await nav.refresh(); assert.equal(badge.textContent, '3');
   assert.equal(await nav.open('DR-1', { kind: 'draft' }), true); assert.equal(route, 'ai-review?draft=DR-1');
   await nav.open('op_2'); assert.equal(route, 'ai-review?operation=op_2');
   count = 0; const changed = []; bus.on('ai-review:changed', payload => changed.push(payload.ids));
-  nav.changed(['op_2']); await nav.refresh(); assert.equal(badge.hidden, true); assert.deepEqual(changed, [['op_2']]);
+  nav.changed(['op_2']); await nav.refresh(); assert.equal(badge.hidden, true); assert.equal(tab.hidden, true); assert.deepEqual(changed, [['op_2']]);
   assert.equal(seen[0], 3); nav.dispose();
 });
 

@@ -141,6 +141,9 @@ def main():
                       page.locator('.subnav-group[data-group="capture"] [data-tab="ai-review"]').count() == 1
                       and page.locator('.nav-primary[data-group="capture"] #nav-review-count').count() == 1
                       and support.api(base, '/api/ai-review/counts')['counts']['pending'] == 3)
+                check('二级「审核中心」页签同步显示待审数，用户能看出一级角标指向哪里',
+                      page.locator('[data-tab="ai-review"] #tab-review-count').inner_text().strip() == '3'
+                      and page.locator('[data-tab="ai-review"] #tab-review-count').is_visible())
                 check('未批准文件不变并显示题干前后对照与公式', path.read_text() == original
                       and page.locator('.arv-change').count() == 3 and page.locator('.arv-change .katex').count() > 0)
                 detail = support.api(base, '/api/ai-review/detail?id=' + first['id'])['item']

@@ -61,6 +61,7 @@ def run_checks(page, base, vault, results):
     check("首次打开落到 #/dashboard", st["hash"] == "#/dashboard" and st["panel"] == "panel-dashboard", str(st))
     check("文档标题、二级标签与一级入口 aria-current", st["docTitle"] == "仪表盘 · OMRS" and st["current"] == "dashboard" and st["group"] == "today")
     check("没有待审操作时「录入」一级入口角标隐藏", ev("document.getElementById('nav-review-count').hidden && getComputedStyle(document.getElementById('nav-review-count')).display === 'none'"))
+    check("没有待审操作时「审核中心」页签角标隐藏", ev("document.getElementById('tab-review-count').hidden && getComputedStyle(document.getElementById('tab-review-count')).display === 'none'"))
     primary = ev("[...document.querySelectorAll('.sidebar-nav .nav-primary')].map(a => [a.dataset.group, a.querySelector('.nav-label').textContent])")
     groups = page.locator('.subnav-group').evaluate_all("els => els.map(group => ({title: group.dataset.label, pages: [...group.querySelectorAll('[data-tab]')].map(link => link.dataset.tab)}))")
     check("侧栏收为 5 个一级入口，二级页面按组放在顶栏", primary == [["today", "今天"], ["capture", "录入"], ["library", "题库"], ["review", "回顾"], ["settings", "设置"]] and groups == [

@@ -46,7 +46,7 @@
     </div>
     <nav class="sidebar-nav" aria-label="主导航">
       <a class="nav-primary" data-group="today" href="#/dashboard"><svg class="nav-ico" aria-hidden="true"><use href="#i-home"/></svg><span class="nav-label">今天</span></a>
-      <a class="nav-primary" data-group="capture" href="#/create"><svg class="nav-ico" aria-hidden="true"><use href="#i-plus"/></svg><span class="nav-label">录入</span><span id="nav-review-count" class="ui-badge ui-badge--accent nav-badge" aria-live="polite" hidden></span></a>
+      <a class="nav-primary" data-group="capture" href="#/create"><svg class="nav-ico" aria-hidden="true"><use href="#i-plus"/></svg><span class="nav-label">录入</span><span id="nav-review-count" class="ui-badge ui-badge--accent nav-badge" data-review-count aria-live="polite" hidden></span></a>
       <a class="nav-primary" data-group="library" href="#/questions"><svg class="nav-ico" aria-hidden="true"><use href="#i-folder"/></svg><span class="nav-label">题库</span></a>
       <a class="nav-primary" data-group="review" href="#/data"><svg class="nav-ico" aria-hidden="true"><use href="#i-chart"/></svg><span class="nav-label">回顾</span></a>
       <a class="nav-primary nav-primary--end" data-group="settings" href="#/settings"><svg class="nav-ico" aria-hidden="true"><use href="#i-settings"/></svg><span class="nav-label">设置</span></a>
@@ -67,7 +67,7 @@
         <div class="subnav-group" data-group="capture" data-label="录入" hidden>
           <a class="tab" data-tab="create" href="#/create">录入题目</a>
           <a class="tab" data-tab="zuoyebang" href="#/zuoyebang">作业帮</a>
-          <a class="tab" data-tab="ai-review" href="#/ai-review">审核中心</a>
+          <a class="tab" data-tab="ai-review" href="#/ai-review">审核中心<span id="tab-review-count" class="ui-badge ui-badge--accent tab-badge" data-review-count hidden></span></a>
         </div>
         <div class="subnav-group" data-group="library" data-label="题库" hidden>
           <a class="tab" data-tab="questions" href="#/questions">题目库</a>

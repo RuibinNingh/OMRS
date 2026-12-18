@@ -105,7 +105,7 @@ SSE 按 Responses 事件解析文字、拒答、推理摘要与工具参数增�
 
 `create_practice_card` 接受标题与 1–50 个已入库题目的 UID，服务端核对题目未删除、未停用并去重，再把稳定 `question_id`、当时 UID 和来源按题序存成 `schema_version:1` 卡片。卡片归属由运行上下文给出，模型不能指定对话、运行或调用 ID。建卡只写 `agent.db`，计入助手写入预算，不创建正式 Session、不改变练习次数；真实反馈由即时练习页提交。卡片详情、签发 attempt 和进度接口见 `AI/api.md`。
 
-草稿（`omrs/agent/tools/drafts.py`，存储见 `AI/drafts.md`）：`describe_image`（read，`{image:"IMG-n", question}`，用 `ai_model_extract` 针对一张图回答，≤2000 字）、`list_drafts`（read，默认本对话未入库未丢弃的）、`get_draft`（read，返回 revision、稳定 block_id、图片 IMG-n 引用及框状态，不把 SHA 暴露给模型）、`create_draft`（rev，按块写题目 / 答案）、`update_draft`（rev，`draft_id`、`expected_revision`、字段补丁及按 `block_id` 的文字/说明补丁）。`update_draft` 不入库，写入预算按实际修改计；人工编辑保护目标只给建议。AI 的非空错因必须附用户原话 `cause_statement` 并经服务端核对。工具上下文带 `tool_call_id`；AI 没有丢弃工具。
+草稿（`omrs/agent/tools/drafts.py`，存储见 `AI/drafts.md`）：`describe_image`（read，`{image:"IMG-n", question}`，用 `ai_model_extract` 针对一张图回答，≤2000 字）、`list_drafts`（read，默认本对话未入库未丢弃的）、`get_draft`（read，返回 revision、稳定 block_id、图片 IMG-n 引用及框状态，不把 SHA 暴露给模型）、`create_draft`（rev，按块写题目 / 答案；图片块可带归一化 `box`，标 `box_origin=ai`；`svg` 块写完整源码，最多 3 个）、`update_draft`（rev，`draft_id`、`expected_revision`、字段补丁、按 `block_id` 的文字/说明补丁，以及 `block_ops`：insert、delete、move、set_box、replace_kind、add_source、remove_source，图片用 `IMG-n`）、`discard_draft`（rev，只限本对话未入库草稿，带 `expected_revision`）。`update_draft` 不入库，整次调用 revision 只加 1，写入预算按实际修改计；任一目标被人工编辑过（含人工调过的框）时整批不写，只给建议。AI 的非空错因必须附用户原话 `cause_statement` 并经服务端核对。工具上下文带 `tool_call_id`。
 
 `create_category`（confirm）只在独立创建永久分类时使用；确认后由 `omrs/taxonomy.py` 建分类目录、锚点与科目索引，零题分类进入统一词表。重复创建不覆写锚点；若补上缺失索引仍算实际写入。无题目 Ledger commit，不能按运行自动撤销。
 
@@ -153,7 +153,7 @@ POST：`/api/agent/conversation/create`、`/api/agent/conversation/delete`（软
 
 ## 草稿确认入库
 
-`draft_mode` 是通用配置，agent settings 投影给注册表；silent 和 confirm 都注册创建、查询及修订草稿工具，confirm 另注册 commit_draft。入库参数为 draft_id/revision，预览和执行各自读取当前配置、草稿状态与对话归属，旧版本或其他对话的草稿不能提交。入库复用 drafts.commit_draft，runtime 的 agent_actor 记录来源和本次写入；人工在草稿区通过的题目来源 api，不在运行撤销列表内。create_draft 完整保存工具 images 的来源顺序，get_draft 给出 revision，update_draft 按版本修订，AI 没有丢弃草稿工具。
+`draft_mode` 是通用配置，agent settings 投影给注册表；silent 和 confirm 都注册创建、查询及修订草稿工具，confirm 另注册 commit_draft。入库参数为 draft_id/revision，预览和执行各自读取当前配置、草稿状态与对话归属，旧版本或其他对话的草稿不能提交。入库复用 drafts.commit_draft，runtime 的 agent_actor 记录来源和本次写入；人工在草稿区通过的题目来源 api，不在运行撤销列表内。create_draft 完整保存工具 images 的来源顺序，get_draft 给出 revision，update_draft 按版本修订，discard_draft 按版本丢弃本对话草稿。
 
 
 

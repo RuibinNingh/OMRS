@@ -310,10 +310,208 @@ def _patch_content(db, row, fields, block_patches, actor):
     return {"wrote": True, "suggestions": [], "changes": changed}
 
 
+_OPS = {"insert", "delete", "move", "set_box", "replace_kind", "add_source", "remove_source"}
+_OP_KEYS = {"op", "block_id", "after", "before", "section", "kind", "text", "image_sha", "svg", "box", "note"}
+
+
+def _op_block(db, row, raw, label, sources, svg_count):
+    """按 op 里的内容构造一个新块（insert / replace_kind 共用）；返回块字典。"""
+    kind = raw.get("kind")
+    note = raw.get("note") or ""
+    if not isinstance(note, str):
+        raise drafts.DraftError(f"{label}：note 必须是文字")
+    block = {"kind": kind, "text": None, "image_sha": None, "box": None, "box_origin": None, "ai_box": None,
+             "note": note.strip(), "svg_data": None, "svg_hash": None}
+    if kind == "text":
+        text = raw.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise drafts.DraftError(f"{label}：文字块没有有效文字")
+        block["text"] = text.strip()
+    elif kind == "image":
+        sha = raw.get("image_sha")
+        if not isinstance(sha, str) or not db.execute(
+                "SELECT 1 FROM conv_images WHERE conversation_id=? AND sha256=?",
+                (row["conversation_id"], sha)).fetchone():
+            raise drafts.DraftError(f"{label}：图片不属于本对话")
+        block["image_sha"] = sha
+        if sha not in sources:
+            sources.append(sha)
+        try:
+            block.update(drafts._initial_box(raw, row["source_channel"], 0))
+        except ValueError as exc:
+            raise drafts.DraftError(f"{label}：{exc}") from None
+    elif kind == "svg":
+        from .draft_svg import prepare, MAX_DIAGRAMS
+        if row["source_channel"] not in ("mcp", "agent"):
+            raise drafts.DraftError("SVG草稿块须由MCP或AI助手创建")
+        if svg_count >= MAX_DIAGRAMS:
+            raise drafts.DraftError("一份草稿最多3个SVG配图块")
+        try:
+            block["svg_data"], block["svg_hash"] = prepare(raw.get("svg"))
+        except ValueError as exc:
+            raise drafts.DraftError(f"{label}：{exc}") from None
+    else:
+        raise drafts.DraftError(f"{label}：kind 必须是 text、image 或 svg")
+    return block
+
+
+def _place(blocks, block, raw, label):
+    """按 after / before 定位插入；都不给时放到所属节末尾（题目节在答案节之前）。"""
+    after, before = raw.get("after"), raw.get("before")
+    if after is not None and before is not None:
+        raise drafts.DraftError(f"{label}：after 和 before 只能给一个")
+    anchor = after if after is not None else before
+    if anchor is not None:
+        index = next((i for i, b in enumerate(blocks) if b["id"] == anchor), None)
+        if index is None:
+            raise drafts.DraftError(f"{label}：定位块不存在：{anchor}")
+        if block.get("section") is None:
+            block["section"] = blocks[index]["section"]
+        blocks.insert(index + 1 if after is not None else index, block)
+        return
+    section = block["section"]
+    last = max((i for i, b in enumerate(blocks) if b["section"] == section), default=None)
+    if last is not None:
+        blocks.insert(last + 1, block)
+    elif section == "题目":
+        blocks.insert(0, block)
+    else:
+        blocks.append(block)
+
+
+def _apply_ops(db, row, ops):
+    """在内存里依次执行块操作；返回 (块列表, 来源列表, 被人工保护的目标, 变化摘要)。"""
+    if not isinstance(ops, list) or len(ops) > 20:
+        raise drafts.DraftError("block_ops 必须是不超过 20 项的数组")
+    draft_id = row["id"]
+    raw_svg = {r["id"]: (r["svg_data"], r["svg_hash"]) for r in db.execute(
+        "SELECT id,svg_data,svg_hash FROM blocks WHERE draft_id=? AND kind='svg'", (draft_id,))}
+    blocks = []
+    for b in drafts._draft_blocks(db, draft_id):
+        data, digest = raw_svg.get(b["id"], (None, None))
+        blocks.append({**b, "svg_data": data, "svg_hash": digest})
+    sources = [r[0] for r in db.execute(
+        "SELECT image_sha FROM draft_images WHERE draft_id=? ORDER BY ord", (draft_id,))]
+    manual = {r[0] for r in db.execute("SELECT target FROM draft_manual_edits WHERE draft_id=?", (draft_id,))}
+    protected, summary = [], []
+
+    def find(block_id, label):  # n 取自外层循环，用于建议里标明是第几个操作
+        index = next((i for i, b in enumerate(blocks) if b["id"] == block_id), None)
+        if index is None:
+            raise drafts.DraftError(f"{label}：块不存在：{block_id}")
+        if f"block:{block_id}" in manual:
+            protected.append({"target": f"block:{block_id}", "op": f"{label}（{ops[n]['op']}）"})
+        return index
+
+    for n, raw in enumerate(ops):
+        label = f"第 {n + 1} 个块操作"
+        if not isinstance(raw, dict) or raw.get("op") not in _OPS or set(raw) - _OP_KEYS:
+            raise drafts.DraftError(f"{label}格式不对")
+        op = raw["op"]
+        svg_count = sum(b["kind"] == "svg" for b in blocks)
+        if op == "insert":
+            if raw.get("section") is not None and raw["section"] not in drafts.SECTIONS:
+                raise drafts.DraftError(f"{label}：section 必须是「题目」或「答案」")
+            if raw.get("section") is None and raw.get("after") is None and raw.get("before") is None:
+                raise drafts.DraftError(f"{label}：insert 要给 section 或 after/before")
+            block = {**_op_block(db, row, raw, label, sources, svg_count),
+                     "id": f"blk_{uuid.uuid4().hex[:10]}", "section": raw.get("section")}
+            _place(blocks, block, raw, label)
+            summary.append({"op": op, "block_id": block["id"], "kind": block["kind"]})
+        elif op == "delete":
+            index = find(raw.get("block_id"), label)
+            summary.append({"op": op, "block_id": blocks.pop(index)["id"]})
+        elif op == "move":
+            index = find(raw.get("block_id"), label)
+            block = blocks.pop(index)
+            if raw.get("section") is not None:
+                if raw["section"] not in drafts.SECTIONS:
+                    raise drafts.DraftError(f"{label}：section 必须是「题目」或「答案」")
+                block["section"] = raw["section"]
+            elif raw.get("after") is not None or raw.get("before") is not None:
+                block["section"] = None
+            if block["id"] in (raw.get("after"), raw.get("before")):
+                raise drafts.DraftError(f"{label}：不能以自身定位")
+            _place(blocks, block, raw, label)
+            summary.append({"op": op, "block_id": block["id"], "section": block["section"]})
+        elif op == "set_box":
+            index = find(raw.get("block_id"), label)
+            block = blocks[index]
+            if block["kind"] != "image":
+                raise drafts.DraftError(f"{label}：只有图片块能设置框")
+            if block.get("box_origin") in ("manual", "ai_edited"):
+                protected.append({"target": f"box:{block['id']}", "op": f"{label}（set_box）",
+                                  "before": block.get("box"), "after": raw.get("box")})
+            try:
+                box = drafts.normalize_box(raw.get("box"), f"{label}的 box")
+            except ValueError as exc:
+                raise drafts.DraftError(str(exc)) from None
+            blocks[index] = {**block, "box": box, "box_origin": "ai", "ai_box": None}
+            summary.append({"op": op, "block_id": block["id"], "box": box})
+        elif op == "replace_kind":
+            index = find(raw.get("block_id"), label)
+            old = blocks[index]
+            fresh = _op_block(db, row, raw, label, sources, svg_count - (old["kind"] == "svg"))
+            blocks[index] = {**fresh, "id": old["id"], "section": old["section"],
+                             "note": fresh["note"] or old["note"]}
+            summary.append({"op": op, "block_id": old["id"], "from": old["kind"], "to": fresh["kind"]})
+        else:
+            sha = raw.get("image_sha")
+            if op == "add_source":
+                if not isinstance(sha, str) or not db.execute(
+                        "SELECT 1 FROM conv_images WHERE conversation_id=? AND sha256=?",
+                        (row["conversation_id"], sha)).fetchone():
+                    raise drafts.DraftError(f"{label}：图片不属于本对话")
+                if sha not in sources:
+                    sources.append(sha)
+            else:
+                if sha not in sources:
+                    raise drafts.DraftError(f"{label}：这张图不是草稿来源")
+                if any(b["image_sha"] == sha for b in blocks):
+                    raise drafts.DraftError(f"{label}：还有图片块引用这张来源图，先删除或改写这些块")
+                if row["source_channel"] == "mcp":
+                    raise drafts.DraftError(f"{label}：MCP 草稿不能移除原始来源图")
+                sources.remove(sha)
+            summary.append({"op": op, "image_sha": sha})
+    if not any(b["section"] == "题目" for b in blocks):
+        raise drafts.DraftError("草稿至少要有一个题目块")
+    return blocks, sources, protected, summary
+
+
+def _write_ops(db, row, blocks, sources, revision):
+    draft_id = row["id"]
+    status = "cropping" if any(b["kind"] == "image" and not b.get("box") for b in blocks) else "review"
+    db.execute("UPDATE drafts SET status=?,revision=?,updated_at=?,sources_complete=1 WHERE id=?",
+               (status, revision + 1, drafts._now(), draft_id))
+    db.execute("DELETE FROM blocks WHERE draft_id=?", (draft_id,))
+    db.executemany(
+        "INSERT INTO blocks(id,draft_id,section,ord,kind,text,image_sha,x,y,w,h,box_origin,ai_box,note,svg_data,svg_hash) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        [(b["id"], draft_id, b["section"], i, b["kind"], b["text"], b["image_sha"],
+          *((b.get("box") or {}).get(k) for k in ("x", "y", "w", "h")),
+          b.get("box_origin") if b.get("box") else None,
+          json.dumps(b["ai_box"]) if b.get("ai_box") else None, b["note"] or "",
+          b.get("svg_data"), b.get("svg_hash")) for i, b in enumerate(blocks)])
+    for sha in (b["image_sha"] for b in blocks if b["image_sha"]):
+        if sha not in sources:
+            sources.append(sha)
+    db.execute("DELETE FROM draft_images WHERE draft_id=?", (draft_id,))
+    db.executemany("INSERT INTO draft_images(draft_id,image_sha,ord) VALUES(?,?,?)",
+                   [(draft_id, sha, i) for i, sha in enumerate(sources)])
+    return status
+
+
 @storage
-def patch_draft(vault, draft_id, revision, fields, block_patches, actor):
-    """内置助手仍只允许修改有完整运行身份的本对话草稿。"""
-    _validate_patch(fields, block_patches)
+def patch_draft(vault, draft_id, revision, fields, block_patches, actor, block_ops=None):
+    """内置助手仍只允许修改有完整运行身份的本对话草稿。
+
+    block_ops（插入、删除、移动、设框、换类型、增减来源）与字段、文字补丁在同一事务里执行，
+    revision 只加 1；任一目标曾被人工编辑时整批不写，只返回建议。"""
+    block_ops = block_ops or []
+    if not block_ops:
+        _validate_patch(fields, block_patches)
+    elif not isinstance(fields, dict) or set(fields) - _AI_FIELDS or not isinstance(block_patches, list):
+        raise drafts.DraftError("AI 草稿字段不在白名单内")
     if not isinstance(actor, dict) or not all(actor.get(k) for k in ("conversation_id", "run_id", "tool_call_id")):
         raise drafts.DraftError("缺少 AI 修改来源")
     with locking.write_lock(), drafts._LOCK:
@@ -326,7 +524,17 @@ def patch_draft(vault, draft_id, revision, fields, block_patches, actor):
                 raise drafts.DraftError("只能修改本对话草稿", 403, "forbidden")
             if db.execute("SELECT 1 FROM commit_operations WHERE draft_id=?", (draft_id,)).fetchone():
                 raise drafts.DraftError("草稿正在入库，请先恢复入库结果", 409, "operation_pending", row["revision"])
-            result = _patch_content(db, row, fields, block_patches, actor)
+            result = (_patch_content(db, row, fields, block_patches, actor) if fields or block_patches
+                      else {"wrote": False, "suggestions": [], "changes": {}})
+            if block_ops:
+                blocks, sources, protected, summary = _apply_ops(db, row, block_ops)
+                if protected or result["suggestions"]:
+                    db.rollback()
+                    result = {"wrote": False, "changes": result["changes"],
+                              "suggestions": result["suggestions"] + protected}
+                else:
+                    _write_ops(db, row, blocks, sources, revision)
+                    result = {**result, "wrote": True, "changes": {**result["changes"], "block_ops": summary}}
             db.commit()
         finally:
             db.close()

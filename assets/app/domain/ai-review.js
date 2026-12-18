@@ -25,11 +25,13 @@ export function createReviewNavigation({ bus, router, document: doc, window: win
   let snapshot = null, pending = null, queued = null, timer = null, alive = true;
   const stops = [];
   function paint() {
-    const badge = doc?.getElementById('nav-review-count');
-    if (!badge || !snapshot) return;
-    badge.hidden = snapshot.pending === 0;
-    badge.textContent = snapshot.pending > 99 ? '99+' : String(snapshot.pending);
-    badge.setAttribute('aria-label', `${snapshot.pending} 项 AI 写操作待审核`);
+    // 一级「录入」与二级「审核中心」同时显示待审数，用户能看出角标指向哪个页面。
+    if (!snapshot) return;
+    for (const badge of doc?.querySelectorAll?.('[data-review-count]') || []) {
+      badge.hidden = snapshot.pending === 0;
+      badge.textContent = snapshot.pending > 99 ? '99+' : String(snapshot.pending);
+      badge.setAttribute('aria-label', `审核中心 ${snapshot.pending} 项待审核`);
+    }
   }
   async function read() {
     const out = await request('/api/ai-review/counts');

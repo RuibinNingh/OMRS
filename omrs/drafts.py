@@ -1141,9 +1141,9 @@ def update_draft(vault, draft_id, revision, fields, blocks, source_images=None):
 
 
 @storage
-def patch_draft(vault, draft_id, revision, fields, block_patches, actor):
+def patch_draft(vault, draft_id, revision, fields, block_patches, actor, block_ops=None):
     from .draft_write import patch_draft as run
-    return run(vault, draft_id, revision, fields, block_patches, actor)
+    return run(vault, draft_id, revision, fields, block_patches, actor, block_ops)
 
 
 @storage

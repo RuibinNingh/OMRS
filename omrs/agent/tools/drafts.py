@@ -3,7 +3,8 @@
 - describe_image / list_drafts / get_draft：read，自动执行；
 - create_draft：rev，自动执行，不写 Ledger，所以不需要确认；工具结果带 ``wrote: True``，循环照样计入写入预算；
   草稿不产生 commit，天然不在按运行撤销的范围里。
-- update_draft：rev，按版本和块 ID 修改待审草稿；人工改过的目标只返回建议。
+- update_draft：rev，按版本和块 ID 修改待审草稿，block_ops 可增删、移动、设框、换类型和增减来源；人工改过的目标只返回建议。
+- discard_draft：rev，丢弃本对话的待审草稿，需带 expected_revision。
 
 错因规则写在服务端：带 cause 就必须带 cause_statement，且它必须是本对话某条用户消息里的原话。
 """
@@ -120,15 +121,34 @@ def update_draft_tool(ctx, args):
                 raise ValueError("错因只能引用用户原话，请重新读取对话并核对 cause_statement")
     else:
         statement = ""
+    ops = []
+    for op in args.get("block_ops") or []:
+        op = dict(op)
+        ref = op.pop("image", None)
+        if ref is not None:
+            op["image_sha"] = drafts.resolve_image(vault, conv, ref)["sha256"]
+        ops.append(op)
     out = drafts.patch_draft(vault, args["draft_id"].strip(), args["expected_revision"],
                              fields, args.get("block_patches") or [],
                              {"conversation_id": conv, "run_id": ctx.get("run_id"),
-                              "tool_call_id": ctx.get("tool_call_id"), "cause_statement": statement})
+                              "tool_call_id": ctx.get("tool_call_id"), "cause_statement": statement}, ops)
     draft = out["draft"]
     result = {**_summary(draft), "wrote": out["wrote"], "suggestions": out["suggestions"]}
     if out["suggestions"]:
         result["message"] = "这些位置曾由人工编辑，未覆盖；请让用户在草稿区核对并采纳建议。"
     return {"result": result, "summary": draft["id"], "wrote": out["wrote"]}
+
+
+def discard_draft_tool(ctx, args):
+    draft_id = args["draft_id"].strip()
+    draft = drafts.get_draft(ctx["vault"], draft_id)
+    if draft.get("conversation_id") != ctx["conversation_id"]:
+        raise ValueError("只能丢弃本对话创建的草稿")
+    if draft["status"] not in ("cropping", "review"):
+        raise ValueError("草稿已入库或已丢弃，不能再丢弃")
+    out = drafts.discard_draft(ctx["vault"], draft_id, args["expected_revision"])
+    return {"result": {"draft_id": out["id"], "status": out["status"], "revision": out["revision"]},
+            "summary": out["id"], "wrote": True}
 
 
 # ── rev ──
@@ -146,6 +166,12 @@ def create_draft_tool(ctx, args):
             if ref not in shas:
                 raise ValueError(f"第 {i + 1} 块引用的 {ref} 不在 images 列表里")
             blocks.append({"section": b["section"], "kind": "image", "image_sha": shas[ref], "note": b.get("note") or ""})
+            if b.get("box") is not None:
+                blocks[-1]["box"] = b["box"]
+        elif b["kind"] == "svg":
+            if not str(b.get("svg") or "").strip():
+                raise ValueError(f"第 {i + 1} 块是 SVG 块，要写 svg 源码")
+            blocks.append({"section": b["section"], "kind": "svg", "svg": b["svg"], "note": b.get("note") or ""})
         else:
             blocks.append({"section": b["section"], "kind": "text", "text": b.get("text") or "", "note": b.get("note") or ""})
     cause = str(args.get("cause") or "").strip()
@@ -223,9 +249,18 @@ def commit_draft_tool(ctx, args):
 
 _S = {"type": "string", "minLength": 1}
 _IMG = {"type": "string", "pattern": "^IMG-[0-9]+$"}
+_BOX = {"type": "object", "required": ["x", "y", "w", "h"], "additionalProperties": False,
+        "properties": {k: {"type": "number", "minimum": 0, "maximum": 1} for k in ("x", "y", "w", "h")}}
+_SVG = {"type": "string", "minLength": 20, "maxLength": 200000}
+_SECTION = {"type": "string", "enum": ["题目", "答案"]}
 _BLOCK = {"type": "object", "required": ["section", "kind"], "properties": {
-    "section": {"type": "string", "enum": ["题目", "答案"]}, "kind": {"type": "string", "enum": ["text", "image"]},
-    "text": {"type": "string"}, "image": _IMG, "note": {"type": "string"}}}
+    "section": _SECTION, "kind": {"type": "string", "enum": ["text", "image", "svg"]},
+    "text": {"type": "string"}, "image": _IMG, "box": _BOX, "svg": _SVG, "note": {"type": "string"}}}
+_BLOCK_OP = {"type": "object", "required": ["op"], "additionalProperties": False, "properties": {
+    "op": {"type": "string", "enum": ["insert", "delete", "move", "set_box", "replace_kind", "add_source", "remove_source"]},
+    "block_id": _S, "after": _S, "before": _S, "section": _SECTION,
+    "kind": {"type": "string", "enum": ["text", "image", "svg"]}, "text": {"type": "string"},
+    "image": _IMG, "svg": _SVG, "box": _BOX, "note": {"type": "string"}}}
 
 SPECS = [
     ("describe_image", "read",
@@ -240,7 +275,10 @@ SPECS = [
      list_drafts_tool),
     ("get_draft", "read", "读一份草稿的全部内容：科目、分类、知识点、错因、各块（文字 / 图片）与状态。",
      {"type": "object", "required": ["draft_id"], "properties": {"draft_id": _S}}, get_draft_tool),
-    ("update_draft", "rev", "按 get_draft 读到的 expected_revision 修改本对话待审草稿。只改指定字段或已有 block_id 的文字/说明；人工编辑过的目标只给建议，冲突后必须重新读取，不得盲目重试。不会入库。",
+    ("update_draft", "rev", "按 get_draft 读到的 expected_revision 修改本对话待审草稿，不会入库。fields 改字段，block_patches 改已有块的文字/说明；"
+     "block_ops 依次执行：insert（section 或 after/before 定位，内容同 create_draft 的块）、delete、move（after/before/section）、"
+     "set_box（图片块归一化框）、replace_kind（原位换成 text/image/svg）、add_source/remove_source（image=IMG-n）。"
+     "整次调用 revision 只加 1；人工编辑过的目标整批不写、只给建议，冲突后必须重新读取，不得盲目重试。",
      {"type": "object", "required": ["draft_id", "expected_revision"], "additionalProperties": False,
       "properties": {"draft_id": _S, "expected_revision": {"type": "integer", "minimum": 1},
                      "fields": {"type": "object", "additionalProperties": False,
@@ -251,13 +289,18 @@ SPECS = [
                      "block_patches": {"type": "array", "maxItems": 20,
                                        "items": {"type": "object", "required": ["block_id"], "additionalProperties": False,
                                                  "properties": {"block_id": _S, "text": {"type": "string"},
-                                                                "note": {"type": "string"}}}}}}, update_draft_tool),
+                                                                "note": {"type": "string"}}}},
+                     "block_ops": {"type": "array", "maxItems": 20, "items": _BLOCK_OP}}}, update_draft_tool),
+    ("discard_draft", "rev", "丢弃本对话一份还没入库的草稿（用户说不要了、或录错要重来时）。需带 get_draft 读到的 expected_revision。",
+     {"type": "object", "required": ["draft_id", "expected_revision"], "additionalProperties": False,
+      "properties": {"draft_id": _S, "expected_revision": {"type": "integer", "minimum": 1}}}, discard_draft_tool),
     ("create_draft", "rev",
      "把一道题录成草稿，放进录入页的 AI 草稿区，由用户审核后入库（不直接写题库，所以不需要用户允许）。"
      "blocks 按原题阅读顺序写题目和答案，可混排文字与图片：能完整转述的写 kind=text（公式用 $LaTeX$），独立且能准确框出的局部图写 kind=image。"
      "题干、图表和小问相互依赖，或不能确定拆开后仍完整时，整道题目写为一个图片块，框住题干、必要图表和全部小问；不要机械拆段。"
      "答案没有图片时必须只有一个 kind=text 块，所有步骤、公式和段落用换行写在一起，不能按段落拆块；只有图片夹在答案文字中间时才在图片两侧分块，图片在开头或结尾时也合并相邻文字。"
-     "同一来源图确有多个独立局部时可引用多次。image 填 IMG-n，note 写明要框的范围。images 列出这道题用到的全部截图。难度固定 5。"
+     "同一来源图确有多个独立局部时可引用多次。image 填 IMG-n；能估出范围时给 box（归一化 x、y、w、h），否则 note 写明要框的范围。"
+     "原图里没有、需要自己画的示意图写 kind=svg（svg 填完整源码，最多 3 个）。images 列出这道题用到的全部截图。难度固定 5。"
      "错因只能用用户原话：带 cause 时 cause_statement 必须原样摘自用户消息；用户没说就先问，不要自己编。",
      {"type": "object", "required": ["subject", "category", "blocks"], "properties": {
          "subject": _S, "category": _S,

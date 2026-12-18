@@ -50,9 +50,14 @@ export const lvl = (k, text) => html`<span class="ast-lvl ast-lvl--${k}">${icon(
 const ovCell = (k, v, s) => html`<div class="ast-ov__c"><div class="ast-ov__k">${k}</div><div class="ast-ov__v">${v}${s ? html`<small>${s}</small>` : ''}</div></div>`;
 const liRec = x => html`<li class="ast-list__i">${ref(x.uid)}<span class="ast-list__why">${predictionTerms(x.reason?.text || x.why)}</span>${learningMetrics(x)}</li>`;
 const note = text => html`<p class="ast-note">${text}</p>`;
+const BLOCK_KIND = { text: '文字', image: '图片', svg: 'SVG 配图' };
+const suggestionTarget = target => target.startsWith('block:') ? `内容块 ${target.slice(6)}`
+  : target.startsWith('box:') ? `图片框 ${target.slice(4)}` : `字段 ${target.slice(6)}`;
 const box = (text, after = false) => html`<div class="ast-diff__box${after ? ' is-after' : ''}${text ? '' : ' is-empty'}">${text ? md(text) : html`<span class="ast-diff__none">（空）</span>`}</div>`;
 const diff = (a, b, h1 = '之前', h2 = '之后') => html`<div class="ast-diff"><div><h4>${h1}</h4>${box(a)}</div><div><h4>${h2}</h4>${box(b, true)}</div></div>`;
-const draftValue = value => typeof value === 'string' ? value : Array.isArray(value) ? value.join('、') : [value?.text, value?.note].filter(Boolean).join(' / ');
+const boxText = b => ['x', 'y', 'w', 'h'].map(k => `${k}=${Number(b[k]).toFixed(2)}`).join(' ');
+const draftValue = value => typeof value === 'string' ? value : Array.isArray(value) ? value.join('、')
+  : value && 'w' in value && 'h' in value ? boxText(value) : [value?.text, value?.note].filter(Boolean).join(' / ');
 const sessRef = id => html`<button type="button" class="ast-ref" data-action="assistant.openSession" data-arg="${id}">${icon('calendar')}${id}</button>`;
 
 const T = {
@@ -178,7 +183,7 @@ const T = {
         : plainEmphasis(r.question_preview);
       return html`<div class="ast-draft-card"><div class="ast-draft-card__head"><code>${r.draft_id}</code><span class="ui-tag ui-tag--info">${status}</span></div>
         <dl class="ast-kv"><dt>科目 / 分类</dt><dd>${d?.subject || r.subject} / ${d?.category || r.category}</dd><dt>题目</dt><dd>${question || '（题目是图片）'}</dd></dl>
-        <div class="ast-draft-card__blocks">${blocks.map(block => html`<span class="ui-tag">${block.section} · ${block.kind === 'image' ? '图片' : '文字'}</span>`)}</div>
+        <div class="ast-draft-card__blocks">${blocks.map(block => html`<span class="ui-tag">${block.section} · ${BLOCK_KIND[block.kind] || '文字'}</span>`)}</div>
         ${current?.error ? html`<p class="ast-note is-error">${current.error}</p><button type="button" class="ui-btn ui-btn--sm" data-action="assistant.retryDraft" data-arg="${r.draft_id}">重试读取</button>` : ''}
         <button type="button" class="ui-btn ui-btn--sm" data-action="assistant.openDraft" data-arg="${r.draft_id}">${d?.status === 'cropping' ? '我来框' : '查看草稿'}</button></div>`;
     },
@@ -188,10 +193,15 @@ const T = {
     preview: (r, _a, current) => html`<div class="ast-draft-card"><div class="ast-draft-card__head"><code>${r.draft_id}</code>
       <span class="ui-tag ui-tag--info">${r.wrote ? `已保存第 ${r.revision} 版` : r.suggestions?.length ? '待人工核对' : '内容未变化'}</span></div>
       ${r.suggestions?.length ? html`${note('人工修改过的字段或块没有被覆盖；以下建议保留在聊天记录中，请核对后手动采纳。')}
-        ${(r.suggestions || []).map(item => html`<div class="ast-draft-review__block"><strong>${item.target.startsWith('block:') ? `内容块 ${item.target.slice(6)}` : `字段 ${item.target.slice(6)}`}</strong>
-          ${diff(draftValue(item.before), draftValue(item.after), '当前人工内容', 'AI 建议')}</div>`)}` : ''}
+        ${(r.suggestions || []).map(item => html`<div class="ast-draft-review__block"><strong>${suggestionTarget(item.target)}</strong>
+          ${'before' in item || 'after' in item ? diff(draftValue(item.before), draftValue(item.after), '当前人工内容', 'AI 建议')
+            : note(`AI 想执行${item.op || '块操作'}，该块曾由人工编辑，未执行。`)}</div>`)}` : ''}
       ${current?.draft && current.draft.revision > r.revision ? note('草稿已有新版本，请核对后继续。') : ''}
       <button type="button" class="ui-btn ui-btn--sm" data-action="assistant.openDraft" data-arg="${r.draft_id}">查看草稿</button></div>`,
+  },
+  discard_draft: {
+    title: '丢弃 AI 草稿', icon: 'trash', level: 'rev', args: a => `${a.draft_id} · 第 ${a.expected_revision} 版`,
+    preview: r => note(`草稿 ${r.draft_id} 已丢弃。`),
   },
   commit_draft: {
     title: '通过 AI 草稿', icon: 'check-circle', level: 'confirm', args: a => `${a.draft_id} · 第 ${a.revision} 版`,
@@ -202,7 +212,7 @@ const T = {
         <dt>难度</dt><dd>${p.difficulty}</dd><dt>知识点</dt><dd>${(p.knowledge_points || []).join('、') || '（无）'}</dd>
         <dt>标记</dt><dd>${(p.labels || []).join('、') || '（无）'}</dd><dt>错因</dt><dd>${p.cause || '（未填）'}</dd>
         <dt>备注</dt><dd>${p.note || '（未填）'}</dd><dt>来源截图</dt><dd>${(p.source_images || []).length} 张</dd></dl>
-        <div class="ast-draft-review">${(p.blocks || []).map(b => html`<div class="ast-draft-review__block"><strong>${b.section} · ${b.kind === 'image' ? '图片' : '文字'}</strong>
+        <div class="ast-draft-review">${(p.blocks || []).map(b => html`<div class="ast-draft-review__block"><strong>${b.section} · ${BLOCK_KIND[b.kind] || '文字'}</strong>
           ${b.kind === 'image' ? html`<img src="/api/drafts/image?sha=${encodeURIComponent(b.image_sha || '')}" alt="${b.section}图片预览">` : html`<p>${b.text}</p>`}
           ${b.note ? html`<small>${b.note}</small>` : ''}</div>`)}</div>` }),
     preview: r => html`<p class="ast-note">草稿 ${r.draft_id || ''} 已入库${r.uid ? `：${r.uid}` : '。'}</p>`,

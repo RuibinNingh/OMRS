@@ -145,7 +145,7 @@ PWA 的 `assets/app/pwa/sw.js` 预缓存 `/offline` 与 192 像素图标，按�
 
 ## 8. 审核中心、草稿与录入页状态
 
-`domain/ai-review.js`持有详情／修订／决定请求、导航、原位面板端口与去重计数，不保存表单。main.js装配面板，助手只调用domain端口。`ai-review:changed {ids}`通知刷新，成功读取发`ai-review:counts`；角标每十秒及聚焦／切页重取，失败保留旧值。中心拥有筛选、分页、编辑与请求代次。`batch.js`冻结选择和预览，逐项调用现有接口；守卫保护批次与脏输入，卸载停止未送出操作。展开、等待与结果状态由控制器持有，详见`AI/frontend/ai-review.md`。
+`domain/ai-review.js`持有详情／修订／决定请求、导航、原位面板端口与去重计数，不保存表单。main.js装配面板，助手只调用domain端口。`ai-review:changed {ids}`通知刷新，成功读取发`ai-review:counts`；角标（所有带`data-review-count`的元素：侧栏「录入」与顶栏「审核中心」页签）每十秒及聚焦／切页重取，失败保留旧值。中心拥有筛选、分页、编辑与请求代次。`batch.js`冻结选择和预览，逐项调用现有接口；守卫保护批次与脏输入，卸载停止未送出操作。展开、等待与结果状态由控制器持有，详见`AI/frontend/ai-review.md`。
 
 `domain/drafts.js` 继续拥有草稿 sessionStorage 目标和四态计数；`openDraft(id)` 进入 `ai-review?draft=id`，成功后发 `drafts:open`。`drafts:changed` 同时刷新旧草稿快照并转为 `ai-review:changed`。草稿编辑模块位于 `features/ai-review/`，页面间不直接 import；裁图、坐标和指针画布的实际共用代码放在 `domain/image-crop/`，录入页保留短导出适配器。`process-canvas.js` 的 `passive(region)` 把框渲染为指针可穿透的底框（审核草稿整图框用）。
 

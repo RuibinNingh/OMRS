@@ -147,7 +147,7 @@ export function createController(root, opts = {}) {
         applyEvent(run, ev);
         if (ev.type === 'tool.end' && ev.data?.status === 'done') {
           const step = run.byCall.get(ev.data.call_id);
-          const id = ['create_draft', 'commit_draft', 'update_draft'].includes(step?.name) ? ev.data.result?.draft_id : null;
+          const id = ['create_draft', 'commit_draft', 'update_draft', 'discard_draft'].includes(step?.name) ? ev.data.result?.draft_id : null;
           if (id) publishDraftChange([id]);
           if (step?.name === 'create_category') void loadTaxonomy();
         }
