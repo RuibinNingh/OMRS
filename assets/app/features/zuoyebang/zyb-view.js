@@ -4,7 +4,7 @@ import { button } from '../../ui/button.js';
 import { filedrop } from '../../ui/filedrop.js';
 import { labelChips } from '../../domain/labels/index.js';
 import { ROLES, searchRegions, regionBounds, canRegenerate } from './zyb-state.js';
-import { panelUrl, serviceStatus } from '../../domain/zuoyebang-service.js';
+import { serviceStatus } from '../../domain/zuoyebang-service.js';
 import { textView, compactImages } from './zyb-text.js';
 import { renderMdInline } from '../../domain/question/index.js';
 const action = (label, name, options = {}) => button({ label, action: `zuoyebang.zyb${name}`, ...options });
@@ -42,15 +42,14 @@ export function toolbarView(s) {
 }
 export function accountView(s) {
   const observations = s.session?.observations || {};
-  const short = s.sessionError ? '连接失败' : s.session?.connected ? '已连接' : s.service?.api_key_configured === false ? '未配置' : '待连接';
-  const panel = panelUrl(s.service);
+  const short = s.service?.api_key_configured === false ? '未配置' : s.sessionError ? '连接失败' : s.session?.connected ? '已连接' : '待连接';
   return html`<button type="button" class="ui-btn zyb-account-trigger" data-action="zuoyebang.zybMenu" data-arg="toggle" aria-expanded="${String(!!s.accountPanel)}" aria-controls="zyb-account-panel" aria-label="作业帮服务 · ${short}"><span>服务 · ${short}</span><span aria-hidden="true">⌄</span></button>
     ${s.accountPanel ? html`<section id="zyb-account-panel" class="zyb-account-panel zyb-pane" aria-label="作业帮服务菜单">
       ${s.accountPanel === 'records' ? html`<div class="zyb-head">${action('返回服务菜单', 'Menu', { arg: 'main', variant: 'ghost' })}<h3>会话有效期记录</h3></div>${observationsView(observations)}` : html`
-      <h3>独立作业帮服务</h3><p class="zyb-help">${s.service?.mode === 'external' ? '外部网关' : '本地独立网关'} · ${s.service?.base_url || '请在设置中配置'}</p>
-      ${s.sessionError ? html`<p class="zyb-error" role="alert">${s.sessionError}；连接失败不代表账号过期。${s.session ? '下面保留当前配置最近一次观察。' : '尚未取得当前配置的账号观察。'}</p>` : ''}
-      <p class="zyb-help">${serviceStatus(s.session)}</p><p class="zyb-help">账号导入、扫码、刷新与密钥管理只在独立服务面板操作。</p>
-      <div class="zyb-account-actions">${action('打开服务设置', 'Settings')}${panel ? html`<a class="ui-btn" href="${panel}" target="_blank" rel="noopener noreferrer">打开独立管理面板</a>` : ''}${action('会话有效期记录', 'Menu', { arg: 'records' })}</div>`}
+      <h3>作业帮官方服务</h3>
+      ${s.service?.api_key_configured === false ? html`<p class="zyb-help">请打开服务设置，填写作业帮调用 Key 后再搜题。</p>` : s.sessionError ? html`<p class="zyb-error" role="alert">${s.sessionError}；连接失败不代表账号过期。${s.session ? '下面保留当前配置最近一次观察。' : '尚未取得当前配置的账号观察。'}</p>` : ''}
+      <p class="zyb-help">${serviceStatus(s.session)}</p>
+      <div class="zyb-account-actions">${action('打开服务设置', 'Settings')}${action('会话有效期记录', 'Menu', { arg: 'records' })}</div>`}
     </section>` : ''}`;
 }
 function observationsView(observations) {
@@ -110,7 +109,7 @@ export function candidatesView(s) {
       <strong>结果 ${candidates.indexOf(candidate) + 1}</strong><span class="zyb-candidate-title">${titleHtml(candidate.title)}</span></button>`)}
       ${s.search.image ? html`<button class="zyb-candidate zyb-candidate--source${crop ? ' on' : ''}" type="button" data-action="zuoyebang.zybKeep" aria-pressed="${crop}"${s.busy || s.job || (s.region != null && !regionBounds(s)) ? html` disabled` : ''}><strong>原图</strong><span class="zyb-candidate-title">${candidates.length ? '结果都不对时，按试卷截图加入' : '没有匹配结果，按试卷截图加入'}</span></button>` : ''}</div>
     ${Number.isInteger(s.selected) && !s.render && !s.busy && !s.job ? html`<div class="zyb-actions">${action('重试渲染', 'Render')}</div>` : ''}
-    ${s.search.service ? html`<details class="zyb-origin"><summary>来源信息</summary><p class="zyb-help">${s.search.service.mode === 'external' ? '外部' : '本地独立'}网关 · ${s.search.service.base_url}</p></details>` : ''}`;
+    ${s.search.service ? html`<details class="zyb-origin"><summary>来源信息</summary><p class="zyb-help">${s.search.service.official_url ? '官方服务' : '历史搜题记录'}</p></details>` : ''}`;
 }
 export function previewView(s) {
   if (!s.search && !s.render) return html``;

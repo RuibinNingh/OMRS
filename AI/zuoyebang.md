@@ -9,11 +9,11 @@
 
 ## 1. 服务与账号
 
-「设置 → 作业帮服务」配置本地或外部独立网关。本地默认 `http://127.0.0.1:8745`，允许改为其它回环端口；两种模式都必须提供网关调用密钥。网关负责设备会话、扫码、账号、签名与解码，OMRS负责上传原图、选择候选、渲染、识别及核对创建。配置、地址策略与网络预算见 `AI/zuoyebang-service.md`。
+「设置 → 作业帮服务」显示固定的官方服务地址，允许填写、保留或清除调用 Key，测试只读取状态。连接策略见 `AI/zuoyebang-service.md`。
 
-账号菜单提供服务设置、独立管理面板和脱敏有效期记录。设备会话导入、扫码、检查与刷新只在独立面板执行，OMRS不读取或迁移旧账号凭据；缺少已登记设备时不能伪造设备身份。旧导入及账号管理HTTP端点返回409，指导用户进入独立面板。状态读取与连接测试只查询网关本地状态，不联系官方；网络错误不改变账号或签名观察。
+账号菜单提供服务设置与脱敏有效期记录。设备会话、账号登录和签名由外部服务管理。
 
-网关分别记录account/signing的最后成功、首次确认失效、有效时间区间与恢复结果；OMRS只接收白名单摘要和最近100条脱敏事件，没有官方TTL时只展示观察区间。`omrs/zuoyebang/direct.py`、`account.py`、`session.py`保留为协议来源与回归实现，正常搜题通过配置的网关执行。
+OMRS 只接收官方服务的白名单摘要和最近 100 条脱敏事件。没有官方 TTL 时只展示观察区间。
 
 ## 2. 搜题与后端渲染
 
@@ -37,17 +37,17 @@ HTML正文直接嵌入的SVG、MathML、canvas和音视频等仍明确报错，�
 
 ### 题目坐标与原图
 
-网关和保留的协议实现解码 answers.locs / angles：逐项base64后按主解码Key执行RC4，不用正文的gzip或tid候选Key；明文encode模式只解base64。解码失败的单项留空，不丢弃可读候选。网关几何字段计入累计24MiB解码预算，最多200项。
+客户端处理官方服务返回的 answers.locs / angles，题框按原图像素映射。登录提示由 normalize 模块拒绝，不能作为普通候选录入。
 
 `geometry.py` 按 queryInfo.locIndex（归一化后的location_index）将候选关联到题目位置。loc为8个以@分隔的有限数值，组成四点；rotateAngle允许0/90/180/270。原图宽高W/H，工作平面的(x,y)还原分别为(x,y)、(y,H-x)、(W-x,H-y)、(W-y,x)。返回原像素polygon与轴对齐bounds{x,y,width,height}，附可用angle；越界、退化或格式异常不返回bounds。候选和无匹配的有效位置仍保留，不能据此保证整卷每题都有框。
 
-成功搜索将原始上传字节保存到私有source.bin，并返回image的尺寸、MIME、SHA、字节数、orientation和受鉴权URL。EXIF方向不为1时额外生成不转置像素、移除EXIF的PNG预览，让浏览器画布与坐标处于同一像素平面；归档原件不重编码，网关仅对官方请求的PNG/WebP生成同尺寸JPEG副本，不转置像素。读取验证SHA及路径边界。旧记录无原图时明确404，不追溯补造。
+成功搜索将原始上传字节保存到私有source.bin，并返回image的尺寸、MIME、SHA、字节数、orientation和受鉴权URL。EXIF方向不为1时额外生成不转置像素、移除EXIF的PNG预览，让浏览器画布与坐标处于同一像素平面；归档原件不重编码。读取验证SHA及路径边界。旧记录无原图时明确404，不追溯补造。
 
 用户可核对／调整题框后保留原题图片；source作业按原图范围裁成PNG，向外取整并限制原图边界，输出保持实际像素尺寸。生成标准render记录，source_kind=crop、bounds、候选index=null、location为位置索引、答案empty；复用保真提取与人工幂等创建，不使用Chromium或补写答案。
 
 ## 3. 后台作业与 AI
 
-search/render/source/extract 在守护线程执行，每个 Vault 最多同时两个任务，同一来源去重。开始捕获世代与服务配置，网络与浏览器期间不持磁盘租约或业务写锁，快照读写与发布取短租约/写锁。切换服务或密钥后，旧任务不发布成功结果，可在带原service身份的记录中保存failed；失败不得替代新服务状态。整库恢复后，旧成功／失败均不能写回新世代。作业状态持久化，并保存内部开始世代；重启或同进程整库恢复后，旧 running 记录只读显示中断，不永远等待，也不自动重放网络调用。
+search/render/source/extract 在守护线程执行，每个 Vault 最多同时两个任务，同一来源去重。开始捕获世代与服务配置，网络与浏览器期间不持磁盘租约或业务写锁，快照读写与发布取短租约/写锁。保存或清除调用 Key 后，旧任务不发布成功结果，可在带原service身份的记录中保存failed；失败不得替代新服务状态。整库恢复后，旧成功／失败均不能写回新世代。作业状态持久化，并保存内部开始世代；重启或同进程整库恢复后，旧 running 记录只读显示中断，不永远等待，也不自动重放网络调用。
 
 AI 复用 extract_region、judge=True 和现有识别配置；每个角色一次读取完整图。完整转录文字/公式时保存文本，否则保留整图，不补写解答。两区独立保存，重试只处理失败项；分类只补科目、分类、难度和知识点，不写标记。模型 finish_reason=length/max_tokens 时拒绝当作完整转录。供应商自身的图像和输出限额仍适用，失败可按整图入库。
 
@@ -68,11 +68,10 @@ AI 复用 extract_region、judge=True 和现有识别配置；每个角色一次
 | 方法与路径 | 请求与响应 |
 |---|---|
 | `GET /api/zuoyebang/service` | 私有连接配置的脱敏投影；不返回密钥 |
-| `POST /api/zuoyebang/service` | 保存mode/base_url/api_key/allow_private_targets；空Key保留，clear_api_key明确清除 |
+| `POST /api/zuoyebang/service` | 仅接受 api_key 与 clear_api_key，空 Key 保留，明确清除与非空 Key 互斥 |
 | `POST /api/zuoyebang/service/test` | 空请求体，查询已保存网关状态；不搜题或刷新账号 |
-| `GET /api/zuoyebang/status` | 查询网关账号脱敏观察及冻结服务配置；不联系官方 |
-| `POST /api/zuoyebang/profile` | 409 gateway_management，设备会话在独立面板导入 |
-| `POST /api/zuoyebang/account` | 409 gateway_management，账号管理在独立面板执行 |
+| `GET /api/zuoyebang/status` | 查询官方服务状态和脱敏账号观察，不发起搜题 |
+
 | `POST /api/zuoyebang/jobs` | `{type:"search",image:{upload_ref},grade?:0..12}` / `{type:"render",search_id,candidate_index}` / `{type:"source",search_id,region_index:int或null,bounds?:{x,y,width,height}}` / `{type:"extract",render_id,force?:boolean}`，返回 job |
 | `GET /api/zuoyebang/job` | `?id=job-…`；running/done/failed，含 result 或 error/code |
 | `GET /api/zuoyebang/record` | `?id=search-…或render-…`；候选摘要、image/regions/rotation或渲染/images/extraction/创建预留和回执，不返回 source |

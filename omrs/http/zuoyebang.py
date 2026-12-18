@@ -42,9 +42,7 @@ class ZuoyebangRoutes:
         from ..zuoyebang.commit import commit
         try:
             data = self.services.http_io.json_body(self)
-            if path in ('/api/zuoyebang/profile', '/api/zuoyebang/account'):
-                raise store.ZybError('请在独立作业帮服务面板管理账户；OMRS不再导入或扫码新会话', 'gateway_management', 409)
-            elif path == '/api/zuoyebang/service':
+            if path == '/api/zuoyebang/service':
                 result = {'service': service_config.save(self.vault_path, data)}
             elif path == '/api/zuoyebang/service/test':
                 if data:

@@ -1,6 +1,24 @@
 """作业帮题干与答案配对。"""
 import json
-from .direct import UpstreamError, reject_login_notice
+import html
+import re
+
+
+class UpstreamError(RuntimeError):
+    def __init__(self, message, code=None, kind='upstream'):
+        super().__init__(message)
+        self.code = code
+        self.kind = kind
+
+
+def reject_login_notice(questions):
+    """登录拦截可能装在成功信封里，不能将提示作为题目录入。"""
+    for question in questions:
+        content = (question.get('question') or {}).get('content', '')
+        text = html.unescape(re.sub(r'<[^>]*>', '', str(content)))
+        if '登录提醒' in text and ('个人中心登录' in text or '重新登录' in text):
+            raise UpstreamError('作业帮要求重新登录。请联系服务管理员。', kind='login_required')
+
 
 def as_json(value):
     if isinstance(value, str):

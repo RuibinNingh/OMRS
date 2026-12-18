@@ -9,17 +9,17 @@ import { accountView, cameraView, candidatesView, previewView, confirmView, tool
   const output = String(accountView(s));
   assert.match(output, /打开服务设置/);
   assert.match(output, /aria-expanded="true"/);
-  assert.match(output, /href="http:\/\/127\.0\.0\.1:8745\/"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/);
+  assert.doesNotMatch(output, /独立管理面板|8745/);
   assert.doesNotMatch(output, /zyb-profile|zybLogin|扫码登录|create\.zybAccount|evil\.example|token=/);
   s.sessionError = '连接失败';
   assert.match(String(accountView(s)), /连接失败/);
   assert.match(String(accountView(s)), /账号：有效/);
   assert.doesNotMatch(String(accountView(s)), /账号.*已过期/);
  });
- test('候选保留来源网关与模式的非敏感投影', () => {
+ test('历史候选不显示自定义地址', () => {
   const s = newZybState();
   s.region = 0; s.search = { id: 'search-test', service: { mode: 'external', base_url: 'https://gateway.example.org' }, candidates: [{ index: 0, title: '原题', location: 0 }] };
-  assert.match(String(candidatesView(s)), /外部.*https:\/\/gateway\.example\.org/);
+  assert.doesNotMatch(String(candidatesView(s)), /gateway.example.org/);
  });
 
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { resolve, promise }; };

@@ -149,19 +149,14 @@ with tempfile.TemporaryDirectory() as vault:
                     "OMRS/omrs/real.py", "OMRS/SOURCE_EXPORT_MANIFEST.txt",
                 })
 
-    def test_same_repository_gateway_sources_and_dependencies_exclude_private_runtime(self):
+    def test_export_includes_client_dependencies_and_excludes_all_service_sources(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             sources = {
                 'requirements-zuoyebang.txt': 'Pillow>=10.4\n',
-                'services/zuoyebang/zyb_gateway/server.py': '# 公开源码\n',
-                'services/zuoyebang/pyproject.toml': '[project]\n',
-                'services/zuoyebang/requirements.txt': 'segno>=1.6\n',
-                'services/zuoyebang/vendor-manifest.json': '{}\n',
-                'services/zuoyebang/.gitignore': '.state/\n',
-                'services/zuoyebang/deploy/zuoyebang.service.example': '[Unit]\n',
             }
-            private = ('services/zuoyebang/.state/account.py',
+            private = ('services/zuoyebang/zyb_gateway/server.py', 'services/zuoyebang/requirements.txt',
+                       'services/zuoyebang/.state/account.py',
                        'services/zuoyebang/docs/private/secret.md',
                        'services/zuoyebang/docs/tmp-export/secret.py',
                        'services/zuoyebang/admin-secret.txt',

@@ -2,6 +2,8 @@
 import base64
 import json
 import threading
+import http.client
+from unittest.mock import patch
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from tests.zuoyebang_fixtures import candidates
 
@@ -9,7 +11,7 @@ KEY = 'synthetic-gateway-call-key'
 
 
 class SyntheticGateway:
-    def __init__(self, *, framing='length', prefix=''):
+    def __init__(self, *, framing='length', prefix='/zuoyebang'):
         if framing not in ('length', 'close', 'keep-open'):
             raise ValueError('合成网关响应边界不合法')
         self.calls = []
@@ -29,7 +31,7 @@ class SyntheticGateway:
                 raw = self.rfile.read(int(self.headers.get('Content-Length', '0')))
                 data = json.loads(raw) if raw else None
                 route = self.path[len(prefix):] if self.path.startswith(prefix + '/') else self.path
-                gateway.calls.append({'method': self.command, 'path': self.path, 'headers': dict(self.headers), 'body': data})
+                gateway.calls.append({'method': self.command, 'path': route, 'full_path': self.path, 'headers': dict(self.headers), 'body': data})
                 if gateway.before: gateway.before(self.path)
                 headers = {}
                 if route == '/healthz':
@@ -43,8 +45,8 @@ class SyntheticGateway:
                     status, body = 200, {'status': 'ok', 'result': {'data': {'answers': {'mainPageInfo': [json.dumps(candidates())]}}}}
                 else:
                     status, body = 404, {'status': 'error', 'code': 'not_found', 'msg': '接口不存在'}
-                if self.path in gateway.responses:
-                    status, body, headers = gateway.responses[self.path]
+                if route in gateway.responses:
+                    status, body, headers = gateway.responses[route]
                 encoded = body if isinstance(body, bytes) else json.dumps(body).encode()
                 try:
                     self.send_response(status)
@@ -67,9 +69,21 @@ class SyntheticGateway:
         self.url = f'http://127.0.0.1:{self.server.server_port}' + prefix
 
     def __enter__(self):
+        # 仅在合成实例作用域内替换 DNS 与 TLS 连接，保留正式请求路径、密钥和响应预算。
+        from omrs.zuoyebang import gateway, service_config
+        def resolve(url, *, timeout):
+            assert url == service_config.OFFICIAL_URL
+            return self.server.server_address
+        self.dns = patch.object(gateway, 'resolve_target', resolve)
+        self.connect = patch.object(gateway.GatewayClient, '_connection',
+                                    lambda client, addr, timeout: http.client.HTTPConnection(*addr, timeout=timeout))
+        self.dns.start()
+        self.connect.start()
         self.thread.start()
         return self
 
     def __exit__(self, *_):
+        self.connect.stop()
+        self.dns.stop()
         self.release.set()
         self.server.shutdown(); self.server.server_close(); self.thread.join(2)

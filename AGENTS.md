@@ -206,7 +206,8 @@
 | `pack_for_ai.bat` | `README.md`；确保根 `AGENTS.md`、全部 `AI/*.md` 和 `AI/logs/` 被打包 |
 | `tests/check_docs.py`、`tests/test_docs_gate.py`、`AGENTS.md`、维护环境 | `AI/README.md`、`AI/environment.md` |
 | `omrs/system_resources.py` | `AI/environment.md` |
-| `omrs/source_export.py` | `AI/api.md`、`AI/api/extensions.md`、根 `README.md`，服务源码范围同时复核 `AI/environment.md` |
+| `omrs/zuoyebang/`、`omrs/http/zuoyebang.py` | `AI/zuoyebang.md`，连接策略同时更新 `AI/zuoyebang-service.md` |
+| `omrs/source_export.py` | `AI/api.md`、`AI/api/extensions.md`、根 `README.md`，源码导出范围同时复核 `AI/environment.md` |
 | 测试、工具或协作规则 | 相关模块文档；任何持久化改动仍须写本次任务日志 |
 | 任何版本号变更 | `omrs/version.py`、`omrs_dashboard.html` 侧栏、根 `README.md`、`AI/README.md`，并在 `AI/changelog.md` 顶部加一段 |
 

@@ -1,26 +1,20 @@
-"""作业帮接入：配对、私有会话、过期观察、保真渲染、重试与创建回执。"""
+"""作业帮接入：配对、上传、保真渲染、重试与创建回执。"""
 import base64
-import gzip
 import io
 import json
-import os
 import tempfile
-import threading
 import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 from PIL import Image
-from omrs import ai_assist, locking, vault_lifecycle as lifecycle, creation, uploads, workspace_sync
-from omrs.zuoyebang import jobs, session, store, service_config
-from omrs.zuoyebang.account import AccountClient
-from omrs.zuoyebang.direct import DirectClient, decode_response, rc4, UpstreamError, NoRedirect
-from omrs.zuoyebang.normalize import normalize_questions
-from omrs.zuoyebang.html import candidate_html, sanitize, fetch_image
-from omrs.zuoyebang.render import render_documents
+from omrs import ai_assist, vault_lifecycle as lifecycle, creation, uploads, workspace_sync
+from omrs.zuoyebang import jobs, store, service_config
+from omrs.zuoyebang.normalize import normalize_questions, UpstreamError
+from omrs.zuoyebang.html import sanitize, fetch_image
 from omrs.zuoyebang.commit import commit
 from omrs.zuoyebang.validation import validate_image
-from tests.zuoyebang_fixtures import profile, png, candidates
+from tests.zuoyebang_fixtures import png, candidates
 from tests.zuoyebang_gateway import SyntheticGateway, KEY
 
 
@@ -52,32 +46,6 @@ class Workspace(unittest.TestCase):
             normalize_questions({'question': '登录提醒，请在个人中心登录', 'answer': ''})
         self.assertEqual(caught.exception.kind, 'login_required')
 
-    def test_rc4_and_plain_gzip(self):
-        self.assertEqual(rc4(b'Plaintext', 'Key').hex(), 'bbf316e8d940af0ad3')
-        body = {'errNo': 0, 'data': {'encode': 1, 'answers': {'gzip': 1, 'mainPageInfo': [base64.b64encode(gzip.compress('测试题'.encode())).decode()]}}}
-        self.assertEqual(decode_response(body, 'unused')['data']['answers']['mainPageInfo'], ['测试题'])
-        with self.assertRaises(UpstreamError) as caught:
-            decode_response({'errNo': 6}, 'unused')
-        self.assertEqual(caught.exception.kind, 'signing_session')
-
-    def test_no_credential_redirect(self):
-        with self.assertRaises(UpstreamError):
-            NoRedirect().redirect_request(None, None, None, None, None, 'https://example.org')
-
-    def test_import_is_private_atomic_and_does_not_claim_verified(self):
-        self.assertFalse(session.status(self.vault)['local_session_ready'])
-        summary = session.import_profile(self.vault, profile())
-        self.assertEqual(summary['observations']['account']['state'], 'unknown')
-        self.assertNotIn('synthetic-account', json.dumps(summary))
-        path = store.root(self.vault) / 'session.json'
-        if os.name != 'nt':
-            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
-        previous = path.read_bytes()
-        for invalid in [dict(profile(), url='https://localhost'), dict(profile(), headers={'Host': 'evil'}), dict(profile(), fields={})]:
-            with self.assertRaises(store.ZybError):
-                session.import_profile(self.vault, invalid)
-            self.assertEqual(path.read_bytes(), previous)
-
     def test_webp_upload_preserves_bytes_and_cannot_be_consumed_as_create(self):
         encoded = io.BytesIO()
         with Image.open(io.BytesIO(png())) as image:
@@ -92,7 +60,7 @@ class Workspace(unittest.TestCase):
             with self.assertRaises(ValueError):
                 uploads.resolve(self.vault, done, purpose='create')
             with SyntheticGateway() as gateway:
-                service_config.save(self.vault, {'base_url': gateway.url, 'api_key': KEY})
+                service_config.save(self.vault, {'api_key': KEY})
                 job = jobs.start_job(self.vault, 'search', {'image': done})
                 for _ in range(100):
                     result = jobs.get_job(self.vault, job['id'])
@@ -117,57 +85,6 @@ class Workspace(unittest.TestCase):
         Image.new('RGB', (2, 2)).save(gif, 'GIF')
         with self.assertRaises(store.ZybError):
             validate_image(gif.getvalue())
-
-    def test_expiry_is_observed_separately_and_network_is_not_expiry(self):
-        session.import_profile(self.vault, profile())
-        with patch('omrs.zuoyebang.store.time.time', return_value=10):
-            store.observe(self.vault, 'search')
-        with patch('omrs.zuoyebang.store.time.time', return_value=20):
-            store.observe(self.vault, 'search', 'network')
-        self.assertEqual(store.observations(self.vault)['account']['state'], 'valid')
-        with patch('omrs.zuoyebang.store.time.time', return_value=30):
-            store.observe(self.vault, 'search', 'signing_session', 6)
-        state = store.observations(self.vault)
-        self.assertEqual(state['account']['state'], 'valid')
-        self.assertEqual(state['signing']['valid_until_after'], 10)
-        self.assertEqual(state['signing']['first_invalid_at'], 30)
-        store.observe(self.vault, 'verify', 'login_required')
-        self.assertEqual(store.observations(self.vault)['account']['state'], 'invalid')
-        store.observe(self.vault, 'verify')
-        self.assertTrue(store.observations(self.vault)['events'][-1]['account_recovered'])
-        log = (store.root(self.vault) / 'session-events.jsonl').read_text()
-        for secret in ('synthetic-account', 'synthetic-signing-seed', 'Cookie', 'ZYBUSS'):
-            self.assertNotIn(secret, log)
-
-    def test_account_wait_does_not_hold_global_lock_and_stale_profile_is_rejected(self):
-        session.import_profile(self.vault, profile())
-        def verify(client):
-            self.assertFalse(locking.held_by_current_thread())
-            with lifecycle.exclusive(self.vault, timeout=.2):
-                pass
-            session.import_profile(self.vault, dict(profile(), session_token='replacement'))
-            return {'server_verified': True}
-        with patch.object(AccountClient, 'verify', verify):
-            with self.assertRaises(store.ZybError) as caught:
-                session.account_operation(self.vault, 'verify')
-        self.assertEqual(caught.exception.code, 'session_changed')
-        self.assertEqual(store.observations(self.vault)['account']['state'], 'unknown')
-
-    def test_qr_cancel_blocks_late_login(self):
-        session.import_profile(self.vault, profile())
-        def request(operation, _profile, *_args, **_kwargs):
-            if operation == 'qr_create': return {'errNo': 0, 'data': {'uuid': 'synthetic-qr'}}
-            if operation == 'userinfo': return {'errNo': 0, 'data': {'user': {'uid': 1}}}
-            if operation == 'qr_check':
-                session.account_operation(self.vault, 'qr_cancel', flow['flow_id'])
-                return {'errNo': 0, 'data': {'zybuss': 'late-account'}}
-        with patch.object(AccountClient, 'request', side_effect=request):
-            flow = session.account_operation(self.vault, 'qr_start')
-            self.assertTrue(flow['qr_image'].startswith('data:image/png'))
-            with self.assertRaises(store.ZybError) as caught:
-                session.account_operation(self.vault, 'qr_poll', flow['flow_id'])
-        self.assertEqual(caught.exception.code, 'session_changed')
-        self.assertNotIn('late-account', store.profile_bytes(self.vault).decode())
 
     def test_sanitizer_preserves_content_and_rejects_unsafe_image(self):
         clean = sanitize('<script>evil()</script><p onclick="evil()">文字<a href="javascript:evil()">保留</a><span style="display:none">完整</span></p>')

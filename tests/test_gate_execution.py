@@ -18,12 +18,9 @@ class GateExecutionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             entries = {name: (group, command) for group, name, command in gates('HEAD', out=temp)}
             self.assertNotIn('e2e-zuoyebang_paper', entries)
-            direct = entries['e2e-zuoyebang_gateway_integration'][1]
-            prefix = entries['e2e-zuoyebang_gateway_prefix'][1]
-            self.assertEqual(Path(direct[direct.index('--out') + 1]), Path(temp) / 'integration-direct')
-            self.assertEqual(Path(prefix[prefix.index('--out') + 1]), Path(temp) / 'integration-prefix')
-            self.assertIn('--with-prefix', prefix)
-            self.assertTrue({'gateway-unit', 'gateway-browser'} <= entries.keys())
+            self.assertIn('e2e-zuoyebang', entries)
+            self.assertIn('e2e-zuoyebang_service', entries)
+            self.assertFalse(any(group == 'services' for group, command in entries.values()))
 
     def test_successful_process_with_skipped_dependency_is_not_passed(self):
         self.assertEqual(execution_status(0, 'SKIP 缺少MCP SDK')[0], 'skipped')
@@ -54,8 +51,8 @@ class GateExecutionTests(unittest.TestCase):
             destination = Path(temp).resolve() / 'evidence'
             relative = os.path.relpath(destination, Path.cwd())
             command = [sys.executable, 'synthetic-browser.py']
-            entries = [('services', 'gateway-browser', command)]
-            argv = ['run_gates.py', '--groups', 'services', '--only', 'gateway-browser', '--out', relative]
+            entries = [('e2e', 'e2e-zuoyebang_service', command)]
+            argv = ['run_gates.py', '--groups', 'e2e', '--only', 'e2e-zuoyebang_service', '--out', relative]
             with (patch.object(sys, 'argv', argv),
                   patch.object(run_gates, 'gates', return_value=entries) as build,
                   patch.object(run_gates.subprocess, 'run', return_value=subprocess.CompletedProcess(command, 0)) as execute,
@@ -65,12 +62,12 @@ class GateExecutionTests(unittest.TestCase):
                 self.assertEqual(run_gates.main(), 0)
             self.assertEqual(build.call_args.kwargs['out'], destination)
             execute.assert_called_once()
-            self.assertEqual(execute.call_args.kwargs['cwd'], run_gates.ROOT / 'services/zuoyebang')
+            self.assertEqual(execute.call_args.kwargs['cwd'], run_gates.ROOT)
             child_env = execute.call_args.kwargs['env']
             self.assertNotIn('OMRS_SYSTEMD_SERVICE', child_env)
             self.assertNotIn('OMRS_BOXDETECT_CONTROL', child_env)
             for key in ('OMRS_E2E_SHOTS', 'OMRS_ZYB_SHOTS', 'ZYB_TEST_EVIDENCE_DIR'):
-                self.assertEqual(child_env[key], str(destination / 'gateway-browser'))
+                self.assertEqual(child_env[key], str(destination / 'e2e-zuoyebang_service'))
                 self.assertTrue(Path(child_env[key]).is_absolute())
             report = json.loads((destination / 'results.json').read_text(encoding='utf-8'))
             self.assertEqual(report['results'][0]['status'], 'passed')
@@ -80,8 +77,8 @@ class GateExecutionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             entries = [('e2e', 'e2e-zuoyebang', ['synthetic-camera']),
                        ('e2e', 'e2e-zuoyebang_service', ['synthetic-service']),
-                       ('services', 'gateway-browser', ['synthetic-gateway'])]
-            argv = ['run_gates.py', '--groups', 'e2e,services', '--out', temp]
+                       ('e2e', 'e2e-create', ['synthetic-create'])]
+            argv = ['run_gates.py', '--groups', 'e2e', '--out', temp]
             inherited = {'OMRS_TEST_CDP_URL': 'http://synthetic-cdp.invalid:9222',
                          'ZYB_TEST_CDP_URL': 'http://synthetic-gateway-cdp.invalid:9222'}
             with (patch.object(sys, 'argv', argv),

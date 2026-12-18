@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
 from browser_runtime import launch_chromium, open_app
-from tests.zuoyebang_fixtures import profile, png
+from tests.zuoyebang_fixtures import png
 from zuoyebang_paper import verify_paper
 from zuoyebang_mobile import verify_mobile
 from zuoyebang_text import verify_text, verify_submitted_text
@@ -44,7 +44,7 @@ gateway.responses['/api/v1/search']=(200,{'status':'ok','result':{'data':{'answe
 image_sources={question_url:png(),answer_url:svg()}
 # 仅替代远程附图下载；地址校验、本地化和真实 Chromium 渲染照常执行。
 jobs.candidate_html=lambda candidate:candidate_html(candidate,fetcher=image_sources.__getitem__)
-service_config.save(vault, {'base_url':gateway.url, 'api_key':KEY})
+service_config.save(vault, {'api_key':KEY})
 original=ai_assist.extract_region
 answer_attempts=0
 def extract(vault,image,role='question',judge=True,**kwargs):
@@ -111,7 +111,7 @@ def main():
                 check('服务初始收为单行入口', page.locator('#zyb-account-panel').count() == 0 and page.locator('#zyb-account').evaluate('(el)=>el.getBoundingClientRect().height') <= 40)
                 page.get_by_role('button', name='作业帮服务 · 已连接', exact=True).click()
                 check('网关状态显示有效账号签名且不再导入扫码', '账号：有效；签名：有效' in page.locator('#zyb-account').inner_text() and page.locator('#zyb-profile, [data-action="zuoyebang.zybLogin"]').count() == 0)
-                check('独立管理面板链接无token且开启新tab', page.get_by_role('link', name='打开独立管理面板').get_attribute('target') == '_blank' and 'token=' not in page.get_by_role('link', name='打开独立管理面板').get_attribute('href'))
+                check('客户端不提供网关管理链接', not page.locator('#zyb-account-panel a').count())
                 page.get_by_role('button', name='会话有效期记录', exact=True).click()
                 check('有效期记录子页显示网关观察并获得焦点', '扫码登录' in page.locator('#zyb-account-panel').inner_text() and page.get_by_role('button', name='返回服务菜单', exact=True).evaluate('(el)=>el===document.activeElement'))
                 page.get_by_role('button', name='返回服务菜单', exact=True).click()
@@ -361,7 +361,7 @@ def main():
                 log_text = '\n'.join(path.read_text() for path in (vault / '错题' / '.omrs' / 'zuoyebang').rglob('record.json'))
                 check('来源任务与渲染记录不含凭据及Cookie', 'synthetic-account' not in log_text and 'synthetic-gateway-call-key' not in log_text and 'Cookie' not in log_text)
                 check('不迁移或生成OMRS旧账号会话', not (vault / '错题' / '.omrs' / 'zuoyebang' / 'session.json').exists())
-                response = context.request.post(base + '/api/zuoyebang/profile', headers={'Origin': 'https://evil.example'}, data={'profile': profile()})
+                response = context.request.post(base + '/api/zuoyebang/service', headers={'Origin': 'https://evil.example'}, data={'clear_api_key': True})
                 check('新写接口继承OMRS来源校验', response.status == 403)
                 context.close()
                 if not os.environ.get('OMRS_TEST_CDP_URL'): browser.close()

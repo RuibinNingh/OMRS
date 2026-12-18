@@ -2,13 +2,6 @@
 import base64
 import io
 from PIL import Image, ImageDraw
-from omrs.zuoyebang.direct import SEARCH_URL
-
-
-def profile():
-    return {'url': SEARCH_URL, 'session_token': 'synthetic-signing-seed',
-            'fields': {'cuid': 'synthetic-enrolled-device', 'vc': '1', 'vcname': 'fixture', 'ZYBUSS': 'synthetic-account'},
-            'headers': {'Cookie': 'ZYBUSS=synthetic-account'}}
 
 
 def png(kind='triangle'):

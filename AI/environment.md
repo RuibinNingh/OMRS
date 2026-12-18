@@ -15,13 +15,13 @@
 | Codex | 完整 | 同上 | 同上 | — |
 | Claude Code Web | 受限（含规划模式） | 用户上传的 `OMRS-source-sanitized-*.zip` | 本地跑全部单测、隔离实例、无头浏览器端到端、截图；写执行说明 | 联网、Git 远端、systemd、生产服务、读取 `错题/` 真实数据和 `AI/logs/` |
 
-生产 Vault 为 `/root/workspace/apps/OMRS`。主站 unit 的 `10-release.conf` 选择源码归档，作业帮网关有独立进程，共用源码别名。用 `systemctl show` 与 `readlink /proc/<PID>/cwd` 核对真实运行目录。
+主站生产 Vault 为 `/root/workspace/apps/OMRS`。主站 unit 的 `10-release.conf` 选择源码归档。切换前用 `systemctl show` 与 `readlink /proc/<PID>/cwd` 核对运行目录，确认网关已使用独立项目，避免覆盖服务源码。
 
 主机备份、发布包与回滚资料的 SSD 入口及缺盘拒写见 `AI/environment/artifacts.md`；线上源码根以有效 unit 和进程核验。
 
 当前生产主站为 v2.20.0，提交 `cf2615d0123d122b4ccb866d6ce805fc9f1977be`，运行目录 `/root/workspace/apps/releases/omrs-cf2615d`；上一版 `/root/workspace/apps/releases/omrs-fb29adb` 保留作代码回退。2026-12-18 的完整 Vault 与维护目录快照位于 SSD `/mnt/storage/archives/omrs/releases/OMRS-v220-release-20261218-c83d2e7376bd/vault-before.tar`，SHA-256 见同目录清单；不得用旧快照覆盖上线后的新数据。
 
-主站和网关沿用归档中的 Python 虚拟环境链接。隔离测试使用独立 Chromium，共享 CDP 9222 仅供可信本机隔离上下文。网关私有数据在 `/var/lib/omrs-zuoyebang`。
+主站沿用归档中的 Python 虚拟环境链接。隔离测试使用独立 Chromium，共享 CDP 9222 仅供可信本机隔离上下文。作业帮官方服务的私有数据目录独立于客户端。
 
 主站 Web 端口 8471，回环 MCP 端口 18472，公网 HTTPS 入口为 `https://home.ruibin-ningh.top:8472`。Nginx 将 `/zuoyebang/` 代理到回环 8745。业务 API 受鉴权保护，健康端点用于就绪检查。
 
@@ -156,15 +156,15 @@ P4 分类和草稿修订路径使用独立的 `tests/fixtures/agent_p4_faux.json
 
 ## 作业帮隔离验收
 
-作业帮隔离门禁包括 `tests/test_zuoyebang.py`、`tests/test_zuoyebang_render.py`、`tests/test_zuoyebang_geometry.py` 与服务测试。使用安装了requirements-zuoyebang.txt的解释器，另安装Playwright Chromium；本机通用python可能缺少Segno，需选现有完整依赖环境。网关测试在services/zuoyebang运行 `python -m unittest discover -s tests -t . -q`，不能省略包根-t。
+作业帮隔离验收使用 requirements-zuoyebang.txt 与 Playwright Chromium。客户端服务测试在测试进程替换 DNS 与 TLS 连接，指向随机本地端口的合成 HTTP 实例。独立单测验证官方域名、端口、TLS 和公网地址校验。
 
 `tests/e2e/zuoyebang.py`自建临时Vault、随机端口，清除生产控制环境，只替换作业帮／AI网络边界；真实执行HTTP、上传、Chromium、图片及合成题目创建。`zuoyebang_paper.py`是其题框专项：原图字节、分组、选框、移动／缩放、刷新、缓存离页、裁图入库及重复回执。摄像头使用fake-device的真实MediaStream，不能替代实体手机验收；专项应使用独立Chromium，不沿用缺少模拟媒体参数的共享CDP。
 
-`OMRS_ZYB_SHOTS`指定截图与checks.json目录，包含1080长答案、八档320/390/1024/1440px浅深主题、裁图入库页及合成Markdown。视觉比较用 `python3 tests/visual/run.py --ref <基线> --pages create --create-stage zuoyebang`，脚本对旧源码进入原工作区，对新源码进入独立路由；普通录入页另用 `--pages create` 比较。页面缺少有效题框时保留候选，不用生成的框代替真实接口证据。
+`OMRS_ZYB_SHOTS` 指定截图与 checks.json 目录，包含 1080 长答案、八档 320/390/1024/1440px 浅深主题、裁图入库页及合成 Markdown。
 
 作业帮E2E内的zuoyebang_mobile.py只在该次临时Vault移除合成记录的layout字段以模拟旧预览，核对主动升级、在途刷新与编辑保留，并比较旧record.json和PNG原字节；产物含legacy-mobile-entry-320/390及mobile-preview截图。手机题图仍输出1080物理像素，CSS排版宽度为360、DPR为3。
 
-两进程验收用 `tests/e2e/zuoyebang_gateway_integration.py --with-prefix --out <临时目录>`，验证实际网关签名／坐标解码、反代前缀和原图传输；`tests/e2e/zuoyebang_service.py`验证服务切换与失败后的观察归属。均使用临时私有数据，无真实官方搜题和付费模型调用。
+`tests/e2e/zuoyebang_service.py` 验证只读地址、Key 保存和清除、错误响应与密钥变更后的账号状态。源码包只含客户端依赖，排除独立服务目录。
 
 ## 5. 已知坑
 
@@ -200,14 +200,11 @@ P4 分类和草稿修订路径使用独立的 `tests/fixtures/agent_p4_faux.json
 
 AI 草稿的开发与浏览器测试使用独立 Git 工作树，服务仍从临时 Vault 与随机高端口启动。`tests/check_docs.py` 的路由发现清单包含 `_drafts_get` 与 `_drafts_post`，新增草稿路由后由 `--write-routes` 更新总表。文档索引必须在完整模式按实际日志文件生成。
 
-
 设置页视觉比较可用 `--pages settings --settings-section ai` 定位 AI 识别分区，基线与当前工作区都会先切换到该分区再截图；不传时仍按上次保存的设置分区显示。
 
 ## MCP 隔离验收
 
 `tests/test_mcp_protocol.py` 用官方可选 SDK 启动随机高端口的同进程 Web/MCP，真实读取临时 Vault 并校验原件字节、权限和正式数据不变。`tests/e2e/mcp.py` 先走 `get_question → images[] → get_question_image → ImageContent`，核对 PNG/JPEG/GIF 的 MIME、原始尾数据及学习 Ledger 提交不变，再在同实例打开草稿与 Key 管理页面。SDK 验收不能以 SKIP 代替通过；`tests/test_mcp_http.py` 和 `tests/test_mcp_keys.py` 可在无 SDK 环境验证标准库边界。所有实例移除 `OMRS_SYSTEMD_SERVICE` 与 `OMRS_BOXDETECT_CONTROL`。
-
-
 
 草稿 P4 鼠标验收在获取缩放柄坐标前等待来源图片加载，并通过 hover 等平滑滚动稳定与命中检查，随后执行真实拖动；避免布局移动让拖动落到画布外，保存和人工调整断言保持完整。
 
@@ -220,7 +217,6 @@ MCP 扩展闭环由 tests/e2e/mcp_expansion.py 启动真实临时 Web/MCP 服务
 `tests/browser_runtime.py` 的 `app_url`／`open_app` 为普通页面提供明确主应用地址和就绪等待；不会替代 PIN 认证。`tests/e2e/shell_router.py` 保留入口点击与 PIN 路径，普通刷新／跳页使用该入口；`tests/e2e/instant.py` 展开仪表盘建议后验证跨页预设，不依赖被折叠按钮可见。
 
 前端审计行为测试为 `tests/app/audit-controllers.test.mjs` 和 `tests/app/audit-identity-uploads.test.mjs`，直接导入当前模块与控制器，覆盖并发裁图、反馈部分失败、旧响应、稳定身份、分块原始字节、业务午夜和历史分页。全部数据合成，浏览器服务只用临时 Vault 和随机高端口，清除 `OMRS_SYSTEMD_SERVICE` 与 `OMRS_BOXDETECT_CONTROL`。
-
 
 统一入口为 `python3 tests/run_gates.py --ref <本次改动基线>`，显式包含 unittest、pytest 风格报告导出、Node、组件浏览器、打印冒烟、全部不依赖外部模型材料的原始 E2E、升级/回退演练、视觉及文档门禁。`--ref` 只用于文档差异与视觉比较；升级用独立的 `--upgrade-ref`（默认 `17d6d84`）保留旧索引和 UID-only Session 语义。结果 JSON 同时记录两种基线。`--only` 按门禁 ID 重跑失败项，结果与每条日志保存在临时目录。
 
@@ -260,7 +256,7 @@ MCP 扩展闭环由 tests/e2e/mcp_expansion.py 启动真实临时 Web/MCP 服务
 
 ## 门禁入口与隔离
 
-tests/run_gates.py显式包含services组（网关单测和网关浏览器），E2E 跳过由主脚本调用的纸面、手机录题与空展示板辅助模块，网关联调分别传独立--out并执行直连／前缀。有跳过用例时记为 skipped。空筛选退出 2。摄像头专项独起 Chromium，其余子进程沿用浏览器配置。
+tests/run_gates.py 枚举客户端 E2E，排除由主脚本调用的纸面、手机与空展示板辅助模块。跳过记为 skipped，空筛选退出 2。摄像头专项独起 Chromium，其余子进程沿用浏览器配置。
 
 合成／视觉夹具仅使用临时 Vault 与随机高端口。截图由OMRS_E2E_SHOTS分项保存；文档门禁递归检查分册和file::symbol路径。
 
@@ -281,7 +277,6 @@ tests/run_gates.py显式包含services组（网关单测和网关浏览器），
 工作台浏览器见`tests/e2e/instant_workspace.py`，`OMRS_INSTANT_SHOTS`保存证据；视觉`--instant-stage ready|answer`比较取题／答案状态。
 
 调度模拟用 `python3 tools/schedule_sim/simulate.py --check`，默认用合成题库。
-
 
 掌握度综合验收使用 `tests/e2e/mastery_value.py --stage data|full --out <目录>`，合法SVG夹具及固定日服务在 `tests/mastery_value_fixture.py`；临时Vault、随机端口、清除生产控制变量并禁止其它出站，详见 `AI/plans/mastery-value/validation.md`。
 

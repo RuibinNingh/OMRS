@@ -31,7 +31,7 @@
 | [`frontend/assistant.md`](frontend/assistant.md) | **AI 助手页与 AI 侧栏**：对话列表、运行轨迹、确认与撤销、检查器、任何页面的 AI 侧栏与上下文芯片、就地 AI 动作（后端见 `AI/agent.md`） |
 | [`frontend/create.md`](frontend/create.md) | **录入题目**：AI 录入引导、分享图片、快速录入 |
 | [`frontend/zuoyebang.md`](frontend/zuoyebang.md) | **作业帮整卷工作台**：独立页原图、题框、逐题候选、完整预览与核对入库 |
-| [`frontend/zyb-panel.md`](frontend/zyb-panel.md) | **作业帮服务面板**：独立网关状态概览、导入与扫码弹窗、一次性调用密钥、请求审计和访问设置 |
+
 | [`frontend/records.md`](frontend/records.md) | **历史记录、数据复盘与报告**：学习与变更 / MCP 系统运行时间线、数据复盘页、AI 报告托管页 |
 | [`frontend/problems.md`](frontend/problems.md) | **问题中心**：问题列表与详情、Markdown 和附件 |
 | [`frontend/verification.md`](frontend/verification.md) | **浏览器验收与回归入口**：MCP 扩展与调度验收、公式定界符、共享请求 ID、局域网 HTTP 请求编号 |

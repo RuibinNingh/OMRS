@@ -28,7 +28,7 @@ echo.
 
 rem Keep AI\logs in the package: it is part of the AI collaboration context.
 robocopy "%ROOT%" "%STAGE%" /E /R:1 /W:1 ^
-  /XD ".git" ".git-history-backup*" ".playwright-mcp" "__pycache__" ".pytest_cache" "omrs_work" "_ai_packages" ".venv" ".state" "private" "isolated-test-*" "tmp*" ".omrs-maintenance" ".omrs" ^
+  /XD "%ROOT%\services" ".git" ".git-history-backup*" ".playwright-mcp" "__pycache__" ".pytest_cache" "omrs_work" "_ai_packages" ".venv" ".state" "private" "isolated-test-*" "tmp*" ".omrs-maintenance" ".omrs" ^
   "%ROOT%\错题" "%ROOT%\临时" "%ROOT%\Task" "%ROOT%\tool" "%ROOT%\unused" "%ROOT%\logs" ^
   /XF "*.pyc" "*.pyo" "*.pyd" "*.log" "*.tmp" "*.zip" "admin-secret.txt" "*.sqlite3" "*.db" "Thumbs.db" "desktop.ini" "OMRS-EXP-*.html" "SOURCE_EXPORT_MANIFEST.txt" >nul
 

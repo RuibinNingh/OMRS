@@ -21,8 +21,6 @@ ROUTES = {
     ('GET', '/api/zuoyebang/record'): '_zuoyebang_get',
     ('GET', '/api/zuoyebang/history'): '_zuoyebang_get',
     ('GET', '/api/zuoyebang/image'): '_zuoyebang_get',
-    ('POST', '/api/zuoyebang/profile'): '_zuoyebang_post',
-    ('POST', '/api/zuoyebang/account'): '_zuoyebang_post',
     ('POST', '/api/zuoyebang/jobs'): '_zuoyebang_post',
     ('POST', '/api/zuoyebang/commit'): '_zuoyebang_post',
     ('GET', '/api/label-plan/revert-preview'): '_ai_review_get',

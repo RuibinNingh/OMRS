@@ -7,6 +7,7 @@ import socket
 import ssl
 import threading
 import time
+from .service_config import OFFICIAL_URL
 from .targets import parse_target, resolve_target
 from .store import ZybError
 from .validation import validate_image
@@ -52,7 +53,7 @@ def account_summary(value):
 class GatewayClient:
     def __init__(self, config):
         self.config = config
-        self.target = parse_target(config.mode, config.base_url, config.allow_private_targets)
+        self.target = parse_target(OFFICIAL_URL)
 
     def _connection(self, address, timeout):
         target = self.target
@@ -64,19 +65,18 @@ class GatewayClient:
                 try:
                     sock.settimeout(timeout)
                     sock.connect(destination)
-                    context = ssl.create_default_context() if target.scheme == 'https' else None
+                    context = ssl.create_default_context()
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
                         raise TimeoutError()
                     # TCP与TLS共用剩余预算，握手不能重新获得完整连接超时。
                     sock.settimeout(remaining)
-                    if target.scheme == 'https':
-                        sock = context.wrap_socket(sock, server_hostname=target.hostname)
+                    sock = context.wrap_socket(sock, server_hostname=target.hostname)
                     self.sock = sock
                 except BaseException:
                     sock.close()
                     raise
-        return PinnedConnection(target.hostname, target.port or (443 if target.scheme == 'https' else 80), timeout=timeout)
+        return PinnedConnection(target.hostname, target.port, timeout=timeout)
 
     def request(self, method, path, payload=None, *, timeout=15, limit=MAX_RESPONSE):
         if not self.config.api_key:
@@ -87,8 +87,7 @@ class GatewayClient:
         deadline = time.monotonic() + min(max(timeout, .001), 45)
         timed_out = threading.Event()
         try:
-            address = resolve_target(self.config.mode, self.config.base_url, self.config.allow_private_targets,
-                                     timeout=min(3, deadline - time.monotonic()))
+            address = resolve_target(OFFICIAL_URL, timeout=min(3, deadline - time.monotonic()))
             remaining = deadline - time.monotonic()
             if remaining <= 0: raise TimeoutError()
             connection = self._connection(address, remaining)
@@ -106,10 +105,10 @@ class GatewayClient:
                                'Content-Type': 'application/json', 'Accept': 'application/json', 'Connection': 'close'})
             response = connection.getresponse()
             if 300 <= response.status < 400:
-                raise ZybError('服务重定向被拒绝，请直接填写服务地址', 'gateway_redirect', 502)
+                raise ZybError('官方服务重定向被拒绝', 'gateway_redirect', 502)
             if response.status != 200:
                 failures = {401: ('服务调用密钥无效或已吊销', 'gateway_key'),
-                            403: ('服务拒绝访问，请检查网关外部访问开关', 'gateway_forbidden'),
+                            403: ('官方服务拒绝访问，请检查调用权限', 'gateway_forbidden'),
                             429: ('服务请求受限，请稍后重试', 'gateway_busy'),
                             503: ('服务尚未配置或依赖缺失', 'gateway_unavailable')}
                 message, code = failures.get(response.status, ('作业帮服务请求失败', 'gateway_upstream'))

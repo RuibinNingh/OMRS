@@ -34,15 +34,8 @@ def gates(ref, *, upgrade_ref='17d6d84', out=None):
         if path.stem in {'board_empty', 'zuoyebang_mobile', 'zuoyebang_paper'}:
             continue  # 由 E2E 脚本调用的辅助模块，没有独立验收入口。
         command = [py,str(path.relative_to(ROOT))]
-        if path.stem == 'zuoyebang_gateway_integration':
-            destination = Path(out or tempfile.gettempdir()) / 'integration-direct'
-            command.extend(['--out', str(destination)])
-            result.append(('e2e','e2e-zuoyebang_gateway_prefix',
-                           [*command[:-1], str(destination.with_name('integration-prefix')), '--with-prefix']))
         result.append(('e2e','e2e-'+path.stem,command))
     result.extend([
-        ('services','gateway-unit',[py,'-m','unittest','discover','-s','tests','-t','.','-q']),
-        ('services','gateway-browser',[py,'tests/browser_acceptance.py']),
         ('release','upgrade-compat',[py,'tests/check_upgrade_compat.py','--ref',upgrade_ref]),
         ('visual','visual',[py,'tests/visual/run.py','--ref',ref]),
         ('docs','docs',[py,'tests/check_docs.py','--diff',ref]),
@@ -61,7 +54,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ref',default='17d6d84',help='本次改动基线，仅用于文档差异与视觉比较')
     parser.add_argument('--upgrade-ref',default='17d6d84',help='历史升级夹具的旧代码提交，须保留旧 UID-only Session 与唯一索引语义')
-    parser.add_argument('--groups',default='unit,ui,services,e2e,release,visual,docs')
+    parser.add_argument('--groups',default='unit,ui,e2e,release,visual,docs')
     parser.add_argument('--only',help='只执行逗号分隔的门禁ID，用于失败项重跑')
     parser.add_argument('--out')
     args = parser.parse_args()
@@ -75,7 +68,7 @@ def main():
     if only is not None and not only:
         parser.error('--only至少指定一个门禁ID')
     all_gates = gates(args.ref,upgrade_ref=args.upgrade_ref,out=output)
-    if wanted-{'unit','ui','services','e2e','release','visual','docs'} or (only and only-{g[1] for g in all_gates}):
+    if wanted-{'unit','ui','e2e','release','visual','docs'} or (only and only-{g[1] for g in all_gates}):
         parser.error('未知门禁组或门禁ID')
     selected = [entry for entry in all_gates if entry[0] in wanted and (only is None or entry[1] in only)]
     if not selected:
@@ -90,7 +83,7 @@ def main():
         print(name+': '+shlex.join(command),flush=True)
         if name == 'visual':
             command += ['--out',str(output/'visual')]
-        cwd = ROOT / 'services' / 'zuoyebang' if group == 'services' else ROOT
+        cwd = ROOT
         child_env = dict(env)
         evidence = output / name
         evidence.mkdir(exist_ok=True)

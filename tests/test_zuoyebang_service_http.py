@@ -36,7 +36,7 @@ class ServiceHTTPTests(unittest.TestCase):
 
     def test_config_save_read_test_and_clear_are_web_only_and_secret_free(self):
         self.assertEqual(self.request('GET', '/api/zuoyebang/service')[0], 200, '尚无服务配置路由')
-        status, body = self.request('POST', '/api/zuoyebang/service', {'base_url': self.gateway.url, 'api_key': KEY})
+        status, body = self.request('POST', '/api/zuoyebang/service', {'api_key': KEY})
         self.assertEqual(status, 200, body)
         self.assertTrue(body['service']['api_key_configured'])
         self.assertNotIn(KEY, json.dumps(body))
@@ -60,18 +60,16 @@ class ServiceHTTPTests(unittest.TestCase):
                 self.assertEqual(self.request('POST', path, {}, {'Host': 'remote.example', 'X-Real-IP': '198.51.100.7', 'X-Forwarded-Proto': 'https'})[0], 401)
         self.assertEqual(self.request('GET', '/api/zuoyebang/service', headers={'Authorization': 'Bearer synthetic-mcp'})[0], 403)
 
-    def test_legacy_account_write_is_forbidden_and_points_to_panel(self):
+    def test_account_management_routes_are_absent(self):
         for path, payload in [('/api/zuoyebang/profile', {'profile': {}}), ('/api/zuoyebang/account', {'operation': 'qr_start'})]:
             with self.subTest(path=path):
                 status, body = self.request('POST', path, payload)
-                self.assertEqual(status, 409)
-                self.assertEqual(body['code'], 'gateway_management')
-                self.assertIn('面板', body['msg'])
+                self.assertEqual(status, 404)
         self.assertFalse((store.root(self.vault) / 'session.json').exists())
         self.assertEqual(self.gateway.calls, [])
 
     def test_status_wait_releases_lease_and_write_lock_and_rejects_service_switch(self):
-        service_config.save(self.vault, {'base_url': self.gateway.url, 'api_key': KEY})
+        service_config.save(self.vault, {'api_key': KEY})
         entered, release = threading.Event(), threading.Event()
         self.gateway.before = lambda _path: (entered.set(), release.wait(2))
         result = []
@@ -80,14 +78,14 @@ class ServiceHTTPTests(unittest.TestCase):
         try:
             self.assertTrue(entered.wait(1), '状态仍读取OMRS旧设备会话而未连接网关')
             with locking.write_lock(timeout=.2), lifecycle.exclusive(self.vault, timeout=.2): pass
-            service_config.save(self.vault, {'base_url': 'http://127.0.0.1:9876'})
+            service_config.save(self.vault, {'api_key': 'synthetic-new'})
         finally:
             release.set(); thread.join(3)
         self.assertEqual(result[0][0], 409, result)
         self.assertEqual(result[0][1]['code'], 'service_changed')
 
     def test_network_failure_is_not_account_expiry(self):
-        service_config.save(self.vault, {'base_url': self.gateway.url, 'api_key': KEY})
+        service_config.save(self.vault, {'api_key': KEY})
         status, body = self.request('GET', '/api/zuoyebang/status')
         self.assertEqual(status, 200); self.assertEqual(body['observations']['account']['state'], 'valid')
         self.gateway.responses['/api/v1/status'] = 502, {'status': 'error', 'msg': KEY}, {}

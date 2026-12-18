@@ -122,7 +122,6 @@ export const page = {
     zybSave: () => zuoyebang?.save(),
     zybTest: () => zuoyebang?.test(),
     zybClearKey: () => zuoyebang?.clearKey(),
-    zybMode: () => zuoyebang?.modeChanged(),
     zybChanged: () => zuoyebang?.changed(),
     section: ({ arg }) => openSection(arg),
     theme: ({ arg }) => appearance?.theme(arg),

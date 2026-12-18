@@ -10,7 +10,6 @@ from unittest.mock import patch
 
 from omrs import locking, uploads, vault_lifecycle as lifecycle
 from omrs.zuoyebang import jobs, service_config, store
-from omrs.zuoyebang.direct import DirectClient
 from tests.zuoyebang_gateway import SyntheticGateway, KEY
 from tests.zuoyebang_fixtures import png
 
@@ -20,7 +19,7 @@ class ServiceJobTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix='omrs-service-jobs-')
         self.vault = self.temp.name
         self.gateway = SyntheticGateway().__enter__()
-        service_config.save(self.vault, {'base_url': self.gateway.url, 'api_key': KEY})
+        service_config.save(self.vault, {'api_key': KEY})
 
     def tearDown(self):
         self.gateway.__exit__(); self.temp.cleanup()
@@ -43,9 +42,8 @@ class ServiceJobTests(unittest.TestCase):
         self.fail('搜题任务未按预算收束')
 
     def test_search_uses_gateway_only_without_importing_legacy_session(self):
-        with patch.object(DirectClient, 'search', side_effect=AssertionError('不能旧直连')):
-            job = self.start()
-            result = self.wait(job['id'])
+        job = self.start()
+        result = self.wait(job['id'])
         self.assertEqual(result['status'], 'done', result)
         self.assertEqual(len(result['result']['candidates']), 3)
         call = self.gateway.calls[-1]

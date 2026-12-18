@@ -24,7 +24,7 @@
 | 服务端 A4 PDF、HTML 导出与展示板打印 | `export.md`、`board.md` |
 | 题目 SVG 配图、Obsidian 与双栏可读性 | `question-svg.md` |
 | AI 录入、标记、答题卡导入 | `frontend/create.md`、`labels.md`、`omr-import.md` |
-| 作业帮独立页、题框、网关连接、后端长图与核对入库 | `zuoyebang-service.md`、`zuoyebang.md`、`frontend/settings.md`、`frontend/zuoyebang.md` |
+| 作业帮独立页、题框、官方服务、后端长图与核对入库 | `zuoyebang-service.md`、`zuoyebang.md`、`frontend/settings.md`、`frontend/zuoyebang.md` |
 | 统一 AI 写审核、人工修订、MCP 改题 | `ai-review.md`，页面见 `frontend/ai-review.md` |
 | AI 草稿区（助手录题、草稿存储、审核接口） | `drafts.md` |
 | 技术债与已知缺陷 | `optimization.md` |
@@ -132,7 +132,7 @@
 | `ledger.md` | 不可变提交链、投影缓存、历史修正与迁移边界 |
 | `board.md` | 展示板引用模型、版面设置、打印与纸面记录 |
 | `zuoyebang.md` | 作业帮网关搜题、原图题框、1080完整后端渲染／原像素裁图、保真提取与幂等入库 |
-| `zuoyebang-service.md` | 同仓独立网关、配置与地址安全、网络预算、反代及两进程联调 |
+| `zuoyebang-service.md` | 官方服务、密钥配置、目标校验与请求预算 |
 | `frontend/zuoyebang.md` | 独立整卷工作台：原图、题框、逐题候选、预览、刷新与核对入库 |
 | `labels.md` | 用户标记定义、YAML、投影与可选调度加成 |
 | `problems.md` | 问题中心、题目关联、错因记录与受审写入 |
@@ -143,7 +143,6 @@
 | `changelog.md` | 版本级变更摘要，倒序 |
 | `plans/` | 计划文件夹：每个计划一个子目录，`plan.md` 总纲 + `exec-*.md` 执行说明 + `progress.md` 进度（约定见 `plans/README.md`） |
 | `logs/log.md` | 任务日志索引（自动生成；不随脱敏源码包导出） |
-
 
 路由索引生成器覆盖 MCP 管理 GET/POST 分派；完整确认参数与脱敏运行记录分别保存在独立库，相关规范见 mcp.md/runtime.md。
 

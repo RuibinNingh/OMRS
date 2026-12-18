@@ -9,6 +9,7 @@ from pathlib import Path
 
 from omrs import vault_lifecycle as lifecycle
 from omrs.zuoyebang import store
+from omrs.zuoyebang.service_config import OFFICIAL_URL
 
 
 class ConfigTests(unittest.TestCase):
@@ -25,10 +26,10 @@ class ConfigTests(unittest.TestCase):
     def test_private_config_roundtrip_preserves_blank_key_and_explicit_clear(self):
         config = self.config()
         initial = config.public(self.vault)
-        self.assertEqual(initial['base_url'], 'http://127.0.0.1:8745')
-        self.assertEqual(initial['mode'], 'local')
+        self.assertEqual(initial['official_url'], 'https://home.ruibin-ningh.top:8472/zuoyebang')
+        self.assertNotIn('mode', initial)
         self.assertFalse(initial['api_key_configured'])
-        saved = config.save(self.vault, {'base_url': 'http://127.0.0.1:9876', 'api_key': 'synthetic-call-key'})
+        saved = config.save(self.vault, {'api_key': 'synthetic-call-key'})
         self.assertTrue(saved['api_key_configured'])
         self.assertNotIn('synthetic-call-key', json.dumps(saved))
         snapshot = config.snapshot(self.vault)
@@ -61,27 +62,33 @@ class ConfigTests(unittest.TestCase):
         config = self.config()
         self.assertTrue(callable(getattr(config, 'assert_current', None)), '缺少配置发布屏障')
         old = config.snapshot(self.vault)
-        config.save(self.vault, {'base_url': 'http://localhost:9876'})
+        config.save(self.vault, {'api_key': 'changed'})
         with self.assertRaises(store.ZybError) as caught: config.assert_current(self.vault, old)
         self.assertEqual(caught.exception.code, 'service_changed')
         old = config.snapshot(self.vault)
         with lifecycle.exclusive(self.vault): lifecycle.advance_generation(self.vault)
         with self.assertRaises(lifecycle.VaultChanged): config.assert_current(self.vault, old)
 
-    def test_proxy_prefix_roundtrip_and_unsafe_paths_do_not_change_config(self):
+    def test_legacy_targets_are_ignored_without_rewriting_and_rejected_on_save(self):
         config = self.config()
-        saved = config.save(self.vault, {'mode': 'external', 'base_url': 'https://example.org/zuoyebang/'})
-        self.assertEqual(saved['panel_url'], 'https://example.org/zuoyebang/')
-        snapshot = config.snapshot(self.vault)
-        for path in ('/../admin', '/./admin', '/a//b', '/%2e%2e/admin', '/a%2fb', '/a;param'):
-            with self.subTest(path=path), self.assertRaises(store.ZybError):
-                config.save(self.vault, {'base_url': 'https://example.org' + path})
-            self.assertEqual(config.snapshot(self.vault), snapshot)
+        path = store.root(self.vault) / 'service.json'
+        fields = {'mode': 'local', 'base_url': 'http://127.0.0.1:8745', 'allow_private_targets': True}
+        old = json.dumps(dict(fields, api_key='synthetic', revision='a'*32))
+        path.write_text(old)
+        self.assertEqual(config.snapshot(self.vault).api_key, 'synthetic')
+        self.assertEqual(config.public(self.vault)['official_url'], OFFICIAL_URL)
+        self.assertFalse(set(fields).intersection(config.public(self.vault)))
+        for key, value in fields.items():
+            with self.subTest(key=key), self.assertRaises(store.ZybError):
+                config.save(self.vault, {key: value, 'api_key': 'changed'})
+        self.assertEqual(path.read_text(), old)
+        config.save(self.vault, {})
+        self.assertEqual(set(json.loads(path.read_text())), {'api_key', 'revision'})
 
     def test_corrupt_oversize_or_symlink_config_is_refused(self):
         config = self.config()
         path = store.root(self.vault) / 'service.json'
-        for raw in ('{}' + ' ' * (17 * 1024), '{invalid', '{"mode":"direct"}'):
+        for raw in ('{}' + ' ' * (17 * 1024), '{invalid', '{"revision":42}'):
             path.write_text(raw)
             with self.subTest(raw=raw[:30]), self.assertRaises(store.ZybError): config.snapshot(self.vault)
         path.unlink()
@@ -97,23 +104,6 @@ class GatewayTests(unittest.TestCase):
         self.assertIsNotNone(importlib.util.find_spec(name), '尚无独立网关客户端')
         return importlib.import_module(name).GatewayClient
 
-    def test_local_and_explicit_private_external_send_original_bytes(self):
-        from omrs.zuoyebang.service_config import ServiceSnapshot
-        from tests.zuoyebang_gateway import SyntheticGateway, KEY
-        from tests.zuoyebang_fixtures import png
-        import base64
-        Client = self.client_class()
-        with SyntheticGateway() as gateway:
-            for mode in ('local', 'external'):
-                client = Client(ServiceSnapshot(mode=mode, base_url=gateway.url, api_key=KEY, allow_private_targets=mode == 'external'))
-                self.assertTrue(client.status()['local_session_ready'])
-                self.assertIn('data', client.search(png(), 12))
-                call = gateway.calls[-1]
-                self.assertEqual(base64.b64decode(call['body']['image_base64']), png())
-                self.assertEqual(call['body']['grade'], 12)
-                self.assertEqual(call['headers']['Authorization'], 'Bearer ' + KEY)
-            self.assertEqual([call['path'] for call in gateway.calls], ['/api/v1/status', '/api/v1/search'] * 2)
-
     def test_strict_targets_reject_metadata_ambiguous_and_non_loopback_urls(self):
         from omrs.zuoyebang.targets import parse_target
         invalid = ['http://169.254.169.254', 'http://100.100.100.200', 'http://0.0.0.0',
@@ -123,10 +113,14 @@ class GatewayTests(unittest.TestCase):
                    'http://2130706433', 'http://0x7f000001', 'http://127.0.0.1./',
                    'http://[::ffff:169.254.169.254]', 'https://example.org\\evil']
         for url in invalid:
-            with self.subTest(url=url), self.assertRaises(store.ZybError): parse_target('external', url, True)
+            with self.subTest(url=url), self.assertRaises(store.ZybError): parse_target(url)
         for url in ['http://192.168.1.1', 'https://example.org', 'http://localhost.evil']:
-            with self.subTest(local=url), self.assertRaises(store.ZybError): parse_target('local', url)
-        self.assertEqual(parse_target('local', 'http://[::1]:9876').port, 9876)
+            with self.subTest(local=url), self.assertRaises(store.ZybError): parse_target(url)
+        self.assertEqual(parse_target(OFFICIAL_URL).port, 8472)
+        for url in (OFFICIAL_URL + '/', OFFICIAL_URL + '?a', OFFICIAL_URL.replace('8472','443'),
+                    OFFICIAL_URL.replace('https:', 'http:'), OFFICIAL_URL.replace('home.', 'home.evil.')):
+            with self.subTest(url=url), self.assertRaises(store.ZybError):
+                parse_target(url)
 
     def test_status_and_original_image_search_keep_reverse_proxy_prefix(self):
         from omrs.zuoyebang.service_config import ServiceSnapshot
@@ -134,10 +128,10 @@ class GatewayTests(unittest.TestCase):
         from tests.zuoyebang_fixtures import png
         import base64
         with SyntheticGateway(prefix='/zuoyebang') as gateway:
-            client = self.client_class()(ServiceSnapshot(base_url=gateway.url, api_key=KEY))
+            client = self.client_class()(ServiceSnapshot(api_key=KEY))
             self.assertTrue(client.status()['local_session_ready'])
             self.assertIn('data', client.search(png(), 12))
-            self.assertEqual([call['path'] for call in gateway.calls],
+            self.assertEqual([call['full_path'] for call in gateway.calls],
                              ['/zuoyebang/api/v1/status', '/zuoyebang/api/v1/search'])
             self.assertEqual(base64.b64decode(gateway.calls[-1]['body']['image_base64']), png())
 
@@ -146,12 +140,12 @@ class GatewayTests(unittest.TestCase):
         self.assertTrue(callable(getattr(targets, 'resolve_target', None)), '缺少连接阶段IP核验')
         from unittest.mock import patch
         for addresses in [('127.0.0.1',), ('93.184.216.34', '10.0.0.1'), ('169.254.169.254',)]:
-            rows = [(2, 1, 6, '', (ip, 443)) for ip in addresses]
+            rows = [(2, 1, 6, '', (ip, 8472)) for ip in addresses]
             with self.subTest(addresses=addresses), patch('socket.getaddrinfo', return_value=rows), self.assertRaises(store.ZybError):
-                targets.resolve_target('external', 'https://gateway.example.org', False, timeout=.3)
-        with patch('socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 443))]):
-            result = targets.resolve_target('external', 'https://gateway.example.org', False, timeout=.3)
-            self.assertEqual(result[1], ('93.184.216.34', 443))
+                targets.resolve_target(OFFICIAL_URL, timeout=.3)
+        with patch('socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 8472))]):
+            result = targets.resolve_target(OFFICIAL_URL, timeout=.3)
+            self.assertEqual(result[1], ('93.184.216.34', 8472))
 
     def test_dns_wait_has_a_deadline(self):
         from omrs.zuoyebang import targets
@@ -161,7 +155,7 @@ class GatewayTests(unittest.TestCase):
         def slow(*_args, **_kwargs): time.sleep(.15); return []
         started = time.monotonic()
         with patch('socket.getaddrinfo', side_effect=slow), self.assertRaises(store.ZybError):
-            targets.resolve_target('external', 'https://gateway.example.org', False, timeout=.03)
+            targets.resolve_target(OFFICIAL_URL, timeout=.03)
         self.assertLess(time.monotonic() - started, .12)
         time.sleep(.2)
 
@@ -169,24 +163,24 @@ class GatewayTests(unittest.TestCase):
         from unittest.mock import patch, MagicMock
         from omrs.zuoyebang.service_config import ServiceSnapshot
         Client = self.client_class()
-        client = Client(ServiceSnapshot(mode='external', base_url='https://gateway.example.org', api_key='synthetic'))
+        client = Client(ServiceSnapshot(api_key='synthetic'))
         self.assertTrue(callable(getattr(client, '_connection', None)), '缺少固定IP连接')
         sock = MagicMock(); tls = MagicMock(); tls.wrap_socket.return_value = sock
         with patch('socket.socket', return_value=sock), patch('socket.getaddrinfo', side_effect=AssertionError('DNS重绑定')), patch('ssl.create_default_context', return_value=tls):
-            connection = client._connection((2, ('93.184.216.34', 443)), .3)
+            connection = client._connection((2, ('93.184.216.34', 8472)), .3)
             connection.connect()
-            sock.connect.assert_called_once_with(('93.184.216.34', 443))
-            tls.wrap_socket.assert_called_once_with(sock, server_hostname='gateway.example.org')
+            sock.connect.assert_called_once_with(('93.184.216.34', 8472))
+            tls.wrap_socket.assert_called_once_with(sock, server_hostname='home.ruibin-ningh.top')
             connection.close()
 
     def test_tls_handshake_only_receives_remaining_connection_budget(self):
         from unittest.mock import patch, MagicMock
         from omrs.zuoyebang.service_config import ServiceSnapshot
-        client = self.client_class()(ServiceSnapshot(mode='external', base_url='https://gateway.example.org', api_key='synthetic'))
+        client = self.client_class()(ServiceSnapshot(api_key='synthetic'))
         sock = MagicMock(); tls = MagicMock(); tls.wrap_socket.return_value = sock
         # TCP已耗时1.5秒时，TLS不能再拿到完整2秒，避免总等待超出预算。
         with patch('socket.socket', return_value=sock), patch('ssl.create_default_context', return_value=tls), patch('time.monotonic', side_effect=[10, 11.5]):
-            connection = client._connection((2, ('93.184.216.34', 443)), 2)
+            connection = client._connection((2, ('93.184.216.34', 8472)), 2)
             connection.connect()
             self.assertEqual(sock.settimeout.call_args.args[0], .5)
             connection.close()
@@ -194,10 +188,10 @@ class GatewayTests(unittest.TestCase):
     def test_tls_is_not_started_after_tcp_exhausts_connection_budget(self):
         from unittest.mock import patch, MagicMock
         from omrs.zuoyebang.service_config import ServiceSnapshot
-        client = self.client_class()(ServiceSnapshot(mode='external', base_url='https://gateway.example.org', api_key='synthetic'))
+        client = self.client_class()(ServiceSnapshot(api_key='synthetic'))
         sock = MagicMock(); tls = MagicMock()
         with patch('socket.socket', return_value=sock), patch('ssl.create_default_context', return_value=tls), patch('time.monotonic', side_effect=[10, 12.1]):
-            connection = client._connection((2, ('93.184.216.34', 443)), 2)
+            connection = client._connection((2, ('93.184.216.34', 8472)), 2)
             with self.assertRaises(TimeoutError): connection.connect()
             tls.wrap_socket.assert_not_called()
             sock.close.assert_called_once()
@@ -207,7 +201,7 @@ class GatewayTests(unittest.TestCase):
         from tests.zuoyebang_gateway import SyntheticGateway, KEY
         Client = self.client_class()
         with SyntheticGateway() as gateway:
-            client = Client(ServiceSnapshot(base_url=gateway.url, api_key=KEY))
+            client = Client(ServiceSnapshot(api_key=KEY))
             for status, body, headers, expected in [
                     (401, {'status': 'error', 'code': 'invalid_key', 'msg': KEY}, {}, 'gateway_key'),
                     (403, {'status': 'error', 'msg': KEY}, {}, 'gateway_forbidden'),
@@ -226,7 +220,7 @@ class GatewayTests(unittest.TestCase):
         from tests.zuoyebang_gateway import SyntheticGateway, KEY
         Client = self.client_class()
         with SyntheticGateway() as gateway, patch.dict(os.environ, {'HTTP_PROXY': 'http://127.0.0.1:1', 'HTTPS_PROXY': 'http://127.0.0.1:1', 'ALL_PROXY': 'http://127.0.0.1:1', 'NO_PROXY': ''}):
-            client = Client(ServiceSnapshot(base_url=gateway.url, api_key=KEY))
+            client = Client(ServiceSnapshot(api_key=KEY))
             self.assertTrue(client.status()['local_session_ready'])
             gateway.responses['/api/v1/status'] = 200, b'x' * 100, {}
             with self.assertRaises(store.ZybError) as caught: client.request('GET', '/api/v1/status', limit=16)
@@ -242,7 +236,7 @@ class GatewayTests(unittest.TestCase):
         from tests.zuoyebang_gateway import SyntheticGateway, KEY
         from tests.zuoyebang_fixtures import png
         with SyntheticGateway() as gateway:
-            client = self.client_class()(ServiceSnapshot(base_url=gateway.url, api_key=KEY))
+            client = self.client_class()(ServiceSnapshot(api_key=KEY))
             # 网关允许24MiB，合法16MiB以上响应不能在OMRS中被更小预算拒绝。
             text = 'x' * (16 * 1024 * 1024)
             gateway.responses['/api/v1/search'] = 200, {'status': 'ok', 'result': {'content': text}}, {}
@@ -256,7 +250,7 @@ class GatewayTests(unittest.TestCase):
         from tests.zuoyebang_gateway import SyntheticGateway, KEY
         import time
         with SyntheticGateway(framing='keep-open') as gateway:
-            client = self.client_class()(ServiceSnapshot(base_url=gateway.url, api_key=KEY))
+            client = self.client_class()(ServiceSnapshot(api_key=KEY))
             started = time.monotonic()
             with self.assertRaises(store.ZybError) as caught:
                 client.request('GET', '/api/v1/status', timeout=.08)
@@ -269,7 +263,7 @@ class GatewayTests(unittest.TestCase):
         from omrs.zuoyebang.service_config import ServiceSnapshot
         from tests.zuoyebang_gateway import SyntheticGateway, KEY
         with SyntheticGateway(framing='close') as gateway:
-            client = self.client_class()(ServiceSnapshot(base_url=gateway.url, api_key=KEY))
+            client = self.client_class()(ServiceSnapshot(api_key=KEY))
             self.assertTrue(client.status()['local_session_ready'])
             self.assertEqual(len(gateway.calls), 1)
 
@@ -279,8 +273,8 @@ class GatewayTests(unittest.TestCase):
         from tests.zuoyebang_fixtures import png
         Client = self.client_class()
         with SyntheticGateway() as gateway:
-            with self.assertRaises(store.ZybError): Client(ServiceSnapshot(base_url=gateway.url)).status()
-            client = Client(ServiceSnapshot(base_url=gateway.url, api_key=KEY))
+            with self.assertRaises(store.ZybError): Client(ServiceSnapshot()).status()
+            client = Client(ServiceSnapshot(api_key=KEY))
             for grade in (True, -1, 13, '1'):
                 with self.subTest(grade=grade), self.assertRaises(store.ZybError): client.search(png(), grade)
             self.assertEqual(gateway.calls, [])

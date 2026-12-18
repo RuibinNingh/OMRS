@@ -9,7 +9,7 @@
 
 ## 页面结构与生命周期
 
-`main.js` 注册 `settings` 页面契约；`index.js` 在 `#st-app` 渲染七个静态分区，使用页面动作代理分发按钮、输入和变更事件。`appearance.js`、`access.js`、`ai.js`、`agent.js`、`storage.js`、`service.js` 各管理一个分区；`zuoyebang.js` 管理独立网关分区；`tuning.js` 管理数据分区的算法表单，`tuning-state.js` 保存参数范围与回执投影。进入时各区读取当前服务状态；离开时撤销事件监听和图片任务轮询，未保存的输入按原行为丢弃，不拦截切页。
+`main.js` 注册 `settings` 页面契约；`index.js` 在 `#st-app` 渲染七个静态分区，使用页面动作代理分发按钮、输入和变更事件。`appearance.js`、`access.js`、`ai.js`、`agent.js`、`storage.js`、`service.js` 各管理一个分区；`zuoyebang.js` 管理官方服务分区；`tuning.js` 管理数据分区的算法表单，`tuning-state.js` 保存参数范围与回执投影。进入时各区读取当前服务状态；离开时撤销事件监听和图片任务轮询，未保存的输入按原行为丢弃，不拦截切页。
 
 左侧导航是 `tablist`，支持方向键、Home、End、焦点移动及 `aria-selected`；上次分区保存在 `localStorage('omrs-settings-section')`，非法值回退到外观。手机端导航横向滚动，分区正文单列。通用样式在 `settings.css`，MCP 区域与其弹窗样式在 `mcp-keys.css`，均使用设计 token。除仍被测试或外部调用的标识外，旧设置 DOM 的 ID 不作为兼容契约。
 
@@ -53,9 +53,9 @@ AI 地址、模型、区域提取与分类模型、思考与知识点限制开�
 
 ## 作业帮服务
 
-`zuoyebang.js` / `zuoyebang-view.js`提供本地／外部独立网关、地址、调用Key、显式信任私网、保存、重新读取、测试已保存连接与打开面板。地址可含安全反代前缀，管理链接保留前缀且不带Key。调用 `GET/POST /api/zuoyebang/service`、`POST /api/zuoyebang/service/test`；本地为OMRS服务器的回环网关，默认8745端口，连接与地址安全契约见 `AI/zuoyebang-service.md`。
+`zuoyebang.js` / `zuoyebang-view.js` 展示只读官方地址、调用 Key、保存、清除、重新读取、连接测试和状态。调用 `GET/POST /api/zuoyebang/service`、`POST /api/zuoyebang/service/test`。连接契约见 `AI/zuoyebang-service.md`。
 
-输入为密码框，留空保存保留Key；成功后清空，清除须二次确认，离页清空输入及使在途回调失效。面板在新标签页打开，链接不带Key且使用noopener。请求失败保留编辑；运行中禁重复写入。账号观察绑定非敏感服务身份，切换或重新读取其它配置时清空旧观察，同一配置的暂态连接失败可保留最近观察。保存／清除成功发 `zuoyebang:service-changed`，录入页通过domain模块读取设置目标，不跨feature导入。
+输入为密码框，留空保存保留Key；成功后清空，清除须二次确认，离页清空输入及使在途回调失效。请求失败保留编辑；运行中禁重复写入。账号观察绑定非敏感服务身份，切换或重新读取其它配置时清空旧观察，同一配置的暂态连接失败可保留最近观察。保存／清除成功发 `zuoyebang:service-changed`，录入页通过domain模块读取设置目标，不跨feature导入。
 
 ## 数据与存储
 
@@ -75,8 +75,7 @@ AI 地址、模型、区域提取与分类模型、思考与知识点限制开�
 
 导出将全部勾选的稳定文件标识交给 `POST /api/logs/export`，通过 `core/download.js` 下载 ZIP；服务端限制单次1000份、原始总量256MiB，窗口按清单限额提前禁用超限下载。读取失败可原地重试，刷新失败保留上次列表；刷新发现所选文件缺失时移除并提示。打包失败保留勾选；导出进行中禁重复提交和关闭，离页释放弹窗、取消在途下载并使旧回调失效。关闭后再次打开使用新列表与空选择，不保存浏览器偏好。日志包含现有原文，AI 请求内容的记录开关仍在助手分区；AI维护任务文档不进入此列表。端点及文件范围见 `AI/api/queries.md` 和 `AI/api/mutations.md`。
 
-源码包也包含requirements-zuoyebang.txt和services/zuoyebang的运行源码、测试、安装与vendor清单，不扫描其它services目录；排除网关私有目录、临时目录、数据库与管理员密码。Windows打包脚本保留AI/logs，但同样排除服务运行数据；入口与限制见根README。
-
+源码包包含 requirements-zuoyebang.txt 客户端依赖清单。设置页导出及 Windows 打包均排除独立服务目录。Windows 打包保留 AI/logs。
 
 ## MCP 权限编辑
 

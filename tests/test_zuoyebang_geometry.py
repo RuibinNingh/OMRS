@@ -1,50 +1,20 @@
-"""题框解码、旋转映射、原图恢复和无匹配裁图的真实持久化回归。"""
-import base64
-import copy
-import gzip
+"""题框、旋转映射、原图恢复和无匹配裁图的真实持久化回归。"""
 import io
 import json
-import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 from PIL import Image
-from omrs.zuoyebang import jobs, source, store, service_config
+from omrs.zuoyebang import jobs, source, store
 from omrs.zuoyebang.commit import commit
-from omrs.zuoyebang.direct import decode_response, rc4
 from omrs.zuoyebang.geometry import regions, crop_bounds
-from omrs.zuoyebang.normalize import normalize_questions
-from omrs.zuoyebang.direct import UpstreamError
+from omrs.zuoyebang.normalize import normalize_questions, UpstreamError
 from tests.zuoyebang_fixtures import png, candidates
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'services/zuoyebang'))
-from zyb_gateway.vendor.direct import decode_response as gateway_decode
-
-
 class GeometryTests(unittest.TestCase):
-    def test_coordinates_use_main_key_without_body_gzip_or_tid_key(self):
-        key, tid = 'synthetic-main-key', 'synthetic-question-key'
-        def encoded(raw, secret):
-            return base64.b64encode(rc4(raw, secret)).decode()
-        page = json.dumps({'question': '原题', 'answer': []}).encode()
-        nested = encoded(encoded(gzip.compress(page), key).encode(), tid)
-        body = {'errNo': 0, 'data': {'rotateAngle': 270, 'answers': {'gzip': 1, 'encryption': 1,
-                'mainPageInfo': [nested], 'tids': [encoded(tid.encode(), key)],
-                'locs': [encoded(b'295@4@295@207@1487@207@1487@4', key)], 'angles': [encoded(b'0', key)]}}}
-        for decoder in (decode_response, gateway_decode):
-            decoded = decoder(copy.deepcopy(body), key)['data']['answers']
-            self.assertEqual(json.loads(decoded['mainPageInfo'][0])['question'], '原题')
-            self.assertEqual(decoded['locs'], ['295@4@295@207@1487@207@1487@4'])
-            self.assertEqual(decoded['angles'], ['0'])
-
-    def test_plain_encoding_and_missing_coordinates_remain_compatible(self):
-        encode = lambda value: base64.b64encode(value).decode()
-        body = {'data': {'encode': 1, 'answers': {'gzip': 1, 'mainPageInfo': [encode(gzip.compress(b'{}'))],
-                'locs': [encode(b'1@2@1@8@9@8@9@2')], 'angles': [encode(b'0')]}}}
-        for decoder in (decode_response, gateway_decode):
-            self.assertEqual(decoder(copy.deepcopy(body), 'unused')['data']['answers']['locs'][0], '1@2@1@8@9@8@9@2')
+    def test_missing_coordinates_remain_compatible(self):
         boxes, _ = regions({'data': {'answers': {}}}, candidates(), 420, 240)
         self.assertEqual([row['candidate_indices'] for row in boxes], [[0, 1], [2]])
         self.assertTrue(all('bounds' not in row for row in boxes))

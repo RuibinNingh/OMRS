@@ -23,14 +23,11 @@
 
 ## 1. 目录与依赖方向
 
-
 工作台页面的浏览器验收须检查实际滚动可达性；Playwright点击时自动滚入元素不能替代滚轮验证。`tests/e2e/zuoyebang.py` 覆盖取图即搜与自动选中首个结果、桌面双栏各自滚动（滚轮放在结果栏页头）与窄屏文档滚动，并检查加入错题本按钮进入视口。其`zuoyebang_dialog.py`按结果栏内容宽度验证单双栏预览，以及确认 AI 识别结果窗、模态分类建议和底部加入操作；窗口保持在页面宿主内，复用既有事件委托和表单监听，离页关闭模态并保留恢复标记。
 
 作业帮手机题图回归由该脚本调用zuoyebang_mobile.py，真实恢复旧版手机版的合成预览，验证重新生成期间编辑／刷新、草稿移交和旧资产保全；Node回归同时覆盖无layout字段的记录。版本与兼容规则见 `AI/frontend/zuoyebang.md`。
 
 作业帮主E2E同时验证PNG题图和SVG答案附图：只替换远程下载边界，实际执行后端验证／Chromium长图生成，并从受鉴权图片接口核对SVG着色路径确实绘入PNG，再继续识别、核对与合成题目创建。SVG安全边界与原字节保全另由 `tests/test_zuoyebang_svg.py` 验证。
-
-作业帮双服务联调用 `tests/e2e/zuoyebang_gateway_integration.py` 验证PNG原图上传、官方JPEG副本及其摘要、原坐标题框和历史原件；合成官方边界拒绝PNG，避免仅验证本地网关成功就宣称官方兼容。
 
 ```
 assets/app/
@@ -60,7 +57,7 @@ assets/app/
 
 ## 3. 路由与页面契约
 
-独立作业帮页由 `features/zuoyebang/index.js` 注册 `zuoyebang` 路由，状态、服务菜单和摄像头在同一feature挂载／清理；页面不加载后端MathJax。原图画布复用 `domain/image-crop/`，分类建议与合并复用 `domain/create-form.js`，禁止跨feature导入。真实浏览器验证左右工作台、题框交互、完整渲染与恢复，流程见 `AI/frontend/zuoyebang.md`。双项目验收 `tests/e2e/zuoyebang_gateway_integration.py` 仅替换官方网络边界，验证实际网关密钥、签名解码、原图传输、题框、核对创建与吊销。
+独立作业帮页由 `features/zuoyebang/index.js` 注册 `zuoyebang` 路由，状态、服务菜单和摄像头在同一feature挂载／清理；页面不加载后端MathJax。原图画布复用 `domain/image-crop/`，分类建议与合并复用 `domain/create-form.js`，禁止跨feature导入。真实浏览器验证左右工作台、题框交互、完整渲染与恢复，流程见 `AI/frontend/zuoyebang.md`。浏览器用例 `tests/e2e/zuoyebang.py` 和 `tests/e2e/zuoyebang_service.py` 在测试进程内模拟官方服务，覆盖搜题、核对创建与 Key 配置。
 
 - 地址形如 `#/questions`，也支持 `#/instant?practice=<card_id>&attempt=<attempt_id>`。路由用问号前的页面 ID 匹配页面，并保留查询串供页面挂载时读取；同一页面的查询串改变先经过未保存守卫，再重新挂载。`replaceQuery(query)` 供页面已通过自身选择守卫后同步当前目标地址，不重新挂载编辑器。`router.go(id)` 无异步守卫时同步切页并 `pushState` 一条历史；未登记的 id 落到仪表盘；地址无效时改写成 `#/dashboard`。
 - 地址变成非路由 hash（例如 `href="#"` 的链接）时不切页，并把地址改回当前页，保证刷新仍停在原页。
@@ -81,15 +78,13 @@ assets/app/
 
 `tests/e2e/schedule.py` 按新计划编号和题目行数验证生成后的跳转，核对暂停后提交入口和 A4 HTML 离线打印。模板单双栏、打印媒体与缩放由 `tests/smoke_a4_print.py` 验证，契约见 `AI/export.md`。
 
-双项目验收中的网关登录默认进入服务概览，从设备导入与密钥生成弹窗完成配置，吊销使用确认窗口。OMRS 侧选择候选后等待真实后端渲染；脚本兼容显式渲染和选择后自动渲染入口，前缀、原图、完整答案、人工创建及吊销断言保持。网关请求页筛选搜题后打开详情，校验原图逐字节与OMRS上传一致、完整回执含三条候选，关闭清空内容；详情JSON和原图读取也验证实际反代前缀。
-
 `tests/e2e/zuoyebang_service.py` 验证服务切换后不沿用旧账号观察。摄像头及上传取图独立于网关连接；失败时仍可保留本地原图，但搜题按钮保持禁用，不向旧服务发送搜题请求。
 
 ## 4. core 模块
 
 设置页日志导出控制器`features/settings/logs.js`随页面挂载和释放，独立拥有窗口、文件选择及请求代次；筛选视图位于`logs-view.js`。窗口读取失败不覆盖已成功的列表，关闭或离页后旧回包失效；导出复用`core/download.js`，不跨feature引用。`tests/e2e/settings_logs.py`在临时Vault和随机端口验证真实ZIP、重试、筛选外勾选、关闭竞争及双主题320／390／1440px布局。
 
-共享 `domain/zuoyebang-service.js` 负责服务身份、脱敏状态和面板链接；管理URL保留已保存的安全路径前缀，拒绝查询、凭据、编码与穿越。设置与独立作业帮页复用该契约，连接和反代约束见 `AI/zuoyebang-service.md`。
+共享 `domain/zuoyebang-service.js` 按 Key 配置状态、指纹与 revision 判断服务身份，并生成脱敏账号状态。设置与作业帮页复用同一契约。
 
 | 模块 | 接口 | 要点 |
 |---|---|---|
@@ -112,8 +107,6 @@ assets/app/
 
 反馈同 UID 历史条目由 `tests/app/feedback.test.mjs` 和 `tests/e2e/feedback.py` 验证。浏览器替换 Session 列表，真实服务提供题面和页面资源，覆盖 40 题、31 已录、9 待录与四档布局。
 
-
-
 设置页的配置读写在 `tests/app/settings.test.mjs` 用替身接口验证；MCP 密钥元数据投影同时覆盖到期边界、吊销优先、本地时间与名称转义。`tests/e2e/settings.py` 用隔离服务和真实浏览器验证「AI 识别」思考开关、助手最大输出 Token 的默认状态、保存与回读，并复核四档页面布局。
 
 `tests/e2e/mcp.py`在临时Vault同进程Web/MCP验证密钥创建、一次性明文、复制、关闭清理、吊销、到期分组及失败重试；只授予omrs:read/draft:create，密钥不进浏览器存储。SDK核对原生题图与字节后，浏览器验证来源原图和双主题桌面/手机窗口。草稿须等待入库控件就绪，截图保存到TMPDIR唯一目录。
@@ -130,13 +123,11 @@ assets/app/
 - `domain/labels/` 持有标记定义、芯片、选择器和管理弹层；写入后通过 `labels`、`questions:render`、`schedule:render`、`feedback:render`、`board:reload` 通知已挂载页面。`domain/items.js` 集中题库、练习和导出的筛选语义与到期天数；`domain/entry-date.js` 提供题库和调度共用的录入日期解析、筛选、排序与自定义草稿规则。
 - `domain/question/` 提供 Markdown / KaTeX 渲染、题目详情缓存、共享题目视图、弹窗和编辑器。渲染默认保留普通换行、空行仍按 Markdown 分段，显式「简略」偏好才合并单个换行；题库、录入预览、反馈、即时练习和展示板详情共用这条路径。题目内容或练习记录变化后，由调用方让缓存失效并重绘挂载视图。`domain/board/` 持有板列表与选板浮层，板详情经 `detail-port.js` 连接到 `features/board/runtime.js`，domain 不反向 import feature。
 
-
 其他跨页入口包括 `domain/history.js`（学习与运行记录读取、修正与通知）、`domain/exporting.js`（导出请求和下载）、`domain/scan.js`（扫描后刷新统计与 Session）。页面之间的导航与刷新由路由和 bus 协调：外壳发 `page:change`，仪表盘可发 `questions:preset`、`instant:load`、`schedule:view` 或 `feedback:session`，设置页发 `agent:config` 后由入口同步助手导航。新增跨页事件时在这里登记其来源与接收方。
 
 ## 6. E2E 旧断言适配
 
 `tests/e2e/p8_test_modules.js` 只在浏览器测试中注入：它 import 当前 ES Module，把旧测试读的 `DATA`、`SESSIONS`、`QUESTION_CACHE` 等名字映射成只读 getter，并提供少量旧调用入口。适配器等待文档就绪后从主模块脚本地址取得资源根路径，沿用同一内容版本，确保测试读取的领域单例就是应用实际使用的实例。主页面不加载该文件；新增断言应直接检查 DOM、`window.__omrs` 或 import 实际模块。
-
 
 今日推荐独立加载。共享掌握度筛选读取真实mastery，记忆预测独立。
 
@@ -164,8 +155,6 @@ PWA 的 `assets/app/pwa/sw.js` 只缓存 `/offline` 与 `/assets/_v/` 内容寻�
 
 审核草稿的题答分栏由正文具名容器查询拥有，不在控制器保存布局状态；原图占宽、窄抽屉或窗口缩放均由CSS重排。`tests/e2e/ai_review_entry.py` 在实际服务中检查999/1000px断点、空答案、多块、长公式与解析、共享滚动、输入节点／焦点／选区保持、真实保存、原图占宽及只读裁图，并通过当前版本的domain面板端口打开真实抽屉检查窄正文布局。
 
-
-
 作业帮控制器 `features/zuoyebang/zyb.js` 独立拥有取图、题框与核对生命周期。页面actions使用zuoyebang命名空间；文档级paste只在本页接管图片，卸载移除。摄像头切上传或离页立即释放，取帧和剪贴板校验页面／输入代次。`zyb-paper.js` 在skip子树渲染原图SVG题框，通过共享控制器移动／缩放，原始尺寸与同源受鉴权图片URL来自搜索记录。
 
 来源模式、搜题ID、逐题草稿、渲染引用、题框修订、编辑版本、任务及提取快照保存到sessionStorage；原图由后端私有归档恢复，字节和凭据不存浏览器。`zyb-restore.js` 校验挂载代次；串行渲染只继续最后选择，缓存读取离页后可由新挂载恢复。AI结果按render_id／编辑版本合并。题框缺失保留候选，有框无匹配可创建原像素裁图，随后复用识别和幂等入库。真实HTTP／Chromium路径与八档审计见 `tests/e2e/zuoyebang.py` 和 `AI/environment.md`。
@@ -173,7 +162,6 @@ PWA 的 `assets/app/pwa/sw.js` 只缓存 `/offline` 与 `/assets/_v/` 内容寻�
 `tests/app/create-zyb.test.mjs`覆盖视频原始尺寸取帧、无可用帧、空编码结果、编码期间取消及摄像头权限边界。摄像头开启和本地拍摄不以网关在线为前提；图片在网关就绪后才提交搜索。
 
 作业帮 `zyb-text.js` 复用题目领域Markdown／KaTeX渲染，独立管理正文显示和图片占位符映射；映射用WeakMap绑定当前section，刷新或切题从真实正文重新生成。section.view随逐题草稿保存，但不增加编辑版本，不参与提交。`tests/app/zyb-text.test.mjs` 与主E2E调用的 `tests/e2e/zuoyebang_text.py` 验证编辑、恢复和完整正文提交；已入库草稿仅恢复显示偏好，不能覆盖正式正文。
-
 
 助手页面的回归与状态契约见 `AI/frontend/assistant.md`。
 

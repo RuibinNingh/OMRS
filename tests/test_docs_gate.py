@@ -15,9 +15,8 @@ class DocsGateTests(unittest.TestCase):
             root = Path(temp)
             public = ["AI/README.md", "AI/data/storage.md", "AI/training/records/sample.md",
                       "AI/plans/README.md", "AI/plans/sample/plan.md", "AI/plans/sample/progress.md",
-                      "services/zuoyebang/docs/nested/api.md",
                       "assets/vendor/katex/README.md", "README.md", "AGENTS.md"]
-            private = ["AI/.secret.md", "AI/logs/private.md", "AI/omrs_work/private.md", "AI/plans/archive/old.md",
+            private = ["services/zuoyebang/docs/nested/api.md", "AI/.secret.md", "AI/logs/private.md", "AI/omrs_work/private.md", "AI/plans/archive/old.md",
                        "services/zuoyebang/private/secret.md", "services/zuoyebang/.state/secret.md",
                        "assets/vendor/node_modules/private.md"]
             for name in public + private:
@@ -46,23 +45,6 @@ class DocsGateTests(unittest.TestCase):
             self.assertEqual(len(problems), 2)
             self.assertIn("omrs/missing.py", problems[0])
             self.assertIn("services/missing/main.py", problems[1])
-
-    def test_service_docs_accept_service_root_and_repository_root_references(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            service = root / "services/zuoyebang"
-            (service / "assets").mkdir(parents=True)
-            (service / "assets/panel.js").write_text("export {};\n", encoding="utf-8")
-            (root / "omrs").mkdir()
-            (root / "omrs/server.py").write_text("pass\n", encoding="utf-8")
-            doc = service / "README.md"
-            doc.write_text("`assets/panel.js::mount()`\n`omrs/server.py`\n"
-                           "`tests/missing.py::test_missing`\n", encoding="utf-8")
-            with patch.object(check_docs, "ROOT", temp):
-                problems, _ = check_docs.check_file(str(doc))
-            self.assertEqual(len(problems), 1)
-            self.assertIn("tests/missing.py", problems[0])
-
 
 def task_log(topic="current", state="已交付"):
     return (f"# 2026-10-20 合成任务\n\n> **任务**\n> - 标识：{topic}\n> - 状态：{state}\n\n"

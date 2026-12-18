@@ -153,4 +153,4 @@ POST `/api/schedule-banner`可用reminder_id选择素材，并以enabled/expecte
 
 POST /share-target 未经 Service Worker 接管时返回 303，跳转录入页并提示重新选图，不写题库。
 
-脱敏源码导出按登记目录与文件白名单收集，排除 tools 目录和私有运行数据。
+脱敏源码导出按登记目录与文件白名单收集，排除 services、tools 目录和私有运行数据。

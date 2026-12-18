@@ -144,7 +144,7 @@
 | POST | `/api/session/pause` | `AI/api.md`、`AI/api/boards.md`、`AI/ledger.md` |
 | POST | `/api/session/resume` | `AI/api.md`、`AI/api/boards.md`、`AI/ledger.md` |
 | GET | `/api/sessions` | `AI/api/queries.md`、`AI/changelog.md` |
-| GET | `/api/source/export` | `AI/api/extensions.md`、`AI/api/mutations.md`、`AI/api/queries.md`等 |
+| GET | `/api/source/export` | `AI/api/mutations.md`、`AI/api/queries.md`、`AI/changelog.md`等 |
 | GET | `/api/stats` | `AI/api.md`、`AI/api/queries.md`、`AI/changelog.md`等 |
 | GET | `/api/status` | `AI/api/queries.md`、`AI/frontend/settings.md`、`AI/frontend/shell.md`等 |
 | GET | `/api/taxonomy` | `AI/api/queries.md`、`AI/frontend/create.md` |
@@ -153,17 +153,15 @@
 | POST | `/api/uploads/complete` | `AI/api.md` |
 | POST | `/api/uploads/start` | `AI/api.md` |
 | POST | `/api/workspace/scan` | `AI/api/mutations.md`、`AI/ledger.md` |
-| POST | `/api/zuoyebang/account` | `AI/zuoyebang.md` |
 | POST | `/api/zuoyebang/commit` | `AI/zuoyebang.md` |
 | GET | `/api/zuoyebang/history` | `AI/zuoyebang.md` |
 | GET | `/api/zuoyebang/image` | `AI/zuoyebang.md` |
 | GET | `/api/zuoyebang/job` | `AI/zuoyebang.md` |
 | POST | `/api/zuoyebang/jobs` | `AI/zuoyebang.md` |
-| POST | `/api/zuoyebang/profile` | `AI/zuoyebang.md` |
 | GET | `/api/zuoyebang/record` | `AI/zuoyebang.md` |
-| GET/POST | `/api/zuoyebang/service` | `AI/frontend/settings.md`、`AI/zuoyebang-service.md`、`AI/zuoyebang.md` |
-| POST | `/api/zuoyebang/service/test` | `AI/frontend/settings.md`、`AI/zuoyebang-service.md`、`AI/zuoyebang.md` |
-| GET | `/api/zuoyebang/status` | `AI/zuoyebang-service.md`、`AI/zuoyebang.md` |
+| GET/POST | `/api/zuoyebang/service` | `AI/frontend/settings.md`、`AI/zuoyebang.md` |
+| POST | `/api/zuoyebang/service/test` | `AI/frontend/settings.md`、`AI/zuoyebang.md` |
+| GET | `/api/zuoyebang/status` | `AI/zuoyebang.md` |
 | GET | `/index.html` | `AI/api/queries.md` |
 | GET | `/login` | `AI/api/queries.md`、`AI/frontend/shell.md`、`AI/security.md` |
 

@@ -9,15 +9,12 @@ from .. import vault_lifecycle as lifecycle
 from ..locking import write_lock
 from . import store
 
-DEFAULT_URL = 'http://127.0.0.1:8745'
+OFFICIAL_URL = 'https://home.ruibin-ningh.top:8472/zuoyebang'
 
 
 @dataclass(frozen=True)
 class ServiceSnapshot:
-    mode: str = 'local'
-    base_url: str = DEFAULT_URL
     api_key: str = field(default='', repr=False)
-    allow_private_targets: bool = False
     revision: str = ''
     generation: int = 0
 
@@ -27,11 +24,10 @@ class ServiceSnapshot:
 
 
 def _validate(raw):
-    from .targets import parse_target
     if not isinstance(raw, dict) or set(raw) - {'mode', 'base_url', 'api_key', 'allow_private_targets', 'revision'}:
         raise store.ZybError('作业帮私有配置结构不合法', 'service_config')
-    value = ServiceSnapshot(**raw)
-    parse_target(value.mode, value.base_url, value.allow_private_targets)
+    # 旧配置只读取调用密钥和版本，加载时不改写文件。
+    value = ServiceSnapshot(api_key=raw.get('api_key', ''), revision=raw.get('revision', ''))
     if not isinstance(value.api_key, str) or len(value.api_key) > 4096 or any(
             ord(c) < 33 or ord(c) > 126 for c in value.api_key):
         raise store.ZybError('服务密钥不合法', 'service_config')
@@ -56,8 +52,7 @@ def snapshot(vault):
             value = ServiceSnapshot()
         except (OSError, ValueError, TypeError):
             raise store.ZybError('作业帮私有配置不可读取，请检查受限文件', 'service_config') from None
-        return ServiceSnapshot(**{name: getattr(value, name) for name in (
-            'mode', 'base_url', 'api_key', 'allow_private_targets', 'revision')}, generation=generation)
+        return ServiceSnapshot(api_key=value.api_key, revision=value.revision, generation=generation)
 
 
 def assert_current(vault, expected):
@@ -67,9 +62,8 @@ def assert_current(vault, expected):
 
 
 def project(value):
-    return {name: getattr(value, name) for name in ('mode', 'base_url', 'allow_private_targets', 'revision')} | {
-        'api_key_configured': bool(value.api_key), 'api_key_fingerprint': value.api_key_fingerprint,
-        'panel_url': value.base_url.rstrip('/') + '/'}
+    return {'official_url': OFFICIAL_URL, 'revision': value.revision,
+            'api_key_configured': bool(value.api_key), 'api_key_fingerprint': value.api_key_fingerprint}
 
 
 def public(vault):
@@ -77,7 +71,7 @@ def public(vault):
 
 
 def save(vault, data):
-    if not isinstance(data, dict) or set(data) - {'mode', 'base_url', 'api_key', 'allow_private_targets', 'clear_api_key'}:
+    if not isinstance(data, dict) or set(data) - {'api_key', 'clear_api_key'}:
         raise store.ZybError('作业帮服务配置包含不允许的字段', 'service_config')
     if 'clear_api_key' in data and type(data['clear_api_key']) is not bool or data.get('clear_api_key') and data.get('api_key'):
         raise store.ZybError('清除密钥参数不合法或与新密钥冲突', 'service_config')
@@ -85,12 +79,8 @@ def save(vault, data):
         raise store.ZybError('服务密钥必须为字符串', 'service_config')
     with lifecycle.lease(vault), write_lock():
         old = snapshot(vault)
-        raw = {name: getattr(old, name) for name in ('mode', 'base_url', 'api_key', 'allow_private_targets')}
-        raw.update({key: value for key, value in data.items() if key in raw and (key != 'api_key' or value)})
-        if data.get('clear_api_key') is True:
-            raw['api_key'] = ''
-        raw['base_url'] = raw['base_url'].rstrip('/') if isinstance(raw['base_url'], str) else raw['base_url']
-        raw['revision'] = uuid.uuid4().hex
+        key = '' if data.get('clear_api_key') else data.get('api_key') or old.api_key
+        raw = {'api_key': key, 'revision': uuid.uuid4().hex}
         _validate(raw)
         lifecycle.atomic_json(str(store.root(vault) / 'service.json'), raw)
         return public(vault)

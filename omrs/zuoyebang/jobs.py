@@ -13,8 +13,7 @@ from .. import uploads, vault_lifecycle as lifecycle
 from ..locking import write_lock
 from . import store, service_config, source as source_image
 from .gateway import GatewayClient
-from .direct import UpstreamError
-from .normalize import normalize_questions
+from .normalize import UpstreamError, normalize_questions
 from .geometry import regions, crop_bounds
 from .html import candidate_html
 from .render import render_documents
@@ -214,7 +213,7 @@ def start_job(vault, kind, data):
         config = service_config.snapshot(vault)
         if kind == 'search':
             if not config.api_key:
-                raise store.ZybError('请先在设置中配置作业帮网关调用密钥', 'gateway_unconfigured', 503)
+                raise store.ZybError('请先在设置中配置作业帮官方服务调用密钥', 'gateway_unconfigured', 503)
             reference = data.get('image')
             if isinstance(reference, dict):
                 uploaded = uploads.resolve(vault, reference, purpose='zuoyebang')

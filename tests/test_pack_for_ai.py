@@ -27,9 +27,9 @@ class PackForAITests(unittest.TestCase):
         excluded = ["错题/private.md", "临时/private.md", "Task/private.md", "tool/private.py",
                     "unused/private.md", "logs/private.md", ".omrs-maintenance/state.json",
                     "assets/.omrs/state.json", "OMRS-EXP-synthetic.html", "SOURCE_EXPORT_MANIFEST.txt",
-                    "services/zuoyebang/private/account.json", "services/zuoyebang/.state/token.json",
+                    "services/zuoyebang/zyb_gateway/server.py", "services/zuoyebang/private/account.json", "services/zuoyebang/.state/token.json",
                     ".venv/omrs-service-e2e/checks.json", "AI/omrs_work/private.md"]
-        allowed = ["AGENTS.md", "AI/README.md", "AI/data/storage.md", "AI/training/README.md",
+        allowed = ["AGENTS.md", "AI/README.md", "AI/data/storage.md", "AI/drafts.md",
                    "AI/logs/2026-10-16_synthetic.md", "omrs/source_export.py", "assets/app/main.js"]
         for name in excluded:
             self.assertFalse(copied(name), name)

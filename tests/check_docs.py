@@ -67,8 +67,7 @@ def _public_docs(directory, excluded=()):
 
 def doc_targets():
     docs = _public_docs(AI_DIR, ("logs", "plans", "omrs_work"))
-    for directory in ("services/zuoyebang",
-                      "assets/vendor", "Skills"):
+    for directory in ("assets/vendor", "Skills"):
         docs += _public_docs(os.path.join(ROOT, directory))
     roots = [os.path.join(ROOT, name) for name in ("README.md", "AGENTS.md")
              if os.path.isfile(os.path.join(ROOT, name))]
@@ -133,10 +132,7 @@ def check_file(path):
             seen[key] = i
     for m in ([] if is_plan_doc(path) else PATH_RE.finditer(text)):
         reference = m.group(1)
-        roots = [ROOT]
-        if name.startswith("services/"):
-            roots.insert(0, os.path.join(ROOT, *name.split("/")[:2]))
-        if not any(os.path.exists(os.path.join(root, reference)) for root in roots):
+        if not os.path.exists(os.path.join(ROOT, reference)):
             problems.append(f"{name}: 引用了不存在的文件 `{reference}`")
     if module:
         head = "\n".join(lines[:15])

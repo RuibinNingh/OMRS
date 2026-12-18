@@ -165,7 +165,6 @@ MCP新题SVG作为独立配图保存在草稿库的blocks.svg_data（BLOB）与s
 
 `错题/.omrs/drafts/` 的 drafts.db 独立于 Ledger，包含 images、conv_images、drafts、blocks、draft_images、commit_operations、draft_jobs 与 cleanup_candidates；图片按 hash 保存，事件追加到 events.jsonl。聊天上传按来源整理 JPEG，MCP 完整图片保留原字节。revision、来源完整性、清理状态 通过增量迁移添加。字段、来源恢复和入库恢复以 `AI/drafts.md` 为准；只有通过产生带 `_draft` 追溯信息的题目创建提交。
 
-
 ## 9. 系统运行记录 `runtime.db`
 
 `错题/.omrs/runtime.db` 独立保存 MCP 工具调用，首次调用才建库；读接口只读，学习修正与状态还原不影响调用事实。存储字段、白名单摘要、生命周期、启动中断恢复与草稿关联统一见 `AI/runtime.md`。
@@ -176,11 +175,9 @@ MCP新题SVG作为独立配图保存在草稿库的blocks.svg_data（BLOB）与s
 
 ## 11. 作业帮 `错题/.omrs/zuoyebang/`
 
-`service.json` 保存mode/base_url/api_key/allow_private_targets/revision，目录0700、原子JSON文件0600；密钥最多4096个可见ASCII字符，空字符串保存表示保留，显式clear_api_key清除。revision每次成功保存更新，GET仅返回已配置状态与12位SHA256指纹，不返回密钥；它与通用config.json隔离。新服务的设备、账号、扫码、观察及HTTP审计由独立网关持有，不迁移旧session.json/qr-login.json/observations.json/session-events.jsonl，也不将它们用于正常搜题。私有配置及来源不进入源码包或普通响应，详见 `AI/zuoyebang-service.md`。
+`service.json` 仅保存 api_key 与 revision，目录 0700、原子文件 0600。Key 最多 4096 个可见 ASCII 字符，保存留空表示保留，显式 clear_api_key 清除。每次保存更新 revision。公开投影包含官方地址、revision、是否配置与密钥 SHA-256 前 12 位。详见 `AI/zuoyebang-service.md`。
 
-base_url可带安全反代路径前缀，磁盘字段与原契约兼容。网关源码在services/zuoyebang，生产私有目录在仓库外；它的数据库与设备文件不由OMRS整库备份或Ledger重放，备份网关需停其进程并保全完整私有目录。
-
-网关私有 `gateway.sqlite3` 的 `search_details` 以 `history_id` 外键关联请求记录，保存已校验的上传原字节BLOB、年级、原图类型／尺寸／字节数／SHA256和客户端实际返回的完整已解码JSON回执；不保存请求认证头、设备会话、账号凭据或异常原文。新表自动创建，既有历史行不补造详情。请求与详情原子写入，历史删除级联清理图片与结果；默认历史最多30天／10000条，详情内容合计256MiB，容量超限只移除较早详情并保留元数据。读取和审计写入都执行清理，SQLite逻辑删除复用空闲页，不承诺立即缩小文件。完整契约见 `AI/zuoyebang-service.md`。
+旧服务配置中的 mode、base_url 和 allow_private_targets 读取时忽略。读取不改写文件，下一次显式保存仅写入两个有效字段。设备和账号会话由外部服务管理。
 
 `search-<id>/record.json` 保存配对候选、原始来源、image元数据、regions原像素多边形／外接框／候选索引及rotation。成功搜索另存0600的source.bin原字节；EXIF方向不为1时增加source-preview.png，移除EXIF但不转置像素。读取校验SHA，旧记录可无image／regions。临时上传引用仍1小时有效，已归档原图不依赖引用续期。
 
