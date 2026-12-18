@@ -163,8 +163,7 @@
 | `omrs/analytics.py`、`omrs/stats.py`、报告指标 | `AI/api.md`、`AI/frontend/records.md`；持久化或导出格式变化同时更新 `AI/data.md` |
 | `omrs/reports.py`、报告托管 | `AI/api.md`、`AI/data.md`、`AI/frontend/records.md` |
 | `omrs/agent/`、`omrs/llm/`、AI 助手的权限与工具 | `AI/agent.md`，接口变化同时更新 `AI/api.md`，权限边界同时更新 `AI/security.md` |
-| `omrs/trainpanel.py` | `AI/api.md`、`AI/data.md` |
-| `omrs/drafts.py`、AI 草稿区存储与只读接口 | `AI/drafts.md`，接口变化同时更新 `AI/api.md` |
+| `omrs/drafts.py`、`omrs/draft_*.py`、AI 草稿存储与读写接口 | `AI/drafts.md`，接口变化同时更新 `AI/api.md` |
 | `omrs/ai_review.py`、`omrs/http/ai_review.py`、统一 AI 业务写审批与历史 | `AI/ai-review.md`，接口变化同时更新 `AI/api.md`，存储与权限变化同时更新 `AI/data.md`、`AI/security.md` |
 | `omrs/question_update.py`、`omrs/question_update_journal.py`、`omrs/mcp/question_write.py`、审核后正式改题 | `AI/ai-review.md`、`AI/mcp.md`、`AI/ledger.md`，存储变化同时更新 `AI/data.md` |
 | `omrs/locking.py`、`omrs/cli.py` 的服务器线程模型 | `AI/api.md`（并发与写锁） |
@@ -172,7 +171,7 @@
 | `omrs/security.py`、`omrs/path_safety.py`、访问控制 | `AI/security.md`，接口变化同时更新 `AI/api.md` |
 | `omrs/backup_store.py`、`omrs/vault_lifecycle.py`、全库备份与恢复 | `AI/backup.md`、`AI/environment.md`，接口变化同时更新 `AI/api.md` |
 | `omrs/config_repository.py`、活动配置与调参重算 | `AI/data.md`、`AI/ledger.md`、`AI/algorithm.md` |
-| `omrs/inbox_commit.py`、`omrs/creation_operation.py`、逐卡创建回执 | `AI/inbox.md`、`AI/data.md`，接口变化同时更新 `AI/api.md` |
+| `omrs/creation_operation.py`、创建回执 | `AI/ledger.md`、`AI/data.md`，接口变化同时更新 `AI/api.md` |
 | CSV、Ledger、Markdown、配置或持久化格式 | `AI/data.md`、必要时 `AI/ledger.md` |
 | `omrs/exporting.py`、`omrs/export_fonts.py`、`omrs/export_templates/`、导出入口 | `AI/export.md`，接口变化同时更新 `AI/api.md` |
 | `assets/vendor/fonts/` | `AI/export.md`、`AI/frontend/design-system.md`；来源与许可同时维护字体目录 README 与 manifest |
@@ -191,10 +190,8 @@
 | `assets/app/features/assistant/` | `AI/frontend/assistant.md`（AI 助手页与 AI 侧栏）|
 | `assets/app/features/palette/` | `AI/frontend/shell.md`（命令面板）|
 | `assets/app/features/settings/` | `AI/frontend/settings.md` |
-| `assets/app/features/create/` | `AI/frontend/create.md`，流程细节同时更新 `AI/inbox.md` |
+| `assets/app/features/create/` | `AI/frontend/create.md` |
 | `assets/app/features/zuoyebang/` | `AI/frontend/zuoyebang.md`，流程与接口同时更新 `AI/zuoyebang.md` |
-| `assets/app/features/trainpanel/`、`assets/app/trainpanel.html` | `AI/frontend/trainpanel.md` |
-| `assets/app/features/annotate/`、`assets/app/annotate.html`、`omrs/annotate.py` | `AI/frontend/annotate.md`，接口变化同时更新 `AI/api.md`，存储变化同时更新 `AI/data.md` |
 | `assets/app/features/data/` | `AI/frontend/records.md`（数据复盘）|
 | `assets/app/features/history/` | `AI/frontend/records.md`（历史记录）|
 | `assets/app/features/schedule/` | `AI/frontend/review.md`（复习调度）|

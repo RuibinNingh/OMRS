@@ -482,7 +482,7 @@ class MCPProtocolTests(unittest.TestCase):
                                                 timeout=5) as response:
                         self.assertEqual(response.read(), raw)
                 stored = drafts.get_draft(self.server.vault, first["draft_id"], readonly=True)
-                self.assertEqual(stored["training_tasks"], [])
+                self.assertNotIn("training_tasks", stored)
                 self.assertEqual(stored["jobs"], [])
 
                 concurrent_payload = {**payload, "request_id": "req-images-concurrent"}

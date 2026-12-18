@@ -7,7 +7,7 @@
 > - 必跑测试：`tests/test_adaptive_replay.py`、`tests/test_history_projection.py`、`tests/test_sessions_feedback.py`、`tests/test_ledger_concurrency.py`、`tests/test_content_integrity.py`、`tests/test_agent_tools.py`、`tests/test_data_runtime.py`
 > - 相关：`AI/data.md`、`AI/frontend/records.md`、`AI/agent.md`
 
-> 题目结构化元数据、反馈、记忆状态与 Session 以 `错题/.omrs/ledger.db` 为事实源；运行时读 SQL；兼容 CSV 仅按需导出或备份时生成，启动与扫描不生成，也可作首次迁移输入。展示板、助手对话、草稿、收件箱和标注集使用独立存储，不由 Ledger 重放，见 `AI/data.md`。
+> 题目结构化元数据、反馈、记忆状态与 Session 以 `错题/.omrs/ledger.db` 为事实源；运行时读 SQL；兼容 CSV 仅按需导出或备份时生成，启动与扫描不生成，也可作首次迁移输入。展示板、助手对话、草稿使用独立存储，不由 Ledger 重放，见 `AI/data.md`。
 
 `omrs/feedback.py` 在反馈事务提交后追加`FEEDBACK`诊断，包含稳定题目身份与commit_id；无效条目、幂等复用及回滚不追加成功诊断。日志写入或清理失败不回滚已提交反馈，也不改变接口成功结果；日志不能替代Ledger回执，崩溃后不靠日志重放反馈。容量与故障提示见 `AI/data.md`「日志文件」，回归用 `tests/test_logging.py`。
 
@@ -172,7 +172,7 @@ Session 创建时绑定稳定 `question_id`；普通旧 `session.create` 以创�
 
 手动触发入口：`POST /api/workspace/scan`。
 
-扫描排除收件箱和作业帮尚无创建事实的预留 question_id；已写出的中间 Markdown 不作为 question.create_external 抢先入账。作业帮创建使用 CreationOperation 与同事务 op_results，来源记录含 `_inbox.zuoyebang_render_id`，actor 为 zuoyebang；回执发布中断后用户从原渲染记录重试，只恢复原身份。普通创建分配 UID 时同时跳过这类预留，协议见 `AI/zuoyebang.md` §4。
+扫描排除作业帮尚无创建事实的预留 question_id；已写出的中间 Markdown 不作为 question.create_external 抢先入账。作业帮创建使用 CreationOperation 与同事务 op_results，来源记录含 `_inbox.zuoyebang_render_id`，actor 为 zuoyebang；回执发布中断后用户从原渲染记录重试，只恢复原身份。普通创建分配 UID 时同时跳过这类预留，协议见 `AI/zuoyebang.md` §4。
 
 ---
 
@@ -194,7 +194,7 @@ Session 创建时绑定稳定 `question_id`；普通旧 `session.create` 以创�
 
 ## 8. 恢复边界
 
-Ledger 的 `state.restore` 可恢复目标节点的题目结构化状态、熟练度、调度、Session 和统计；它不重写 Markdown 正文，也不恢复展示板、助手、草稿、收件箱或标注集的独立存储。
+Ledger 的 `state.restore` 可恢复目标节点的题目结构化状态、熟练度、调度、Session 和统计；它不重写 Markdown 正文，也不恢复展示板、助手、草稿的独立存储。
 
 Markdown 正文另按 §10 入账：
 
@@ -218,7 +218,7 @@ Markdown 正文另按 §10 入账：
 
 ### 从本机可靠副本补回历史正文
 
-`python3 omrs_engine.py --vault /path/to/vault content-recover --manifest /private/manifest.json` 默认只核验并输出 JSON，不写数据库、不初始化配置、收件箱或旧 Schema。加 `--apply` 后，`omrs/content_recovery.py` 在生命周期租约、写锁和同一 SQLite 写事务内补入缺失 blob，并追加一条带清单哈希的 `question.content_backfill`。已有正确版本直接跳过，重复运行不新增提交；已有损坏 blob、原始提交哈希损坏、身份或引用不一致时拒绝整批。任何事务故障全部回滚。命令不会修改当前 Markdown、元数据、学习状态、Session 或旧提交；已归档题也按稳定身份补回。待恢复 journal 或缺失正文引用索引时拒绝执行，先完成正常恢复或核查。
+`python3 omrs_engine.py --vault /path/to/vault content-recover --manifest /private/manifest.json` 默认只核验并输出 JSON，不写数据库、不初始化配置或旧 Schema。加 `--apply` 后，`omrs/content_recovery.py` 在生命周期租约、写锁和同一 SQLite 写事务内补入缺失 blob，并追加一条带清单哈希的 `question.content_backfill`。已有正确版本直接跳过，重复运行不新增提交；已有损坏 blob、原始提交哈希损坏、身份或引用不一致时拒绝整批。任何事务故障全部回滚。命令不会修改当前 Markdown、元数据、学习状态、Session 或旧提交；已归档题也按稳定身份补回。待恢复 journal 或缺失正文引用索引时拒绝执行，先完成正常恢复或核查。
 
 清单为 `{"version":1,"items":[{"question_id":"OP-000001","hash":"<64位小写SHA256>","first_referenced_seq":2,"file":"blobs/version.md"}]}`。原始提交必须确实引用该题的哈希，且序号与可重建索引的首次引用一致。文件以清单目录为根，接受内部相对普通文件路径，拒绝越界和符号链接。按历史文本读取规则转换 CRLF/CR 为 LF 后，正文哈希和 YAML `_omrs_id` 必须同时匹配。清单最多 2 MiB、100 个不同哈希，单批正文最多 16 MiB；大批次显式拆分。正文和原始来源路径只留本机私有材料，审计提交与 CLI 回执不包含它们。引用抽取由 `ledger.content_ref_pairs()` 供索引、盘点和补回共同使用。回归入口为 `tests/test_content_recovery.py`。
 

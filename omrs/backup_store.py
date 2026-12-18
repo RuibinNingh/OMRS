@@ -304,11 +304,17 @@ def prepare_import(vault, payload, filename="backup.zip"):
                 with archive.open(info) as source, open(destination, "xb") as target:
                     shutil.copyfileobj(source, target, 1024 * 1024)
         has_manifest = _validate_manifest(staging)
+        # 先验证完整的原始清单，仅在隔离暂存树中剔除已下线数据。
+        data = Path(staging) / "错题" / ".omrs"
+        for name in ("inbox", "inbox.db", "annotate", "training", "trainpanel", "boxdetect"):
+            retired = data / name
+            if retired.is_dir():
+                shutil.rmtree(retired)
+            elif retired.exists():
+                retired.unlink()
         _normalize_databases(staging)
         from .config_repository import initialize
-        from .inbox_commit import recover_pending
         initialize(staging)
-        recover_pending(staging)
         from .indexing import build_index
         count = len(build_index(staging))
         preview = {"filename": os.path.basename(filename), "files": len(entries), "bytes": total,
@@ -446,10 +452,6 @@ def restore(vault, identity, confirm=False):
     with exclusive(vault), write_lock():
         if state["generation"] != generation(vault):
             raise ValueError("题库已变化，请重新预检备份")
-        from .traincontrol import registration, Controller
-        managed = registration(vault)
-        if managed and (Controller(managed).state().get("operation") or {}).get("state") == "running":
-            raise ValueError("受管检测操作进行中，请完成后再恢复题库")
         if os.path.exists(journal_path):
             raise ValueError("已有恢复尚未收束")
         if _identity(new) != state["staging_identity"] or _tree_digest(new) != state["staging_digest"]:

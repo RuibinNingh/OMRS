@@ -2,10 +2,10 @@ import { imageValue } from '../../core/uploads.js';
 /** 草稿审核控制器：一次只写一份草稿，失败时保留本地编辑。 */
 import { get, post } from '../../core/api.js';
 import { morph } from '../../core/dom.js';
-import { currentDraftCounts, consumeDraftTarget, publishDraftChange, selectedDraftId, selectDraftId } from '../../domain/drafts.js';
+import { currentDraftCounts, consumeDraftTarget, publishDraftChange, selectedDraftId, selectDraftId, watchDraftImages } from '../../domain/drafts.js';
 import { toast } from '../../ui/toast.js';
 const notify = (message, kind = 'info') => toast(message, { kind });
-import { csvValues, draftProblems, editTraining, editValue, imageSha, imageUrl, trainingBoxPayload, updatePayload, commitProblem } from './drafts-state.js';
+import { csvValues, draftProblems, editValue, imageSha, imageUrl, updatePayload, commitProblem } from './drafts-state.js';
 import { draftsView } from './drafts-view.js';
 import { notifyHistoryChanged } from '../../domain/history.js';
 import { reloadData } from '../../domain/data.js';
@@ -27,10 +27,11 @@ export function createDrafts(root, ctx, options = {}) {
   const host = root.querySelector('#ib-stage-drafts');
   const state = { list: [], listLoaded: false, listError: '', filter: 'pending', selectedId: null,
     draft: null, value: null, saved: '', detailLoaded: true, detailError: '', dirty: false,
-    busy: false, message: '', conflict: false, counts: currentDraftCounts(), training: {}, trainingSaved: '{}',
+    busy: false, message: '', conflict: false, counts: currentDraftCounts(),
     canvasSha: null, canvasMode: 'body', selectedBlock: null, drawSection: '题目', job: null,
     workspaceMode: 'review', editingBlock: null, fieldsEditing: false, queueOpen: false, embedded: options.embedded, single: options.single };
   let alive = true, listRequest = 0, detailRequest = 0;
+  const stopImages = watchDraftImages(host);
   const jobs = createDraftJobPolling(root, state, { isAlive: () => alive, loadDetail, paint, responseError });
   const canvas = createDraftCanvasControl(host, state, { markChanged, paint, block });
   const blocks = createDraftBlockActions(host, state, { isAlive: () => alive, block, paint, markChanged, canvas });
@@ -43,8 +44,7 @@ export function createDrafts(root, ctx, options = {}) {
     void paintDraftCrops(host, state.value);
   }
   function dirty() {
-    state.dirty = Boolean(state.value && (JSON.stringify(state.value) !== state.saved
-      || JSON.stringify(state.training) !== state.trainingSaved));
+    state.dirty = Boolean(state.value && JSON.stringify(state.value) !== state.saved);
     state.message = ''; state.conflict = false;
   }
   function markChanged() { dirty(); paint(); }
@@ -56,16 +56,10 @@ export function createDrafts(root, ctx, options = {}) {
     }
     state.draft = draft;
     state.value = editValue(draft); state.saved = JSON.stringify(state.value);
-    state.training = editTraining(draft); state.trainingSaved = JSON.stringify(state.training);
     state.dirty = false; state.message = message; state.conflict = conflict;
     state.detailLoaded = true; state.detailError = '';
     const shas = (draft?.source_images || []).map(imageSha);
     if (!shas.includes(state.canvasSha)) state.canvasSha = shas[0] || null;
-    const source = (draft?.source_images || []).find(image => imageSha(image) === state.canvasSha);
-    const task = (draft?.training_tasks || []).find(row => row.image_sha === state.canvasSha);
-    const hasBodyImage = state.value?.blocks.some(row => row.kind === 'image' && row.image_sha === state.canvasSha);
-    if (state.canvasMode === 'training' && (!task || (!source?.train && !task.force_crop && hasBodyImage))) state.canvasMode = 'body';
-    if (draft?.status === 'done' && task?.force_crop && !hasBodyImage) state.canvasMode = 'training';
     if (draft?.status === 'cropping' && state.canvasSha) {
       state.selectedBlock = state.value.blocks.find(row => row.kind === 'image' && row.image_sha === state.canvasSha && !row.box)?.id || state.selectedBlock;
     }
@@ -135,7 +129,6 @@ export function createDrafts(root, ctx, options = {}) {
       if (!result.ok) return false;
       if (choice === 'discard') {
         state.value = editValue(state.draft); state.saved = JSON.stringify(state.value);
-        state.training = editTraining(state.draft); state.trainingSaved = JSON.stringify(state.training);
         state.dirty = false; canvas.refresh(); paint();
       }
       return true;
@@ -250,21 +243,6 @@ export function createDrafts(root, ctx, options = {}) {
     canvas.refresh();
     markChanged();
   }
-  async function retryTraining() {
-    if (!state.draft || state.draft.status !== 'done' || state.busy) return false;
-    if (state.dirty && !await save()) return false;
-    state.busy = true; paint();
-    try {
-      const result = await post('/api/drafts/commit', { id: state.draft.id, revision: state.draft.revision });
-      if (!alive) return false;
-      if (!result.ok || !result.data?.draft) return showError(result, '重试训练登记');
-      setDraft(result.data.draft); publishDraftChange([state.draft.id]);
-      const training = result.data.training || {};
-      state.message = training.failed?.length ? '仍有训练图登记失败，请查看任务错误。'
-        : training.pending?.length ? '仍有训练图待补有效框，暂未完成登记。' : '训练登记已完成'; paint();
-      return true;
-    } finally { state.busy = false; paint(); }
-  }
   async function cleanup() {
     if (state.busy || !await confirmDraftCleanup()) return;
     state.busy = true; paint();
@@ -289,24 +267,11 @@ export function createDrafts(root, ctx, options = {}) {
         const result = await post('/api/drafts/update', updatePayload(state.draft, state.value));
         if (!alive) return false;
         if (!result.ok || !result.data?.draft) return showError(result, '保存正文');
-        const previousTraining = JSON.parse(state.trainingSaved);
-        const changedTraining = Object.fromEntries(Object.entries(state.training).filter(([taskId, boxes]) =>
-          JSON.stringify(boxes) !== JSON.stringify(previousTraining[taskId] || [])));
         state.draft = result.data.draft;
         const previousValue = state.value;
         state.value = editValue(state.draft); blocks.remapEditing(previousValue);
         state.saved = JSON.stringify(state.value);
-        state.training = { ...editTraining(state.draft), ...changedTraining };
-        state.trainingSaved = JSON.stringify(editTraining(state.draft));
         dirty(); canvas.refresh(); paint();
-      }
-      const trainingBoxes = trainingBoxPayload(state.draft, state.training, state.trainingSaved);
-      if (trainingBoxes.length) {
-        const result = await post('/api/drafts/boxes', { id: state.draft.id, revision: state.draft.revision,
-          training_boxes: trainingBoxes });
-        if (!alive) return false;
-        if (!result.ok || !result.data?.draft) return showError(result, '保存训练框');
-        setDraft(result.data.draft);
       }
       publishDraftChange([state.draft.id]);
       await loadList();
@@ -362,8 +327,7 @@ export function createDrafts(root, ctx, options = {}) {
       notifyHistoryChanged('create'); ctx.bus.emit('catalog:refresh');
       void reloadData();
       await nextPending(previousIndex);
-      const failed = result.data.training?.failed || [];
-      notify(`草稿已入库：${result.data.draft.uid || result.data.draft.question_id || id}${failed.length ? `；${failed.length} 张训练图登记失败，可在已入库列表重试` : ''}`);
+      notify(`草稿已入库：${result.data.draft.uid || result.data.draft.question_id || id}`);
       return true;
     } catch (error) {
       state.message = `入库前裁图失败：${error.message || error}`; paint(); return false;
@@ -391,10 +355,10 @@ export function createDrafts(root, ctx, options = {}) {
   root.ownerDocument.defaultView.addEventListener('beforeunload', beforeUnload);
   return { state, canvas, paint, enter, open, navigate, toggleQueue, toggleSource, workspaceMode, editFields, queueMenu, guard, filter, reload, reloadDetail, field,
     openLabels, editBlock: blocks.editBlock, editImage: blocks.editImage, blockMenu: blocks.blockMenu, locateIssue: blocks.locateIssue,
-    sourceAdd, sourceRemove, previewSource: sha => previewDraftSource(state, sha), addBlock: blocks.addBlock, addImage: blocks.addImage, whole, canvasImage: canvas.image, canvasMode: canvas.mode, canvasBlock: canvas.selectBlock,
-    drawSection: canvas.section, clearBox: canvas.clearBox, trainingSection: canvas.trainingSection, trainingRemove: canvas.trainingRemove,
-    trainToggle: images.trainToggle, extract: images.extract, detect: images.detect, acceptCandidate: images.acceptCandidate, retryTraining, cleanup,
+    sourceAdd, sourceRemove, previewSource: sha => previewDraftSource(state, sha), addBlock: blocks.addBlock, addImage: blocks.addImage, whole, canvasImage: canvas.image, canvasBlock: canvas.selectBlock,
+    drawSection: canvas.section, clearBox: canvas.clearBox,
+    extract: images.extract, cleanup,
     save, commit, discard, openQuestion,
-    blockField, dispose() { alive = false; jobs.stop(); blocks.dispose(); canvas.dispose();
+    blockField, dispose() { stopImages(); alive = false; jobs.stop(); blocks.dispose(); canvas.dispose();
       root.ownerDocument.defaultView.removeEventListener('beforeunload', beforeUnload); } };
 }

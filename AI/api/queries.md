@@ -302,19 +302,12 @@ Windows 路径分支以独立 `lstat` 的真实文件身份与打开后的 `fsta
 | `pin_configured` / `idle_minutes` | bool / int | 远端 PIN 状态与空闲分钟数，不返回 PIN 哈希 |
 | `ai_model` | string | AI 模型名（需支持图片输入，如 `gpt-4o`），可空 |
 | `ai_thinking` | bool | AI 识图思考开关，默认 `false`；仅 `deepseek-flash` 显式支持 |
-| `ai_model_detect` | string | 收件箱框选模型；为空时回退 `ai_model` |
-| `ai_model_extract` | string | 收件箱转文本模型；为空时回退 `ai_model` |
-| `ai_model_classify` | string | 收件箱分类模型；为空时回退 `ai_model` |
+| `ai_model_extract` | string | 区域转文本模型；为空时回退 `ai_model` |
+| `ai_model_classify` | string | 分类模型；为空时回退 `ai_model` |
 | `ai_restrict_tags` | bool | 「AI 自动识别」是否把相关知识点限定在「已有分类 ∪ 已有知识点」内（默认 `true`，见设置页开关） |
 | `entry_background` | object | 入口锁屏背景的脱敏配置：`mode` 为 `black-hole` 或 `custom`，`style` 当前为 `gaussian-blur`，`blur_px` 为 0–32，`asset` 只含当前媒体的 opaque id、kind、mime、bytes；不返回服务器路径 |
-| `inbox_detect_provider` | string | 收件箱框选提供方：`vlm` 或 `local_http`；旧配置 `template` 运行时按 `vlm` 处理，默认 `vlm` |
-| `inbox_local_detect_url` | string | `local_http` 提供方的 POST 地址，默认空 |
-| `inbox_blind_every` | int | 每 N 张图执行一次盲标，`0` 关闭，默认 `0` |
-| `inbox_auto_ready_conf` | number | 框选置信度达到该值时自动提取，仍需人工审核后标记就绪（键名保留兼容），`0` 关闭，默认 `0` |
-| `inbox_auto_on_upload` | bool | 上传后是否自动排队处理，默认 `false` |
-| `inbox_discard_keep_days` | int | 丢弃原图保留天数，默认 `7` |
 
-配置持久化在 `错题/.omrs/config.json`。`ai_*` 键供 AI 识别与收件箱任务使用，按用途模型为空时回退到 `ai_model`；`ai_restrict_tags` 缺失按 `true` 处理，`ai_thinking` 缺失按 `false` 处理，提交非布尔值返回 400。`inbox_*` 键供收件箱框选、盲标、自动处理和清理策略使用；新提交的 `inbox_detect_provider` 只接受 `vlm` / `local_http`，旧 `template` 值运行时按 `vlm` 处理。AI 与收件箱配置保存即生效；`allow_external` 仍需重启服务才改变监听地址。
+配置持久化在 `错题/.omrs/config.json`。`ai_*` 键供 AI 识别使用，按用途模型为空时回退到 `ai_model`；`ai_restrict_tags` 缺失按 `true` 处理，`ai_thinking` 缺失按 `false` 处理，提交非布尔值返回 400。旧录入配置键在读取时过滤。AI 与收件箱配置保存即生效；`allow_external` 仍需重启服务才改变监听地址。
 
 `agent_*` 键（AI 助手）的含义见 `AI/agent.md` §2：GET 不回显 `agent_api_key`，只返回 `agent_api_key_configured`；POST 可带 `clear_agent_api_key:true`；`agent_max_output_tokens` 缺省为 10240，只接受 1–65536 的整数，越界或类型不符返回 400；`agent_compat` 取值、开关类型不合法或模型名填 `faux` 时返回 400。
 

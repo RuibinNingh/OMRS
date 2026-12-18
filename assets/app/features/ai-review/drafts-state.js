@@ -1,4 +1,3 @@
-/** AI 草稿编辑值独立于收件箱；服务端 revision 是每次写入的并发边界。 */
 export const DRAFT_STATUSES = Object.freeze(['pending', 'done', 'discarded']);
 export const DRAFT_SECTIONS = Object.freeze(['题目', '答案']);
 export const DRAFT_FIELDS = Object.freeze(['subject', 'category', 'difficulty', 'knowledge_points', 'labels', 'cause', 'note']);
@@ -11,18 +10,6 @@ export const imageUrl = sha => `/api/drafts/image?sha=${encodeURIComponent(sha |
 export const sortDraftQueue = rows => [...rows].sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0)
   || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
 
-export function latestDetectResult(draft, activeJob, sha) {
-  const jobs = [...(activeJob?.type === 'detect' ? [activeJob] : []), ...(draft?.jobs || [])];
-  for (const job of jobs) {
-    if (job.type !== 'detect') continue;
-    const result = (job.result || []).find(row => row.sha === sha);
-    if (result) return { job, result };
-    if ((job.errors || []).some(row => row.sha === sha)) return { job, result: null };
-    if (job === activeJob && ['queued', 'running'].includes(job.status)) return { job, result: null };
-  }
-  return null;
-}
-
 export function editValue(draft) {
   if (!draft) return null;
   return {
@@ -30,23 +17,6 @@ export function editValue(draft) {
     blocks: (draft.blocks || []).map(block => ({ ...block, box: block.box ? { ...block.box } : null })),
     source_images: (draft.source_images || []).map(imageSha).filter(Boolean),
   };
-}
-
-export function editTraining(draft) {
-  return Object.fromEntries((draft?.training_tasks || []).map(task => [task.id,
-    (task.boxes || []).map(box => ({ ...box, box: box.box ? { ...box.box } : null }))]));
-}
-
-export function trainingBoxPayload(draft, training, savedTraining) {
-  const original = JSON.parse(savedTraining || '{}');
-  return (draft.training_tasks || []).flatMap(task => {
-    const boxes = training[task.id] || [];
-    if (JSON.stringify(boxes) === JSON.stringify(original[task.id] || [])) return [];
-    if (!boxes.length) return [{ task_id: task.id, box: null }];
-    return boxes.map(row => ({ ...(row.id ? { id: row.id } : {}), task_id: task.id,
-      section: row.section, box: row.box, box_origin: row.box_origin || 'manual',
-      ...(row.ai_box ? { ai_box: row.ai_box } : {}) }));
-  });
 }
 
 export function updatePayload(draft, value) {

@@ -15,19 +15,11 @@ def public_api(path):
     return path in ('/boxdetect/healthz','/boxdetect/api/v1/status','/boxdetect/api/v1/detect')
 
 
-def local_control(vault):
-    from .. import traincontrol
-    try:
-        registered=traincontrol.registration(vault);saved=config.snapshot(vault)
-        return bool(registered and saved.mode=='local' and saved.base_url==f"http://127.0.0.1:{registered['port']}")
-    except (ValueError,OSError):return False
-
-
 class BoxdetectRoutes:
     def _boxdetect_get(self,path,params):
         try:
             if path=='/api/boxdetect/service':
-                self._json({'status':'ok','service':config.public(self.vault_path),'local_control':local_control(self.vault_path)});return
+                self._json({'status':'ok','service':config.public(self.vault_path),'local_control':False});return
             if path=='/api/boxdetect/status':self._json({'status':'ok',**client.status(self.vault_path)});return
             self._boxdetect_proxy(path,params)
         except ServiceError as error:self._error(error)
@@ -36,18 +28,7 @@ class BoxdetectRoutes:
         try:
             if path=='/api/boxdetect/service':
                 saved=config.save(self.vault_path,self.services.http_io.json_body(self))
-                self._json({'status':'ok','service':saved,'local_control':local_control(self.vault_path)});return
-            if path=='/api/boxdetect/control':
-                from .. import traincontrol
-                body=self.services.http_io.json_body(self)
-                if not isinstance(body,dict) or set(body)!={'action'}:raise ServiceError('控制请求只接受action')
-                remote,address,_=self._security_context();session=self._active_session
-                actor={'auth_mode':'pin_session' if session else 'lan_exempt' if remote else 'local','session_id':session['id'] if session else '', 'client_ip':address}
-                try:
-                    value=traincontrol.service_command(self.vault_path,body['action'],actor=actor)
-                except traincontrol.Conflict as exc:raise ServiceError(str(exc),'busy',409) from None
-                except (ValueError,OSError) as exc:raise ServiceError(str(exc),'control_failed',400) from None
-                self._json({'status':'ok',**value});return
+                self._json({'status':'ok','service':saved,'local_control':False});return
             if path=='/api/boxdetect/service/test':self._json({'status':'ok',**client.status(self.vault_path)});return
             self._boxdetect_proxy(path,{})
         except ServiceError as error:self._error(error)

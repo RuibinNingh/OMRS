@@ -99,9 +99,7 @@ def measure(vault, action):
     elif action == "startup":
         from omrs.indexing import build_index
         from omrs.content_history import backfill_missing_content
-        from omrs.inbox_commit import recover_pending
         initialize(vault)
-        recover_pending(vault)
         build_index(vault)
         backfill = backfill_missing_content(vault)
         if backfill["conflicts"]:

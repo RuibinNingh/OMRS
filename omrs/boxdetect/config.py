@@ -77,7 +77,7 @@ def public(vault):
 def save(vault,body):
     if not isinstance(body,dict) or set(body)-{'mode','base_url','api_key','allow_private_targets','clear_api_key'}: raise ServiceError('框选连接配置包含未知字段')
     if 'clear_api_key' in body and type(body['clear_api_key']) is not bool or body.get('clear_api_key') and body.get('api_key'): raise ServiceError('清除Key参数不合法或与新Key冲突')
-    with _connection_guard(vault),lifecycle.lease(vault),write_lock():
+    with lifecycle.lease(vault),write_lock():
         old=snapshot(vault)
         raw={k:getattr(old,k) for k in ('mode','base_url','api_key','allow_private_targets')}
         raw.update({k:v for k,v in body.items() if k in raw and (k!='api_key' or v)})
@@ -88,15 +88,6 @@ def save(vault,body):
         path=location(vault);path.parent.mkdir(parents=True,exist_ok=True,mode=0o700);os.chmod(path.parent,0o700)
         lifecycle.atomic_json(str(path),raw)
         return public(vault)
-
-
-@contextmanager
-def _connection_guard(vault):
-    from .. import traincontrol
-    try:
-        with traincontrol.connection_guard(vault):yield
-    except traincontrol.Conflict as exc:
-        raise ServiceError(str(exc),'service_busy',409) from None
 
 
 def assert_current(vault,expected):

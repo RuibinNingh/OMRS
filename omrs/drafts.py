@@ -4,7 +4,7 @@
 - drafts.db          SQLite：images / conv_images / drafts / blocks
 - images/<sha256>.<ext>  聊天里贴的图片原件，按内容哈希命名，重复贴图自动合并
 - events.jsonl       append-only 事件：image.add / image.transcribe / draft.create（P2 起还有
-                      draft.update / draft.crop / draft.commit / draft.discard / image.train）
+                      draft.update / draft.crop / draft.commit / draft.discard）
 
 图片属于对话，不属于草稿：同一张图（同 sha256）在库里只存一份，`conv_images` 记它在某个对话里
 叫 IMG-几（每个对话从 1 开始连续编号，重复贴同一张图沿用旧编号）。草稿的块（block）按 `ord`
@@ -29,7 +29,7 @@ import uuid
 
 from .common import omrs_data_dir, load_config
 from . import locking
-from .inbox import image_size
+from .images import image_size
 from .math_text import normalize_math_delimiters
 
 DRAFTS_DIR = "drafts"
@@ -143,7 +143,7 @@ def _log(vault, event, payload):
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS images (
   sha256 TEXT PRIMARY KEY, file TEXT, mime TEXT, width INTEGER, height INTEGER, bytes INTEGER,
-  created_at TEXT, transcript TEXT, transcript_model TEXT, train INTEGER, inbox_item_id TEXT
+  created_at TEXT, transcript TEXT, transcript_model TEXT
 );
 CREATE TABLE IF NOT EXISTS conv_images (
   conversation_id TEXT, n INTEGER, sha256 TEXT, run_id TEXT, created_at TEXT,
@@ -177,18 +177,6 @@ CREATE TABLE IF NOT EXISTS commit_operations (
   question_id TEXT NOT NULL, file_path TEXT NOT NULL, phase TEXT NOT NULL,
   actor TEXT NOT NULL DEFAULT 'api', result_json TEXT, artifacts_json TEXT, created_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS training_tasks (
-  id TEXT PRIMARY KEY, draft_id TEXT NOT NULL, image_sha TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'pending', error TEXT, created_at TEXT, updated_at TEXT,
-  manual_override INTEGER NOT NULL DEFAULT 0, force_crop INTEGER NOT NULL DEFAULT 0,
-  UNIQUE(draft_id,image_sha)
-);
-CREATE TABLE IF NOT EXISTS training_boxes (
-  id TEXT PRIMARY KEY, task_id TEXT NOT NULL, section TEXT NOT NULL, ord INTEGER NOT NULL,
-  x REAL NOT NULL,y REAL NOT NULL,w REAL NOT NULL,h REAL NOT NULL,
-  box_origin TEXT NOT NULL,ai_box TEXT,source_block_id TEXT
-);
-CREATE INDEX IF NOT EXISTS training_boxes_task ON training_boxes(task_id);
 CREATE TABLE IF NOT EXISTS draft_jobs (
   id TEXT PRIMARY KEY,draft_id TEXT NOT NULL,type TEXT NOT NULL,status TEXT NOT NULL,
   revision INTEGER NOT NULL,snapshot_json TEXT,processed INTEGER NOT NULL,total INTEGER NOT NULL,
@@ -276,11 +264,6 @@ def _initialize(vault, db):
     for name, definition in (('svg_data', 'BLOB'), ('svg_hash', 'TEXT')):
         if name not in block_cols:
             db.execute(f'ALTER TABLE blocks ADD COLUMN {name} {definition}')
-    task_cols = {r["name"] for r in db.execute("PRAGMA table_info(training_tasks)")}
-    if "manual_override" not in task_cols:
-        db.execute("ALTER TABLE training_tasks ADD COLUMN manual_override INTEGER NOT NULL DEFAULT 0")
-    if "force_crop" not in task_cols:
-        db.execute("ALTER TABLE training_tasks ADD COLUMN force_crop INTEGER NOT NULL DEFAULT 0")
     mcp_cols = {r["name"] for r in db.execute("PRAGMA table_info(mcp_requests)")}
     if "stable_hash" not in mcp_cols:
         db.execute("ALTER TABLE mcp_requests ADD COLUMN stable_hash TEXT")
@@ -340,16 +323,16 @@ def add_image(vault, data_url, conversation_id, run_id):
                     "INSERT INTO conv_images (conversation_id, n, sha256, run_id, created_at) VALUES (?,?,?,?,?)",
                     (conversation_id, n, sha, run_id, now))
             img_row = db.execute("SELECT sha256 FROM images WHERE sha256=?", (sha,)).fetchone()
-            if not img_row:
+            if not img_row or not os.path.isfile(os.path.join(images_dir(vault), f"{sha}.{_MIME_EXT.get(mime, 'png')}")):
                 ext = _MIME_EXT.get(mime, "png")
                 path = os.path.join(images_dir(vault), f"{sha}.{ext}")
                 if not os.path.exists(path):
                     with open(path, "wb") as file:
                         file.write(data)
                 db.execute(
-                    "INSERT INTO images (sha256, file, mime, width, height, bytes, created_at, transcript, "
-                    "transcript_model, train, inbox_item_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                    (sha, os.path.basename(path), mime, width, height, len(data), now, None, None, None, None))
+                    "INSERT OR IGNORE INTO images (sha256, file, mime, width, height, bytes, created_at, transcript, "
+                    "transcript_model) VALUES (?,?,?,?,?,?,?,?,?)",
+                    (sha, os.path.basename(path), mime, width, height, len(data), now, None, None))
             db.commit()
         finally:
             db.close()
@@ -392,8 +375,8 @@ def add_mcp_image(vault, data, conversation_id, run_id, ordinal=0):
                         stream.write(raw)
                 db.execute(
                     "INSERT INTO images (sha256,file,mime,width,height,bytes,created_at,transcript,"
-                    "transcript_model,train,inbox_item_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                    (sha, os.path.basename(path), mime, width, height, len(raw), now, None, None, None, None),
+                    "transcript_model) VALUES (?,?,?,?,?,?,?,?,?)",
+                    (sha, os.path.basename(path), mime, width, height, len(raw), now, None, None),
                 )
             db.execute("INSERT OR IGNORE INTO conv_images(conversation_id,n,sha256,run_id,created_at) VALUES(?,?,?,?,?)",
                        (conversation_id, n, sha, run_id, now))
@@ -487,9 +470,9 @@ def _mcp_write_images(db, vault, entries, conversation_id, run_id):
                     raise
             if not exists:
                 db.execute("INSERT INTO images (sha256,file,mime,width,height,bytes,created_at,transcript,"
-                           "transcript_model,train,inbox_item_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                           "transcript_model) VALUES (?,?,?,?,?,?,?,?,?)",
                            (sha, os.path.basename(path), entry["mime"], entry["width"], entry["height"],
-                            entry["bytes"], now, None, None, None, None))
+                            entry["bytes"], now, None, None))
             row = db.execute("SELECT MAX(n) AS mx FROM conv_images WHERE conversation_id=?", (conversation_id,)).fetchone()
             n = int(row["mx"] or 0) + 1
             old = db.execute("SELECT n FROM conv_images WHERE conversation_id=? AND sha256=?",
@@ -537,6 +520,8 @@ def resolve_image(vault, conversation_id, ref):
         db.close()
     if not row:
         raise ValueError(f"本对话里没有 {ref}")
+    if not os.path.isfile(os.path.join(images_dir(vault), f"{row['sha256']}.{_MIME_EXT.get(row['mime'], 'png')}")):
+        raise ValueError(f"{ref} 图片文件缺失")
     return {"sha256": row["sha256"], "n": row["n"], "ref": f"IMG-{row['n']}", "mime": row["mime"],
             "width": row["width"], "height": row["height"], "bytes": row["bytes"], "run_id": row["run_id"]}
 
@@ -682,7 +667,7 @@ def _source_view(vault, db, row, blocks, persist=True):
     """旧草稿只从精确工具调用或图片块恢复来源，绝不猜整个对话。"""
     conv = row["conversation_id"]
     candidates = db.execute(
-        "SELECT ci.n,ci.sha256,i.width,i.height,i.mime,i.bytes,i.train,i.inbox_item_id "
+        "SELECT ci.n,ci.sha256,i.width,i.height,i.mime,i.bytes "
         "FROM conv_images ci JOIN images i ON i.sha256=ci.sha256 "
         "WHERE ci.conversation_id=? ORDER BY ci.n", (conv,)).fetchall()
     by_sha = {r["sha256"]: r for r in candidates}
@@ -690,8 +675,7 @@ def _source_view(vault, db, row, blocks, persist=True):
     if row["cleaned_at"]:
         return [], bool(row["sources_complete"]), [
             {"sha256": r["sha256"], "ref": f"IMG-{r['n']}", "width": r["width"],
-             "height": r["height"], "mime": r["mime"], "bytes": r["bytes"], "train": bool(r["train"]),
-             "inbox_item_id": r["inbox_item_id"]} for r in candidates]
+             "height": r["height"], "mime": r["mime"], "bytes": r["bytes"]} for r in candidates]
     associated = [r["image_sha"] for r in db.execute(
         "SELECT image_sha FROM draft_images WHERE draft_id=? ORDER BY ord", (row["id"],))]
     complete = bool(row["sources_complete"])
@@ -727,15 +711,14 @@ def _source_view(vault, db, row, blocks, persist=True):
                 db.execute("INSERT OR IGNORE INTO draft_images(draft_id,image_sha,ord) VALUES(?,?,?)",
                            (row["id"], sha, len(associated) - 1))
                 db.commit()
-    if persist and (row["source_channel"] if "source_channel" in row.keys() else "agent") != "mcp":
-        from .draft_training import sync_tasks
-        sync_tasks(db, row["id"])
-        db.commit()
 
     def view(r):
-        return {"sha256": r["sha256"], "ref": f"IMG-{r['n']}", "width": r["width"],
-                "height": r["height"], "mime": r["mime"], "bytes": r["bytes"], "train": bool(r["train"]),
-                "inbox_item_id": r["inbox_item_id"]}
+        result = {"sha256": r["sha256"], "ref": f"IMG-{r['n']}", "width": r["width"],
+                "height": r["height"], "mime": r["mime"], "bytes": r["bytes"]}
+        path = os.path.join(images_dir(vault), f"{r['sha256']}.{_MIME_EXT.get(r['mime'], 'png')}")
+        if not os.path.isfile(path):
+            result["missing"] = True
+        return result
 
     sources = [view(by_sha[sha]) for sha in associated if sha in by_sha]
     conversation = [view(r) for r in candidates]
@@ -874,14 +857,6 @@ def create_draft(vault, data, origin=None, _db=None):
             for index, sha in enumerate(source_images):
                 db.execute("INSERT INTO draft_images(draft_id,image_sha,ord) VALUES(?,?,?)",
                            (draft_id, sha, index))
-                if source_channel != "mcp":
-                    db.execute("UPDATE images SET train=? WHERE sha256=? AND train IS NULL",
-                               (int(bool(load_config(vault).get("draft_train_default", False))), sha))
-            if source_channel != "mcp":
-                from .draft_training import sync_tasks
-                force_crop = bool(source_images and all(b["kind"] == "text" for b in blocks) and
-                                  load_config(vault).get("draft_force_crop", False))
-                sync_tasks(db, draft_id, force_crop=force_crop)
             for block in blocks:
                 db.execute(
                     "INSERT INTO blocks (id, draft_id, section, ord, kind, text, image_sha, x, y, w, h, "
@@ -905,7 +880,6 @@ def create_draft(vault, data, origin=None, _db=None):
         return {"id": draft_id, "reused": False, "_create_event": event}
     _log(vault, "draft.create", event)
     try:
-        from .draft_training import cleanup
         if source_channel != "mcp":
             cleanup(vault)
     except Exception as exc:
@@ -1035,8 +1009,6 @@ def get_draft(vault, draft_id, readonly=False):
                 raise ValueError(f"没有这份草稿：{draft_id}")
             blocks = _draft_blocks(db, draft_id)
             source_images, complete, conversation_images = _source_view(vault, db, row, blocks, persist=not readonly)
-            from .draft_training import task_view
-            training_tasks = task_view(db, draft_id)
             from .draft_jobs import jobs_for_draft
             jobs = jobs_for_draft(db, draft_id)
         finally:
@@ -1044,7 +1016,7 @@ def get_draft(vault, draft_id, readonly=False):
     return {**_row_draft(row, blocks), "question_available": _question_available(vault, row),
             "source_images": source_images,
             "sources_complete": complete, "conversation_images": conversation_images,
-            "training_tasks": training_tasks, "jobs": jobs}
+            "jobs": jobs}
 
 
 @storage
@@ -1141,20 +1113,14 @@ def discard_draft(vault, draft_id, revision):
 def commit_draft(vault, draft_id, revision, crops=None, actor="api"):
     from .draft_write import commit_draft as run
     result = run(vault, draft_id, revision, crops, actor)
-    from .draft_training import register_ready
-    try:
-        result["training"] = register_ready(vault, draft_id)
-    except Exception as exc:
-        result["training"] = {"status": "partial", "registered": [],
-                              "failed": [{"sha": None, "error": str(exc)}], "pending": []}
     result["draft"] = get_draft(vault, draft_id)
     return result
 
 
 @storage
-def set_boxes(vault, draft_id, revision, blocks=None, training_boxes=None):
+def set_boxes(vault, draft_id, revision, blocks=None):
     from .draft_write import set_boxes as run
-    return run(vault, draft_id, revision, blocks, training_boxes)
+    return run(vault, draft_id, revision, blocks)
 
 
 @storage
@@ -1162,17 +1128,6 @@ def start_extract(vault, draft_id, revision, block_ids, crops=None):
     from .draft_jobs import start_extract as run
     return run(vault, draft_id, revision, block_ids, crops)
 
-
-@storage
-def start_detect(vault, draft_id, revision, sha=None):
-    from .draft_detect import start_detect as run
-    return run(vault, draft_id, revision, sha)
-
-
-@storage
-def set_image_training(vault, draft_id, revision, sha, enabled):
-    from .draft_training import set_image_training as run
-    return run(vault, draft_id, revision, sha, enabled)
 
 
 @storage
@@ -1183,5 +1138,5 @@ def get_job(vault, job_id):
 
 @storage
 def cleanup(vault):
-    from .draft_training import cleanup as run
+    from .draft_cleanup import cleanup as run
     return run(vault)

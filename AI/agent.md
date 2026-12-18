@@ -155,9 +155,7 @@ POST：`/api/agent/conversation/create`、`/api/agent/conversation/delete`（软
 
 `draft_mode` 是通用配置，agent settings 投影给注册表；silent 和 confirm 都注册创建、查询及修订草稿工具，confirm 另注册 commit_draft。入库参数为 draft_id/revision，预览和执行各自读取当前配置、草稿状态与对话归属，旧版本或其他对话的草稿不能提交。入库复用 drafts.commit_draft，runtime 的 agent_actor 记录来源和本次写入；人工在草稿区通过的题目来源 api，不在运行撤销列表内。create_draft 完整保存工具 images 的来源顺序，get_draft 给出 revision，update_draft 按版本修订，AI 没有丢弃草稿工具。
 
-确认入库后的训练登记摘要向模型只返回对话内图片引用或汇总信息；原图 SHA、后台存储路径与内部登记异常细节不进入工具结果。人工审核界面仍可读取完整详情和具体错误供处理。
 
-create_draft 在 draft_crop_mode=auto 时为新草稿登记一次全来源 detect 作业。Hooks.execute 持锁期间只入队，模型由后台线程调用；启动失败仍返回已建草稿，避免重复建题。模型只收到无 SHA/路径的状态与数量摘要。ask/manual 不自动调用检测，草稿确认权限不受框选模式影响。
 
 外部 MCP 与助手共用 `omrs/draft_prepare.py` 的相邻答案文字合并规则；外部错因仅标为待人工核对，不改变助手从真实本地用户消息核验原话的规则。
 
@@ -214,3 +212,5 @@ MCP导出复用现有只读图片列表和受限原图读取，内置助手不�
 `POST /api/agent/message` 可带可选 `context: {page, refs:[{kind, id}]}`，由 AI 侧栏的上下文芯片与就地 AI 动作生成。`page` 匹配 `^[a-z][a-z0-9-]{0,31}$`；`kind` 白名单为 `question`（题号）、`session`（复习 Session）、`zuoyebang_render`（作业帮渲染 id）、`filter`（题库筛选文字）；`id` 为 1–200 字单行文本，去重后最多 20 条；对象只能含这些键，否则 400。
 
 校验后的上下文以 `_context` 存在本条用户消息上（以 `_` 开头的元数据不进模型消息）；每次请求模型时由 `with_context` 在该消息正文前加「[页面上下文]」结构化前缀，只列标识、不展开正文，模型需要内容时自己调用已有只读工具。插话（steer）同样加前缀。`GET /api/agent/conversation` 的发起消息条目带 `context`，前端在气泡上显示。测试见 `tests/test_agent_context.py`。
+
+聊天图片编号仍存在而原件缺失时，历史返回缺图标记；创建草稿不触发图片识别作业。

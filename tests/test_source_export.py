@@ -62,8 +62,6 @@ from omrs.server import OMRSHandler
 class Quiet(OMRSHandler):
     def log_message(self, *args): pass
 with tempfile.TemporaryDirectory() as vault:
-    train = Path(vault) / 'empty-training'; train.mkdir()
-    save_config(vault, {'train_dir': str(train), 'inbox_local_detect_url': ''})
     Quiet.vault_path = vault
     with socketserver.TCPServer(('127.0.0.1', 0), Quiet) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
@@ -134,8 +132,7 @@ with tempfile.TemporaryDirectory() as vault:
             script = """import sys
 from pathlib import Path
 root = Path(sys.argv[1]); sys.path.insert(0, str(root))
-from tools.boxdetect import inference, evaluate, train
-from omrs import traincontrol
+from tools.boxdetect import inference, train
 import boxdetect_service.inference as standalone
 assert Path(standalone.__file__).is_relative_to(root)
 assert inference.Detector is standalone.Detector

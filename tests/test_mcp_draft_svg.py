@@ -46,7 +46,7 @@ class DraftSvgTests(unittest.TestCase):
         draft = drafts.create_mcp_draft(self.vault, data(raw), origin())
         self.assertEqual(draft['status'], 'review')
         self.assertEqual(draft['source_images'], [])
-        self.assertEqual(draft['training_tasks'], [])
+        self.assertNotIn("training_tasks", draft)
         self.assertEqual(bytes_of(draft['blocks'][1]), raw)
         self.assertFalse((Path(self.vault)/'错题'/'附件').exists())
         self.assertFalse(any(c['commit_type'] == 'question.create' for c in read_commits(self.vault)))
@@ -86,7 +86,7 @@ class DraftSvgTests(unittest.TestCase):
             drafts.start_extract(self.vault, draft['id'], 1, [key])
         with self.assertRaises(ValueError):
             drafts.commit_draft(self.vault, draft['id'], 1, {key: 'data:image/png;base64,eA=='})
-        self.assertEqual(drafts.get_draft(self.vault, draft['id'])['training_tasks'], [])
+        self.assertNotIn("training_tasks", drafts.get_draft(self.vault, draft['id']))
 
     def test_atomic_failure_preserves_shared_original_and_no_svg_relations(self):
         raw = _png()

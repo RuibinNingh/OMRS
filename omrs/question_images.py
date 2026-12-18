@@ -338,7 +338,7 @@ def _save_from_paths(vault, name, raw, maximum):
 
 def read_attachment_image(vault, name, *, maximum=None):
     """Web/报告共用受限读取；保留已有大图，不套 MCP 的 8 MiB 返回限制。"""
-    from .inbox import image_size
+    from .images import image_size
     parts = _attachment_parts(name)
     base = os.path.abspath(vault)
     from .question_svg import MAX_BYTES

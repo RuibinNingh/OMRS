@@ -295,3 +295,5 @@ export_board 按 all/new 调用现有展示板模板，附件回调绑定当前�
 提醒库由`omrs/schedule_reminders.py`提供，单素材静态SVG不超过256KiB，共享首页打印校验；最多64张、SVG总量4MiB。素材内容不可覆盖，删除不影响正式Session快照或已下载HTML。导出`schedule_banner.mode=library`附`id`选用素材；素材不存在时明确失败，不静默替换。旧session/off/current/replace模式仍兼容，网页以画廊选用素材，不在导出面板粘贴源码。
 
 AI生成只调用已配置并启用的助手模型，返回校验后的预览，不自动保存、设默认或写入正式题目；网络请求期间不持业务写锁。手动导入与AI保存共用静态安全和纸面规范。新计划默认变更使用revision保护；历史Session按创建事实中的原字节导出。
+
+导出时通过 `omrs/images.py` 的 image_size 读取题图尺寸，题图与草稿使用相同的尺寸解析。

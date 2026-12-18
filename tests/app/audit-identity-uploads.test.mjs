@@ -114,8 +114,8 @@ test('超16MiB原图按块保留精确字节、MIME及文件名，重复块重�
     if (path.includes('/chunk')) { if (first) { first = false; return { ok: false, status: 0 }; } return { ok: true, data: {} }; }
     return { ok: true, data: { upload_ref: 'upl-1', bytes: size } };
   };
-  assert.deepEqual(await uploadImage(file, { purpose: 'inbox', send }), { upload_ref: 'upl-1' });
-  assert.deepEqual(sent[0][1], { filename: '原图.png', mime: 'image/png', total_bytes: size, purpose: 'inbox' });
+  assert.deepEqual(await uploadImage(file, { purpose: 'create', send }), { upload_ref: 'upl-1' });
+  assert.deepEqual(sent[0][1], { filename: '原图.png', mime: 'image/png', total_bytes: size, purpose: 'create' });
   const chunks = sent.filter(([path]) => path.includes('/chunk'));
   assert.deepEqual(chunks.map(([path, body]) => [path.split('index=')[1], body.size]), [['0', 16 * 1024 * 1024], ['0', 16 * 1024 * 1024], ['1', 3]]);
   const reconstructed = new Blob(chunks.slice(1).map(([, body]) => body));
@@ -125,8 +125,8 @@ test('超16MiB原图按块保留精确字节、MIME及文件名，重复块重�
 
 test('上传失败不会交给领域创建；引用回执字节不一致明确失败', async () => {
   let finalized = false;
-  const result = await uploadFiles([new File(['bytes'], 'a.png', { type: 'image/png' })], 'inbox', '/api/inbox/upload-refs', { send: async path => {
-    if (path === '/api/inbox/upload-refs') finalized = true;
+  const result = await uploadFiles([new File(['bytes'], 'a.png', { type: 'image/png' })], 'create', '/api/create', { send: async path => {
+    if (path === '/api/create') finalized = true;
     return { ok: false, status: 413, error: { message: '超量' } };
   } });
   assert.equal(result.ok, false); assert.equal(finalized, false);

@@ -109,12 +109,7 @@ def shoot(side, port, args, out, frozen_ms):
                 page.goto(f"http://127.0.0.1:{port}/?unlocked=1", wait_until="networkidle")
                 page.add_style_tag(content=STILL_CSS)
                 for name in args.pages:
-                    if name == 'trainpanel':
-                        page.goto(f"http://127.0.0.1:{port}/train", wait_until="networkidle")
-                    else:
-                        if '/train' in page.url:
-                            page.goto(f"http://127.0.0.1:{port}/?unlocked=1", wait_until="networkidle")
-                        page.evaluate("n => window.__omrs.router.go(n)", name)
+                    page.evaluate("n => window.__omrs.router.go(n)", name)
                     page.wait_for_load_state("networkidle")
                     if name == 'instant' and args.instant_stage:
                         page.locator('.inst-bar [data-action="instant.load"]').click()
@@ -128,12 +123,6 @@ def shoot(side, port, args, out, frozen_ms):
                             page.locator('#qlb-drawer [data-arg="due|today"]').evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
                     if args.filters_open and name == "schedule":
                         page.locator("#rec-more-filters summary").click()
-                    if name == "create" and args.create_stage:
-                        if args.create_stage == 'zuoyebang' and page.locator('#panel-zuoyebang').count():
-                            page.evaluate("() => window.__omrs.router.go('zuoyebang')")
-                        else:
-                            page.locator(f'#create-flow [data-ib-stage="{args.create_stage}"]').click()
-                        page.wait_for_load_state("networkidle")
                     if name == "settings" and args.settings_section:
                         page.locator(f'[data-st-section="{args.settings_section}"]').click()
                         page.wait_for_load_state("networkidle")
@@ -208,25 +197,6 @@ def write_report(out, keys, audit, diffs, audit_only):
            "padding:6px;vertical-align:top;text-align:left}img{width:420px;display:block;margin-bottom:4px}.r{white-space:nowrap}"
            f"</style><h1>OMRS 视觉{'审计' if audit_only else '对比'}报告</h1><table><tr>{head}</tr>{''.join(rows)}</table>")
     open(os.path.join(out, "report.html"), "w", encoding="utf-8").write(doc)
-
-
-def seed_process_fixture(vault):
-    """框选对比使用同一张合成题图和两个待提取框，不读取真实收件箱。"""
-    import io
-    from PIL import Image, ImageDraw
-    sys.path.insert(0, ROOT)
-    from omrs import inbox
-    image = Image.new('RGB', (600, 480), 'white')
-    draw = ImageDraw.Draw(image)
-    draw.text((48, 70), 'Question: f(x) = x^2. Find f(2).', fill='black', font_size=24)
-    draw.text((48, 310), 'Answer: f(2) = 4.', fill='black', font_size=24)
-    output = io.BytesIO()
-    image.save(output, format='PNG')
-    item = inbox.upload_images(vault, [('一键提取示例.png', output.getvalue())])['items'][0]
-    inbox.update_item(vault, item['id'], {'regions': [
-        {'id': 'visual-q', 'role': 'question', 'x': .05, 'y': .05, 'w': .9, 'h': .4, 'convert': 'auto'},
-        {'id': 'visual-a', 'role': 'answer', 'x': .05, 'y': .55, 'w': .9, 'h': .4, 'convert': 'auto'},
-    ]})
 
 
 def seed_drafts_fixture(vault, *, include_sources=True):
@@ -305,7 +275,6 @@ def main(argv=None):
     ap.add_argument("--viewports", default="desktop,mobile")
     ap.add_argument("--instant-stage", choices=["ready", "answer"], help="即时练习取题后截图，可展开答案")
     ap.add_argument("--filters-open", action="store_true", help="题库和复习调度截图时展开筛选")
-    ap.add_argument("--create-stage", choices=["upload", "process", "create", "train", "quick", "drafts", "zuoyebang"], help="录入页截图时切到指定工作区")
     ap.add_argument("--settings-section", choices=["appearance", "access", "ai", "assistant", "data", "service"], help="设置页截图时切到指定分区")
     ap.add_argument("--settle", type=int, default=500, help="每页切换后额外等待毫秒数")
     ap.add_argument("--review-kind", choices=['operation', 'draft'], default='operation', help="审核中心截图详情类型")
@@ -324,10 +293,6 @@ def main(argv=None):
         sys.path.insert(0, ROOT)
         from omrs.common import save_config
         save_config(fixture, {"agent_enabled": True})
-    if args.create_stage == "process":
-        seed_process_fixture(fixture)
-    if args.create_stage == "drafts":
-        seed_drafts_fixture(fixture)
     if 'ai-review' in args.pages:
         seed_ai_review_fixture(fixture, draft_sources=args.draft_sources == 'image')
     if 'problems' in args.pages:
@@ -341,8 +306,6 @@ def main(argv=None):
         for side, tree in sides:
             vault = os.path.join(out, f"vault-{side}")
             shutil.copytree(fixture, vault)
-            from omrs.common import save_config
-            save_config(vault, {"train_dir": os.path.join(vault, ".omrs-test-training"), "inbox_local_detect_url": ""})
             proc, port = start_server(tree, vault, os.path.join(out, "logs", f"{side}.log"))
             procs.append(proc)
             audit[side] = shoot(side, port, args, out, frozen_ms)

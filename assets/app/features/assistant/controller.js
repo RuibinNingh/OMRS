@@ -19,7 +19,7 @@ import { openImageViewer } from '../../ui/image-viewer.js';
 import { reloadData } from '../../domain/data.js';
 import { copyText, refreshSessions } from '../../domain/sessions.js';
 import { invalidateQuestions } from '../../domain/question/index.js';
-import { publishDraftChange, setDraftActivity } from '../../domain/drafts.js';
+import { publishDraftChange, setDraftActivity, watchDraftImages } from '../../domain/drafts.js';
 import { loadTaxonomy } from '../../domain/taxonomy.js';
 import { applyEvent, newRun, historyItems } from './state.js';
 import { setRefRenderer, toolTitle } from './tools-view.js';
@@ -36,7 +36,7 @@ export function createController(root, opts = {}) {
   const { router, bus } = opts;
   const S = { status: null, convs: [], convId: null, items: [], msgs: 0, attachments: [], imageNo: 1, open: new Set(), closed: new Set(), runSel: null,
     liveRun: null, lastRun: null, popOpen: false, stick: true, inspOpen: false, railOpen: false, permissionMode: 'manual', permissionBusy: false,
-    uiVer: 0, draftVer: 0, draftCropMode: 'manual', drafts: {}, sugs: SUGS, alive: true, convRequest: 0,
+    uiVer: 0, draftVer: 0, drafts: {}, sugs: SUGS, alive: true, convRequest: 0,
     listCursor: '', listMore: false, listBusy: false, historyCursor: '', historyMore: false, historyBusy: false, listRequest: 0,
     attachmentGeneration: 0, pendingFiles: 0, longOpen: new Set(), traceClosed: new Set(), inputValue: '', inputActive: false, composing: false };
   morph(root, html`<div class="ast" data-rail="closed" data-insp="closed">
@@ -66,7 +66,7 @@ export function createController(root, opts = {}) {
     morph($('ast-head'), headView(S));
     morph($('ast-stream'), streamView(S, now));
     const input = $('ast-input');
-    const draft = input ? input.value : '';
+    const draft = input ? input.value : S.inputValue;
     morph($('ast-dock'), dockView(S, now));
     if ($('ast-input') && !$('ast-input').value && draft) $('ast-input').value = draft;
     sizeInput();
@@ -82,7 +82,6 @@ export function createController(root, opts = {}) {
   } });
   const permissions = createPermissions(S, { schedule, notify: message => toast(message, { kind: 'error' }), refresh: () => reviewCards.refresh() });
   const refreshDrafts = ids => draftCards.refresh(ids);
-  const detectDraft = id => draftCards.detect(id, message => toast(message, { kind: 'error' }));
   // 贴底跟随：只有用户自己往上滚才停止跟随；滚回底部恢复
   const atBottom = () => scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 48;
   const onUserScroll = () => requestAnimationFrame(() => { S.stick = atBottom(); root.querySelector('.ast-jump').hidden = S.stick || !S.liveRun; });
@@ -104,7 +103,7 @@ export function createController(root, opts = {}) {
   const { loadList, loadHistory, loadRunEvents } = createAssistantHistory(S, { schedule, paint, scroller });
 
   async function load() {
-    const [st] = await Promise.all([loadList(), draftCards.loadMode()]);
+    const st = await loadList();
     const active = st?.active?.[0];
     const target = opts.conv || active?.conversation_id || S.convId || S.convs[0]?.id || null;
     if (target) await openConv(target); else schedule();
@@ -294,11 +293,19 @@ export function createController(root, opts = {}) {
       },
     });
   }
+  const stopImages = watchDraftImages(root);
   const unbindInteractions = bindAssistantInteractions(root, main, S, { send, addFiles, sizeInput, syncViewport, schedule });
   const onDoc = event => { if (S.popOpen && !event.target.closest('.ast-pop, .ast-meter')) { S.popOpen = false; schedule(); } };
   document.addEventListener('click', onDoc);
   return {
     S, load, schedule, bump, openConv, send, addFiles, gate, sendInput: () => send($('ast-input')?.value), focusInput: () => $('ast-input')?.focus(), syncViewport, undo, loadHistory, loadRunEvents, moreConversations: () => loadList(true),
+    prefill(text) {
+      const input = $('ast-input');
+      if (input?.value.trim() || S.inputValue.trim()) return;
+      S.inputValue = text;
+      if (input) input.value = text;
+      schedule();
+    },
     async newConv() { S.attachmentGeneration += 1; S.pendingFiles = 0; S.attachments = []; schedule(); const res = await post('/api/agent/conversation/create', {}); if (res.ok && S.alive) { S.convs.unshift({ ...res.data.conversation, msgs: 0, writes: 0, snippet: '' }); await openConv(res.data.conversation.id); $('ast-input')?.focus(); } },
     toggleStep(arg) { const k = String(arg); const { st } = findStep(k); const open = S.open.has(k) || ((st?.kind === 'think' || ['create_draft', 'update_draft', 'create_category', 'create_practice_card'].includes(st?.name) && st.status === 'done') && !S.closed.has(k)); if (open) { S.open.delete(k); S.closed.add(k); } else { S.open.add(k); S.closed.delete(k); } bump(); },
     deny(arg) { const { st } = findStep(arg); if (st) void reviewCards.reject(st, message => toast(message, { kind: 'error' })); },
@@ -321,13 +328,11 @@ export function createController(root, opts = {}) {
     toggleTrace(id) { if (S.traceClosed.has(id)) S.traceClosed.delete(id); else S.traceClosed.add(id); bump(); },
     pickImages({ event }) { if (event?.type === 'click') { $('ast-image-picker')?.click(); return; } addFiles(event?.target?.files); if (event?.target) event.target.value = ''; },
     openImage({ arg }) { openImageViewer(S.attachments.map((image, i) => ({ src: image.dataUrl, label: `待发送图片 ${i + 1}` })), Number(arg)); },
-    openSentImage(arg) { const [key, index] = String(arg).split('|'); const images = (S.items.find(item => item.item_key === key) || S.items[Number(key)])?.images || []; openImageViewer(images.map((image, i) => ({ src: imageSrc(image), label: image.ref || `图片 ${i + 1}` })), index); },
+    openSentImage(arg) { const [key, index] = String(arg).split('|'); const images = (S.items.find(item => item.item_key === key) || S.items[Number(key)])?.images || []; openImageViewer(images.filter(imageSrc).map((image, i) => ({ src: imageSrc(image), label: image.ref || `图片 ${i + 1}` })), images.slice(0, Number(index)).filter(imageSrc).length); },
     refreshDrafts,
     refreshReviews: ids => reviewCards.refresh(ids),
-    detectDraft,
-    loadDraftMode: () => draftCards.loadMode(),
     openDraft(id) { void reviewPanel.open(id, () => root.querySelector(`[data-action="assistant.openDraft"][data-arg="${CSS.escape(id)}"]`)); },
-    dispose() { S.alive = false; S.convRequest += 1; S.attachmentGeneration += 1; content?.classList.remove('is-assistant'); setDraftActivity('assistant', false); permissions.dispose(); draftCards.dispose(); reviewPanel.dispose(); reviewCards.dispose(); clearInterval(ticker); cancelAnimationFrame(frame); viewport.dispose(); unbindInteractions();  document.removeEventListener('click', onDoc); },
+    dispose() { stopImages(); S.alive = false; S.convRequest += 1; S.attachmentGeneration += 1; content?.classList.remove('is-assistant'); setDraftActivity('assistant', false); permissions.dispose(); reviewPanel.dispose(); reviewCards.dispose(); clearInterval(ticker); cancelAnimationFrame(frame); viewport.dispose(); unbindInteractions();  document.removeEventListener('click', onDoc); },
     title: toolTitle,
   };
 }

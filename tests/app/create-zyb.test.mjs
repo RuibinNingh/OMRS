@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCamera } from '../../assets/app/features/zuoyebang/zyb-camera.js';
 import { newZybState, bindRender, bindSearch, bindCard, stashCard, canRegenerate, bindRegeneratedCard, MOBILE_LAYOUT_VERSION, searchRegions, extractionSnapshot, mergeExtraction, commitPayload } from '../../assets/app/features/zuoyebang/zyb-state.js';
-import { STAGES, stageOf } from '../../assets/app/features/create/state.js';
 import { accountView, cameraView, candidatesView, previewView, confirmView, toolbarView, stageOf as zybStage, titleHtml } from '../../assets/app/features/zuoyebang/zyb-view.js';
 
  test('录入服务菜单只打开设置与独立面板，不管理账号或迁移会话', () => {
@@ -26,11 +25,6 @@ import { accountView, cameraView, candidatesView, previewView, confirmView, tool
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { resolve, promise }; };
 const record = id => ({ id, status: 'ready', images: { question: { url: 'q' }, answer: { url: 'a' } }, extraction: {} });
 
-test('导航替换草稿按钮而旧草稿地址仍可交接', () => {
-  assert.ok(!STAGES.some(stage => stage.id === 'zuoyebang'));
-  assert.ok(!STAGES.some(stage => stage.id === 'drafts'));
-  assert.equal(stageOf('drafts'), 'drafts');
-});
 test('摄像头只请求后置优先视频，关闭释放全部资源', async () => {
   let request, stopped = 0;
   const stream = { getTracks: () => [{ stop: () => { stopped++; } }], getVideoTracks: () => [] };

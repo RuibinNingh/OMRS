@@ -162,18 +162,7 @@ def create_draft_tool(ctx, args):
         "source_images": list(shas.values()),
         "cause": cause, "cause_statement": statement,
     }, {"conversation_id": conv, "run_id": ctx.get("run_id"), "tool_call_id": ctx.get("tool_call_id")})
-    auto_detect = None
-    if settings(vault)["draft_crop_mode"] == "auto" and draft.get("source_images"):
-        try:
-            # Hooks.execute 此时仍持全局写锁；只登记后台作业，模型调用由作业线程执行。
-            drafts.start_detect(vault, draft["id"], draft["revision"], sha=None)
-            auto_detect = {"status": "queued", "images": len(draft["source_images"])}
-        except Exception:
-            # 草稿已成功创建；自动检测启动失败不能诱使模型重复建草稿。
-            auto_detect = {"status": "error", "message": "自动框选未能启动，请在草稿区手动处理"}
     result = {**_summary(draft), "blocks": _blocks_out(draft, conv, vault), "cause": cause}
-    if auto_detect:
-        result["auto_detect"] = auto_detect
     return {"result": result,
             "summary": draft["id"], "wrote": True}
 
@@ -197,22 +186,6 @@ def _commit_target(ctx, args):
     if draft.get("revision") != revision:
         raise ValueError("草稿已经变化，请重新读取并重新请求确认")
     return draft
-
-
-def _training_summary(training):
-    """工具结果只给模型看登记数量，图片 SHA 和本地错误留在草稿 API。"""
-    if not isinstance(training, dict):
-        training = {}
-    status = training.get("status")
-    if status not in ("off", "not_requested", "complete", "partial", "pending"):
-        status = "off"
-    result = {"status": status}
-    for key in ("registered", "failed", "pending"):
-        entries = training.get(key)
-        result[key] = len(entries) if isinstance(entries, list) else 0
-    if result["failed"]:
-        result["message"] = "训练数据登记失败，请在草稿区查看并重试"
-    return result
 
 
 def commit_draft_preview(ctx, args):
@@ -244,8 +217,7 @@ def commit_draft_tool(ctx, args):
     result = out["result"]
     return {"result": {"draft_id": committed["id"], "revision": committed["revision"],
                        "status": committed["status"], "uid": result.get("uid"),
-                       "question_id": result.get("question_id"), "reused": bool(out.get("reused")),
-                       "training": _training_summary(out.get("training"))},
+                       "question_id": result.get("question_id"), "reused": bool(out.get("reused"))},
             "summary": committed["id"], "wrote": not out.get("reused", False)}
 
 

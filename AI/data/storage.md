@@ -1,10 +1,10 @@
 # 独立存储结构
 
 > **速查**
-> - 职责：报告、收件箱、标记定义、展示板、助手、标注、草稿、训练、系统运行记录与作业帮私有来源
-> - 入口：`omrs/reports.py`、`omrs/inbox.py`、`omrs/boards.py`、`omrs/agent/store.py`
+> - 职责：报告、标记定义、展示板、助手、草稿、系统运行记录与作业帮私有来源
+> - 入口：`omrs/reports.py`、`omrs/drafts.py`、`omrs/boards.py`、`omrs/agent/store.py`
 > - 不变量：独立存储不由学习 Ledger 重放；备份屏障覆盖全部数据库与工作文件
-> - 必跑测试：`tests/test_inbox.py`、`tests/test_practice_card.py`、`tests/test_runtime_records.py`、`tests/test_migration_compat.py`
+> - 必跑测试：`tests/test_draft_cleanup.py`、`tests/test_practice_card.py`、`tests/test_runtime_records.py`、`tests/test_migration_compat.py`
 > - 相关：`AI/data.md`、`AI/ledger.md`、`AI/mcp-storage.md`、`AI/agent.md`
 
 ## 1. report/（AI 分析报告托管）
@@ -20,14 +20,6 @@
 - 报告由 `GET /api/report/view?id=` 以 `text/html` 提供，响应使用独立来源的 CSP 沙箱。报告内仍用 `<img src="/api/image?name=<URL编码文件名>">` 引用题目图片；浏览时服务端只为附件目录中的静态图片 URL 加当前会话的单图签名。磁盘上的报告 HTML 保持原样。
 - 题目图片文件名可从 `/api/question?uid=` 的 `images`、`/api/analytics` 的 `items[].images`，或导出复盘报告 JSON 中获得（均由 `extract_images()` 从题面 `![[名]]`/`![](路径)` 解析，取 basename）；`/api/stats` 的 `items` 不含 `images`。
 - 报告页下载 AI 分析材料时，可选择不带图片的单个 Markdown，或包含 Markdown + `images/` 的 ZIP。ZIP 只收录 `items[].images` 引用且仍存在的题面图片，不包含未引用附件；其中图片只供 AI 阅读，生成的托管 HTML 仍按上一条 `/api/image?name=` 规则引用。
-
----
-
-## 2. 收件箱 `错题/.omrs/inbox/`
-
-`inbox.db`（SQLite：items / regions / cards / jobs / meta / chat_training_boxes；items 扩展列含 `blind`、`blind_boxes`、`reset_epoch`、`revision`，`connect()` 对旧库 ALTER 补齐）、`raw/<sha256>.<ext>`（上传原件）、`crops/`（裁剪缓存，可重建）、`annotations.jsonl`（append-only 标注事件）。区域坐标归一化 0–1。items.training_only 隔离聊天训练图，chat_training_boxes 独立保存训练标注并按图合并导出。`reset_epoch` 是当前图处理代次，重置递增以阻止旧保存和后台任务写回；`revision` 是当前图写入版本，更新、重置、丢弃和录入成功后递增，HTTP 写入必须附预期版本。重置删除当前区域、题卡和对应裁图缓存，保留原图及历史事件。字段与状态机见 `AI/inbox.md` §2、§9；`items.layout` 的新上传默认值为 `zuoyebang`（作业帮截图），已有记录可在处理页改选。不参与备份导出以外的任何投影；`item.commit` 事件里记录了创建出的 `uid` / `question_id` 便于回溯。
-
-活动配置支持：`ai_model_detect`、`ai_model_extract`、`ai_model_classify`（string，留空回退 `ai_model`；`CONFIG_DEFAULTS` 均为空串）。同时支持 `inbox_detect_provider`（`vlm`）、`inbox_local_detect_url`（`""`）、`inbox_blind_every`（0）、`inbox_auto_ready_conf`（0.0）、`inbox_auto_on_upload`（false）、`inbox_discard_keep_days`（7），含义见 `AI/inbox.md` §8。丢弃项超期清理后 `items.file` 为 NULL、原图文件删除，行与 `annotations.jsonl` 事件保留。
 
 ---
 
@@ -165,50 +157,14 @@ hash`（正文指纹）/ `segments[{page,top,height}]`）和 `answer_pages`。`p
 
 中心处理追加 tool.reviewed，并更新原 runs.stats_json 和 tool_calls 的真实结果；不改写旧事件或模型消息。独立审批库 ai_review.db 的 operations.permission_json 保存助手模式与送审上下文，送审 expires_at 为 NULL；revisions/decisions 与原来源仍归同一操作。详见 `AI/ai-review.md`。
 
-## 6. 框选标注集 `错题/.omrs/annotate/`
-
-独立于收件箱的训练数据，由 `omrs/annotate.py` 读写，不进 Ledger、不参与任何投影。`annotate.db` 只有一张 `images` 表：`id (AN-YYYYMMDD-xxxxxx)、sha256（唯一）、file（上传时的文件名）、mime、width、height、bytes、status (todo|done)、boxes（JSON 数组 [{role, x, y, w, h}]，role 为 question / answer，坐标归一化 0–1）、revision、uploaded_at、updated_at`。旧库缺 `revision` 时幂等补列，保存与删除按预期版本检查，保存成功递增。原图在 `images/<sha256>.<ext>`，删除记录时一并删除。整个目录随设置页「备份导出」打包（备份遍历整个 `错题/`），图片压缩优化只处理附件目录，不碰这里。
-
 ## 7. AI 草稿存储
 
 MCP新题SVG作为独立配图保存在草稿库的blocks.svg_data（BLOB）与svg_hash（SHA-256），与来源位图分离；正式入库后才生成题目附件。字段增量迁移、截图来源及生成配图的边界见`AI/drafts.md`。
 
 `draft_manual_edits` 表按 `(draft_id,target)` 记录人工编辑过的字段或块，供 AI 修订工具在同一版本内保护人工内容；`events.jsonl` 的 `draft.ai_update` 记录 AI 修改的运行来源、旧新 revision 和实际变化。草稿存储不进入题目 Ledger。
 
-`错题/.omrs/drafts/` 的 drafts.db 独立于 Ledger，包含 images、conv_images、drafts、blocks、draft_images、commit_operations、training_tasks、training_boxes、draft_jobs 与 cleanup_candidates；图片按 hash 保存，事件追加到 events.jsonl。JPEG 在计算 hash 前清除主图结束标记后的相册数据，缺尾时补标记，保留编码像素；旧文件只在读取为 data URL 时临时整理，不改写。revision、来源完整性、清理状态与训练任务 manual_override / force_crop 通过增量迁移添加。字段、来源恢复和入库恢复以 `AI/drafts.md` 为准；只有通过产生带 `_draft` 追溯信息的题目创建提交。
+`错题/.omrs/drafts/` 的 drafts.db 独立于 Ledger，包含 images、conv_images、drafts、blocks、draft_images、commit_operations、draft_jobs 与 cleanup_candidates；图片按 hash 保存，事件追加到 events.jsonl。聊天上传按来源整理 JPEG，MCP 完整图片保留原字节。revision、来源完整性、清理状态 通过增量迁移添加。字段、来源恢复和入库恢复以 `AI/drafts.md` 为准；只有通过产生带 `_draft` 追溯信息的题目创建提交。
 
-
-## 8. 外部训练目录与面板配置
-
-`config.json` 的 `train_dir` 默认空串（读取 `~/omrs-train`）；`train_try_collect` 默认 false（实时测试成功后是否积累到标注集）。训练数据、权重和运行日志放在 Vault 外，不随题库备份，不进 Git。主程序仅以标准库读文件，不导入训练框架。
-
-独立服务的安装目录 services/boxdetect 仅含源码／依赖，不能代替训练根目录。models/current 与受管 managed/active 的职责分开，服务入口迁移保持两者文件、指针与控制登记 schema；候选预检不写这些状态。主程序内存保护来自标准库 system_resources，不依赖训练脚本。
-
-- datasets/版本/manifest.json：classes、counts（train/val/test/quarantine）、strip_counts、samples、excluded、groups、splits；图片 ID 带 annotate/inbox 前缀，samples 保存 SHA-256、原始框与条带信息。测试图清单冻结到 test_ids.txt，重建沿用。
-- runs/实验/status.json：state（running/done/failed）、epoch、epochs、started_at、updated_at、epoch_seconds、pid、dataset、可选 error；训练每轮临时文件加 os.replace 原子写入。进程消失或更新超时由面板派生 interrupted。
-- runs/实验/metrics.jsonl：每轮一行，epoch、epoch_seconds、train/box_loss、train/cls_loss、val/box_loss、val/cls_loss、metrics/mAP50(B)、metrics/mAP50-95(B)；忽略最后未写完的一行，按轮次去重排序。
-- runs/实验/eval.json：dataset、split、manifest_sha256、template/model 汇总、逐图 rows/template_rows、overlays（name/id）；overlays/ 下 JPEG 叠加图必须在清单中登记才可经接口读取。
-- models/current/model.onnx 与 model.json：固定模型与 name、run、created_at、sha256、bytes、classes、imgsz、conf、dataset 元数据；训练不会隐式修改已发布模型。
-
-面板只读目录为空时返回空状态，各文件解析错误各自报告。配置保存继续使用 `/api/config`；不提供网页训练控制。续训命令从原实验 identity.json 取参数，恢复前训练脚本检查数据清单和参数指纹。
-
-兼容测试接口在旧协议下默认只在内存运行，新版独立服务另外保存请求历史；当前训练页不展示测试积累。兼容接口积累开启后调用现有 annotate 模块写原图与模型框，status 保持 todo；重复 SHA 只提示已有，不更新框。完成标注前不进入默认导出和训练数据集，不增加任何数据表或来源字段。单图 15 MB／4000 万像素与每进程单并发限制用于约束内存。
-
-面板生成的构建与开始训练命令采用未占用的新版本／实验目录；续训沿用旧目录和 identity 参数。评估命令只评估，导出与发布各自显式执行，网页只展示训练命令；旧部署受管切换使用下述映射，新版服务使用自己的私有模型选择。
-
-### 内容评测产物与复核存储
-
-外部训练根目录的 audits/评测/audit.json 保存数据集和manifest哈希、样本/分组/用途、检测模型与权重哈希、阈值、提示词版本/哈希、参数、原图/裁图资源ID及坐标。images/仅保存登记图片；案例JSON与attempts/每次响应只允许首次写入，不覆盖原判；progress.json为可恢复的进度快照。缺框也有案例，不从指标分母排除。历史校准导入保留原响应和各轮参数，不作为独立验收。
-
-reviews.sqlite3 的 reviews 表以(audit,case_id,revision)为主键，追加action/verdict/note/source/created_at；source为user或executor。用户结论优先于执行者，未复核项仍沿用原判。该库与训练产物不进入题库备份、不修改标注框。audit-cache/按图/提示/模型/请求参数及渠道指纹保存成功调用；content-round-1.json记录整个实验轮次的实际请求次数、参考费用和未知usage次数，请求前持久计数。
-
-内容数据快照保留全部旧train/val/test归属；test用途标为historical_regression，全新分组才可进入independent。相近验证/测试新图隔离，桥接不同冻结集合拒绝构建。草稿框只读chat_training_boxes，接受人工或人工编辑来源；同SHA相同标签去重，冲突标签排除。困难加权快照只从同manifest的train评测读取已复核错误，记录复核证据；不修改旧数据版本。
-
-### 受管服务目录
-
-`<训练根>/managed/snapshots/<元数据哈希>/` 保存经过 SHA 验证的 model.onnx/model.json 副本；active 为原子替换的相对符号链接。state.json 保存 revision、current、previous、operation；operations/请求ID.json 保存幂等请求、前后模型 SHA、服务端认证方式/会话 ID/可信来源 IP、候选的独立验收状态与人工确认、时刻、运行状态、错误和回退错误，不记录 PIN/Cookie，也不把共享 PIN 会话认定为具体人。events.jsonl 追加完成或恢复事件。状态与请求快照用临时文件加原子替换写入，operation.lock 用 flock 串行化，预检/重启还与 training.lock 互斥。运行中的请求记录允许更新到终态，追加事件不会改写。
-
-受管映射不跟随models/current；初始化只由部署者执行bootstrap_control.py且拒绝覆盖已有state。只发现有export.json、identity.json、eval.json及匹配权重/ONNX哈希的实验。删除或修改实验不会改变已复制的在线模型。独立训练目录仍需单独备份，不随题库备份。
 
 ## 9. 系统运行记录 `runtime.db`
 
@@ -242,7 +198,6 @@ OMRS `错题/.omrs/boxdetect/service.json`保存mode/base_url/api_key/allow_priv
 
 默认请求保留30天／10000条，原图详情容量256MiB；容量超限仅清较早图片，回执仍按记录期限保留。启动把running请求／模型操作标interrupted。成功模型选择包含current/previous/revision，与操作回执同事务提交；启动从选择加载，不改旧managed/active。SQLite逻辑清理复用空闲页，不承诺立即缩小文件。服务库与模型不随OMRS题库备份，须单独保全完整私有目录和模型。
 
-本机启停继续在登记训练根的managed/operation.lock串行，`managed/service-operations/编号.json`保存发起者、动作、开始／结束和结果，不改模型指针；旧未完成操作阻止保存新版连接。独立连接启用后旧模型控制及启动恢复禁用，避免双控制器。完整边界见 `AI/boxdetect.md`。
 
 ## 问题中心独立库
 

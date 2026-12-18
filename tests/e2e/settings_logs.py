@@ -30,7 +30,6 @@ def main():
     with tempfile.TemporaryDirectory(prefix='omrs-e2e-log-export-') as work:
         vault = Path(work) / 'vault'
         vault.mkdir()
-        save_config(str(vault), {'train_dir': str(vault / 'empty-training'), 'inbox_local_detect_url': ''})
         long_name = 'sample-' + 'long-name-' * 12 + '.log'
         seeded = {'logs/sample-a.log': b'first\r\n', 'logs/sample-b.log': b'second\n',
                   f'logs/{long_name}': b'long-name\n', '错题/.omrs/logs/sample-agent.jsonl': b'{"synthetic":true}\n'}

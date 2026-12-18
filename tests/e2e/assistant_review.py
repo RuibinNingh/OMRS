@@ -35,7 +35,7 @@ def main():
     uids = ['三角函数1', '三角函数2', '三角函数3']
     set_question_labels({'vault': vault}, {'uids': uids, 'remove': [row['name'] for row in list_label_defs(vault)]})
     set_question_labels({'vault': vault}, {'uids': [uids[0]], 'add': ['考前必看']})
-    save_config(vault, {'agent_enabled': True, 'draft_mode': 'silent', 'draft_crop_mode': 'manual'})
+    save_config(vault, {'agent_enabled': True, 'draft_mode': 'silent'})
     original = make_png(160, 80, (24, 88, 160))
     replacement = make_png(96, 72, (176, 88, 24))
     question = create_question(vault, '数学', '正式题图审核', 5, question_text='请观察截图。', answer_text='解析保留。',

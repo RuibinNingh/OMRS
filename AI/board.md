@@ -29,7 +29,7 @@
 - **纸面记录**（§4）让「加了一道题只补印这一道」成为可能：新题接在原纸空白处，
   已打印区域留白，把原纸放回打印机即可。
 
-展示板与收件箱一样是呈现 / 暂存层数据，不是题目与复习事实链。
+展示板是呈现 / 暂存层数据，不是题目与复习事实链。
 
 错题集页面左右均使用 10mm 普通页边距，不额外预留装订区，也不绘制装订导引线或打孔圆圈。
 
@@ -132,7 +132,7 @@ changed_count, cursor, answer_pages, print}`。
 ### 3.2 加入展示板：统一选板浮层
 
 八处入口（题库行内 `⋯`、题库批量条、题目 Modal、反馈判定面板、即时练习、数据复盘顽固题表、
-收件箱、录入成功提示）统一走 `domain/board/picker.js` 的 `boardPickerOpen(uids, {anchor, exclude, moveFrom, direct, onDone})`。
+录入成功提示）统一走 `domain/board/picker.js` 的 `boardPickerOpen(uids, {anchor, exclude, moveFrom, direct, onDone})`。
 `boardQuickAdd` / `boardChooseAndAdd`（`domain/board/index.js`）是薄封装；旧脚本经过渡桥挂回的同名全局调用，函数名不变。
 
 浮层结构：标题（带本次题数）+ 搜索框 + 分组列表 + 「＋ 新建板并加入…」。传了 `anchor` 就锚定在

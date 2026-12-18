@@ -3,7 +3,6 @@ import { html } from '../../core/html.js';
 import { render } from '../../core/dom.js';
 import { draggedBox, newRegion, pointInImage, ROLES } from './process-state.js';
 
-const rawUrl = id => `/api/inbox/raw?id=${encodeURIComponent(id)}`;
 
 function handles(region, width, height, radius) {
   const x0 = region.x * width, x1 = (region.x + region.w) * width;
@@ -23,7 +22,7 @@ export function canvasView(item, selectedId = '', displayWidth = 600, options = 
   const labelOffset = 14 * width / Math.max(1, displayWidth);
   const multi = new Set(regions.map(region => region.card)).size > 1;
   const maskId = options.maskId || 'crp-cut-mask';
-  return html`<img id="${options.imageId || 'ib-stage-src'}" src="${options.imageUrl ? options.imageUrl(item) : rawUrl(item.id)}" alt="${item.file || ''}" width="${width}" height="${height}" draggable="false">
+  return html`<img id="${options.imageId || 'ib-stage-src'}" src="${options.imageUrl(item)}" alt="${item.file || ''}" width="${width}" height="${height}" draggable="false">
     <svg class="crp-cut" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">
       <defs><mask id="${maskId}"><rect width="100%" height="100%" fill="white"></rect>${regions.map(region => html`<rect x="${region.x * width}" y="${region.y * height}" width="${region.w * width}" height="${region.h * height}" fill="black"></rect>`)}</mask></defs>
       ${regions.length ? html`<rect class="crp-cut__shade" width="100%" height="100%" mask="url(#${maskId})"></rect>` : ''}

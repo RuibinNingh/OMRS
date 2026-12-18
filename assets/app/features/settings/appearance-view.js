@@ -19,7 +19,7 @@ export const appearanceView = () => html`<section class="st-section" id="st-sec-
               </div>
             </div>
             <div class="st-row">
-              <div class="st-row-text"><div class="st-row-label">界面密度</div><div class="hint">紧凑档收紧内边距、行高和控件高度。题库、反馈工作台、收件箱处理页始终按紧凑排版，这里只影响全站基准。</div></div>
+              <div class="st-row-text"><div class="st-row-label">界面密度</div><div class="hint">紧凑档收紧内边距、行高和控件高度。题库、反馈工作台始终按紧凑排版，这里只影响全站基准。</div></div>
               <div class="theme-switch" id="st-density-switch">
                 <button class="theme-opt" type="button" data-density="comfortable" data-action="settings.density" data-arg="comfortable">舒适</button>
                 <button class="theme-opt" type="button" data-density="compact" data-action="settings.density" data-arg="compact">紧凑</button>

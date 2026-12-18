@@ -118,3 +118,18 @@ export const publishDraftChange = ids => service?.changed(ids);
 export const refreshDraftCounts = () => service?.refresh();
 export const currentDraftCounts = () => service?.counts();
 export const setDraftActivity = (key, active) => service?.activity(key, active);
+
+/** 图片在页面打开后被归档时，也要有可读占位。 */
+export function watchDraftImages(root) {
+  function unavailable(event) {
+    const image = event.target;
+    if (image.tagName !== 'IMG' || !image.getAttribute('src')?.startsWith('/api/drafts/image?')) return;
+    const button = image.closest('button');
+    const placeholder = document.createElement('span');
+    placeholder.textContent = '图片已不存在';
+    image.replaceWith(placeholder);
+    if (button) button.disabled = true;
+  }
+  root?.addEventListener?.('error', unavailable, true);
+  return () => root?.removeEventListener?.('error', unavailable, true);
+}

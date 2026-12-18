@@ -9,7 +9,6 @@ import { labelChips } from '../../domain/labels/index.js';
 import { plainEmphasis } from '../../domain/question/markdown-emphasis.js';
 import { renderInline } from './md.js';
 import { clamp, hhmm } from './state.js';
-import { detectCardState } from './draft-cards.js';
 import { questionImagePreview } from '../../domain/ai-review.js';
 import { formatMastery, formatPercent as pct } from '../../core/format.js';
 import { masteryOf, VALUE_POOL_LABELS, VALUE_ORDER_HINT } from '../../domain/items.js';
@@ -170,11 +169,8 @@ const T = {
   },
   create_draft: {
     title: '建 AI 草稿', icon: 'file', level: 'rev', args: a => `${a.subject || ''} / ${a.category || ''}`,
-    preview: (r, _args, current, cropMode) => {
+    preview: (r, _args, current) => {
       const d = current?.draft;
-      const detect = detectCardState(d);
-      const forcePending = (d?.training_tasks || []).some(task => task.force_crop && !(task.boxes || []).length);
-      const needsCrop = d?.status === 'cropping' || forcePending;
       const status = current?.error ? '状态读取失败' : current?.loading || !d ? '正在获取当前状态'
         : ({ cropping: '待框选', review: '待审核', done: '已入库', discarded: '已丢弃' }[d.status] || d.status);
       const blocks = d?.blocks || r.blocks || [];
@@ -184,11 +180,7 @@ const T = {
         <dl class="ast-kv"><dt>科目 / 分类</dt><dd>${d?.subject || r.subject} / ${d?.category || r.category}</dd><dt>题目</dt><dd>${question || '（题目是图片）'}</dd></dl>
         <div class="ast-draft-card__blocks">${blocks.map(block => html`<span class="ui-tag">${block.section} · ${block.kind === 'image' ? '图片' : '文字'}</span>`)}</div>
         ${current?.error ? html`<p class="ast-note is-error">${current.error}</p><button type="button" class="ui-btn ui-btn--sm" data-action="assistant.retryDraft" data-arg="${r.draft_id}">重试读取</button>` : ''}
-        ${detect.phase !== 'idle' ? html`<p class="ast-note${detect.phase === 'retry' ? ' is-error' : ''}">${detect.message}</p>` : ''}
-        ${needsCrop && cropMode === 'ask' ? html`<button type="button" class="ui-btn ui-btn--sm ui-btn--primary" data-action="assistant.openDraft" data-arg="${r.draft_id}">我来框</button>` : ''}
-        ${needsCrop && cropMode === 'ask' && !['busy', 'retry'].includes(detect.phase) ? html`<button type="button" class="ui-btn ui-btn--sm" data-action="assistant.detectDraft" data-arg="${r.draft_id}" ${current?.detecting ? 'disabled' : ''}>AI 框</button>` : ''}
-        ${needsCrop && detect.phase === 'retry' && cropMode !== 'manual' ? html`<button type="button" class="ui-btn ui-btn--sm" data-action="assistant.detectDraft" data-arg="${r.draft_id}" ${current?.detecting ? 'disabled' : ''}>重试 AI 框</button>` : ''}
-        <button type="button" class="ui-btn ui-btn--sm" data-action="assistant.openDraft" data-arg="${r.draft_id}">查看草稿</button></div>`;
+        <button type="button" class="ui-btn ui-btn--sm" data-action="assistant.openDraft" data-arg="${r.draft_id}">${d?.status === 'cropping' ? '我来框' : '查看草稿'}</button></div>`;
     },
   },
   update_draft: {
@@ -240,11 +232,11 @@ export function toolArgs(st) {
   if (!st.args) return st.argsSrc ? st.argsSrc.slice(0, 60) : '';
   try { return toolDef(st.name).args(st.args); } catch (_) { return ''; }
 }
-export function toolPreview(st, currentDraft, cropMode) {
+export function toolPreview(st, currentDraft) {
   const r = st.result;
   if (!r) return '';
   if (r.ok === false) return html`<p class="ast-note is-error">${r.error}</p>`;
-  try { return toolDef(st.name).preview(r, st.args || {}, currentDraft, cropMode); } catch (_) { return FALLBACK.preview(r); }
+  try { return toolDef(st.name).preview(r, st.args || {}, currentDraft); } catch (_) { return FALLBACK.preview(r); }
 }
 export const gateOf = st => (toolDef(st.name).gate ? toolDef(st.name).gate(st.args || {}) : { what: '想执行这一步：', preview: toolArgs(st) });
 export const confirmOf = st => (toolDef(st.name).confirm

@@ -41,7 +41,7 @@ PIN 支持首次设置、更换、空闲分钟与长期登录时长修改、本�
 
 ## AI 识别
 
-AI 地址、模型、三种用途模型、思考与知识点限制开关经 `/api/config` 保存后立即生效。`ai_thinking` 默认关闭；使用 `deepseek-flash` 时，开启/关闭分别发送 `thinking:{type:"enabled"}` / `thinking:{type:"disabled"}`，覆盖提取、分类等 AI 识图请求及助手图片转述，不控制 AI 助手主模型。其它模型不附思考参数，遵循服务商默认行为。API Key 仅在输入非空时提交；服务端只返回 `ai_api_key_configured`，页面不回显密钥，留空表示保留。清除密钥需确认，单独提交 `clear_ai_api_key:true`。
+AI 地址、模型、区域提取与分类模型、思考与知识点限制开关经 `/api/config` 保存后立即生效。`ai_thinking` 默认关闭；使用 `deepseek-flash` 时，开启/关闭分别发送 `thinking:{type:"enabled"}` / `thinking:{type:"disabled"}`，覆盖提取、分类等 AI 识图请求及助手图片转述，不控制 AI 助手主模型。其它模型不附思考参数，遵循服务商默认行为。API Key 仅在输入非空时提交；服务端只返回 `ai_api_key_configured`，页面不回显密钥，留空表示保留。清除密钥需确认，单独提交 `clear_ai_api_key:true`。
 
 ## AI 助手
 
@@ -55,7 +55,7 @@ AI 地址、模型、三种用途模型、思考与知识点限制开关经 `/ap
 
 `boxdetect.js` / `boxdetect-view.js`管理本机／外部服务、地址、调用Key和私网信任；默认框选提供方单独保存。保存连接不覆盖提供方，空Key保留、显式清除；成功后输入清空，离页清空凭据并使在途回调失效。测试只读取已保存连接，显示真实模型及历史保留说明。
 
-管理链接固定为主站 `/boxdetect/`，面板与检测API共用已有端口；管理员密码在独立面板输入。仅精确登记的本机固定服务显示启动／停止／重启，均需确认；模型切换、Key和历史在面板管理，训练实验另在 `/train`。完整接口与权限见 `AI/boxdetect.md`，浏览器回归为 `tests/e2e/boxdetect_panel.py`、`tests/e2e/traincontrol.py`。
+管理链接固定为主站 `/boxdetect/`，面板与检测API共用已有端口；管理员密码在独立面板输入。仅精确登记的本机固定服务显示启动／停止／重启，均需确认；模型切换、Key和历史在面板管理，训练实验另在 `/train`。完整接口与权限见 `AI/boxdetect.md`，浏览器回归为 `tests/e2e/boxdetect_panel.py`、历史文件 traincontrol.py。
 
 ## 作业帮服务
 
@@ -83,7 +83,6 @@ AI 地址、模型、三种用途模型、思考与知识点限制开关经 `/ap
 
 源码包也包含requirements-zuoyebang.txt和services/zuoyebang的运行源码、测试、安装与vendor清单，不扫描其它services目录；排除网关私有目录、临时目录、数据库与管理员密码。Windows打包脚本保留AI/logs，但同样排除服务运行数据；入口与限制见根README。
 
-助手设置提供「图片框选方式」与「默认用于训练数据」：询问模式在聊天草稿卡片给出 AI 框/我来框；自动模式为新草稿排检测任务；手动模式从草稿区处理。另有「全文字也要框」开关，只影响之后新建且有来源图的全文字草稿，训练任务不阻止入库。训练默认开关只影响新图的初值，已有图仍按图设置，关闭不撤销已经登记的数据。
 
 ## MCP 权限编辑
 
@@ -116,3 +115,5 @@ MCP 创建与权限编辑窗口提供「整理标记与题目归类」「合并�
 算法设置的目标区间文案使用“目标记忆预测”，键target_recall_min/max和校验数值范围保持原有契约，与答案掌握度独立。
 
 录入页链接 settings?section=access&focus=mcp 将焦点放在 MCP 密钥创建按钮上。
+
+草稿配图在审核中心手动画框。助手设置不需要填写框选策略。

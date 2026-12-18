@@ -6,7 +6,6 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/` | `AI/api.md`、`AI/README.md`、`AI/agent.md`等 |
-| GET | `/annotate` | `AI/README.md`、`AI/api/extensions.md`、`AI/features.md`等 |
 | POST | `/api/agent/abort` | `AI/agent.md`、`AI/frontend/assistant.md` |
 | POST | `/api/agent/confirm` | `AI/agent.md` |
 | GET | `/api/agent/conversation` | `AI/agent.md` |
@@ -23,21 +22,13 @@
 | POST | `/api/agent/run/revert` | `AI/agent.md` |
 | GET | `/api/agent/status` | `AI/agent.md`、`AI/frontend/assistant.md`、`AI/frontend/settings.md` |
 | POST | `/api/agent/test` | `AI/agent.md`、`AI/frontend/settings.md` |
-| POST | `/api/ai-recognize` | `AI/api/extensions.md`、`AI/api/mutations.md`、`AI/frontend/create.md`等 |
+| POST | `/api/ai-recognize` | `AI/api/mutations.md`、`AI/frontend/create.md` |
 | GET | `/api/ai-review/counts` | `AI/ai-review.md`、`AI/api/extensions.md`、`AI/frontend/ai-review.md` |
 | POST | `/api/ai-review/decide` | `AI/api.md`、`AI/ai-review.md`、`AI/api/extensions.md` |
 | GET | `/api/ai-review/detail` | `AI/ai-review.md`、`AI/api/extensions.md`、`AI/frontend/assistant.md` |
 | GET | `/api/ai-review/items` | `AI/api.md`、`AI/ai-review.md`、`AI/api/extensions.md` |
 | POST | `/api/ai-review/update` | `AI/api.md`、`AI/ai-review.md`、`AI/api/extensions.md` |
 | GET | `/api/analytics` | `AI/api/queries.md`、`AI/changelog.md`、`AI/data/storage.md`等 |
-| POST | `/api/annotate/delete` | `AI/api/extensions.md` |
-| GET | `/api/annotate/export` | `AI/api/extensions.md` |
-| GET | `/api/annotate/images` | `AI/api/extensions.md` |
-| GET | `/api/annotate/raw` | `AI/api/extensions.md` |
-| POST | `/api/annotate/save` | `AI/api/extensions.md`、`AI/frontend/annotate.md` |
-| GET | `/api/annotate/stats` | `AI/api/extensions.md`、`AI/frontend/annotate.md` |
-| POST | `/api/annotate/upload` | `AI/api/extensions.md`、`AI/frontend/annotate.md` |
-| POST | `/api/annotate/upload-refs` | `AI/api/extensions.md`、`AI/frontend/annotate.md` |
 | POST | `/api/auth/activity` | `AI/api/mutations.md`、`AI/security.md` |
 | GET | `/api/auth/devices` | `AI/api/mutations.md`、`AI/frontend/settings.md`、`AI/security.md` |
 | POST | `/api/auth/devices/rename` | `AI/api/mutations.md`、`AI/security.md` |
@@ -66,22 +57,19 @@
 | POST | `/api/board/printed/reset` | `AI/api/boards.md`、`AI/board.md` |
 | POST | `/api/board/update` | `AI/api/boards.md`、`AI/board.md`、`AI/frontend/board-ui.md` |
 | GET | `/api/boards` | `AI/api/extensions.md`、`AI/api/queries.md`、`AI/board.md`等 |
-| POST | `/api/boxdetect/control` | `AI/api/extensions.md`、`AI/boxdetect.md` |
 | GET/POST | `/api/boxdetect/service` | `AI/api/extensions.md`、`AI/boxdetect.md` |
 | POST | `/api/boxdetect/service/test` | `AI/api/extensions.md`、`AI/boxdetect.md` |
 | GET | `/api/boxdetect/status` | `AI/api/extensions.md`、`AI/boxdetect.md` |
-| GET/POST | `/api/config` | `AI/agent.md`、`AI/api/extensions.md`、`AI/api/mutations.md`等 |
+| GET/POST | `/api/config` | `AI/agent.md`、`AI/api/mutations.md`、`AI/api/queries.md`等 |
 | POST | `/api/confirm-schedule` | `AI/api/boards.md`、`AI/api/mutations.md`、`AI/data.md` |
 | POST | `/api/create` | `AI/api/mutations.md`、`AI/data.md`、`AI/frontend/create.md` |
 | POST | `/api/drafts/boxes` | `AI/api/extensions.md`、`AI/drafts.md` |
 | POST | `/api/drafts/cleanup` | `AI/api/extensions.md`、`AI/drafts.md` |
 | POST | `/api/drafts/commit` | `AI/api/extensions.md`、`AI/drafts.md` |
 | GET | `/api/drafts/counts` | `AI/api/extensions.md`、`AI/drafts.md` |
-| POST | `/api/drafts/detect` | `AI/api/extensions.md`、`AI/drafts.md` |
 | POST | `/api/drafts/discard` | `AI/api/extensions.md`、`AI/drafts.md` |
 | POST | `/api/drafts/extract` | `AI/api/extensions.md`、`AI/drafts.md` |
 | GET | `/api/drafts/image` | `AI/agent.md`、`AI/api/extensions.md`、`AI/drafts.md`等 |
-| POST | `/api/drafts/image/train` | `AI/api/extensions.md`、`AI/drafts.md` |
 | GET | `/api/drafts/item` | `AI/api/extensions.md`、`AI/drafts.md` |
 | GET | `/api/drafts/job` | `AI/api/extensions.md`、`AI/drafts.md` |
 | GET | `/api/drafts/list` | `AI/api/extensions.md`、`AI/drafts.md` |
@@ -99,22 +87,6 @@
 | POST | `/api/history/session/retract` | `AI/api/mutations.md`、`AI/ledger.md` |
 | POST | `/api/history/state/restore` | `AI/api/mutations.md`、`AI/ledger.md` |
 | GET | `/api/image` | `AI/api/queries.md`、`AI/data/storage.md`、`AI/export.md`等 |
-| POST | `/api/inbox/cleanup` | `AI/inbox.md` |
-| POST | `/api/inbox/commit` | `AI/inbox.md` |
-| POST | `/api/inbox/crops` | `AI/inbox.md` |
-| GET | `/api/inbox/dataset/export` | `AI/inbox.md` |
-| GET | `/api/inbox/dataset/stats` | `AI/inbox.md` |
-| POST | `/api/inbox/discard` | `AI/inbox.md` |
-| GET | `/api/inbox/item` | `AI/inbox.md` |
-| POST | `/api/inbox/item/reset` | `AI/inbox.md` |
-| POST | `/api/inbox/item/update` | `AI/inbox.md` |
-| GET | `/api/inbox/items` | `AI/inbox.md` |
-| GET | `/api/inbox/job` | `AI/inbox.md` |
-| POST | `/api/inbox/jobs` | `AI/inbox.md` |
-| GET | `/api/inbox/raw` | `AI/inbox.md` |
-| GET | `/api/inbox/slice-plan` | `AI/inbox.md` |
-| POST | `/api/inbox/upload` | `AI/api/extensions.md`、`AI/inbox.md` |
-| POST | `/api/inbox/upload-refs` | `AI/api/extensions.md` |
 | POST | `/api/label-plan/revert` | `AI/api.md` |
 | GET | `/api/label-plan/revert-preview` | `AI/api.md` |
 | POST | `/api/label/delete` | `AI/api/mutations.md`、`AI/labels.md` |
@@ -179,18 +151,6 @@
 | GET | `/api/stats` | `AI/api.md`、`AI/api/queries.md`、`AI/changelog.md`等 |
 | GET | `/api/status` | `AI/api/queries.md`、`AI/frontend/settings.md`、`AI/frontend/shell.md`等 |
 | GET | `/api/taxonomy` | `AI/api/queries.md`、`AI/frontend/create.md` |
-| GET | `/api/trainpanel/audit` | `AI/api/extensions.md` |
-| GET | `/api/trainpanel/audit-image` | `AI/api/extensions.md` |
-| GET | `/api/trainpanel/audits` | `AI/api/extensions.md` |
-| POST | `/api/trainpanel/control` | `AI/api/extensions.md` |
-| GET | `/api/trainpanel/manager` | `AI/api/extensions.md` |
-| GET | `/api/trainpanel/overlay` | `AI/api/extensions.md` |
-| GET | `/api/trainpanel/overview` | `AI/api/extensions.md` |
-| POST | `/api/trainpanel/review` | `AI/api/extensions.md` |
-| GET | `/api/trainpanel/reviews` | `AI/api/extensions.md` |
-| GET | `/api/trainpanel/run` | `AI/api/extensions.md` |
-| GET | `/api/trainpanel/service` | `AI/api/extensions.md` |
-| POST | `/api/trainpanel/try` | `AI/api/extensions.md`、`AI/frontend/trainpanel.md`、`AI/training/README.md` |
 | GET | `/api/tree` | `AI/api/queries.md`、`AI/changelog.md`、`AI/frontend/dashboard.md` |
 | POST | `/api/uploads/chunk` | `AI/api.md` |
 | POST | `/api/uploads/complete` | `AI/api.md` |
@@ -209,9 +169,7 @@
 | GET | `/api/zuoyebang/status` | `AI/zuoyebang-service.md`、`AI/zuoyebang.md` |
 | GET | `/boxdetect` | `AI/api/extensions.md`、`AI/boxdetect.md` |
 | GET | `/index.html` | `AI/api/queries.md` |
-| GET | `/login` | `AI/api/queries.md`、`AI/frontend/shell.md`、`AI/inbox.md`等 |
-| GET | `/m` | `AI/api/extensions.md`、`AI/api/queries.md`、`AI/changelog.md`等 |
-| GET | `/train` | `AI/README.md`、`AI/api/extensions.md`、`AI/environment.md`等 |
+| GET | `/login` | `AI/api/queries.md`、`AI/frontend/shell.md`、`AI/security.md` |
 
 按前缀分派（具体子路由见上表或对应文档）：
 

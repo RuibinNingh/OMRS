@@ -22,8 +22,7 @@ const onAssistantPage = () => shellRouter?.current?.() === 'assistant';
 
 /** 控制器跟随外壳事件：数据刷新、草稿变化、助手配置、窗口回到前台。返回解绑函数。 */
 function wire(ctrl, bus) {
-  const offs = [bus?.on?.('data', () => ctrl.bump()), bus?.on?.('drafts:changed', payload => ctrl.refreshDrafts(payload?.ids)),
-    bus?.on?.('agent:config', () => ctrl.loadDraftMode())];
+  const offs = [bus?.on?.('data', () => ctrl.bump()), bus?.on?.('drafts:changed', payload => ctrl.refreshDrafts(payload?.ids))];
   const focus = () => { if (!document.hidden) { ctrl.refreshDrafts(); ctrl.refreshReviews(); ctrl.syncMode(); } };
   window.addEventListener('focus', focus);
   document.addEventListener('visibilitychange', focus);
@@ -109,7 +108,6 @@ export const page = {
     selectRun: ({ arg }) => C?.select(arg),
     openQ: ({ arg }) => viewQ(arg),
     openDraft: ({ arg }) => C?.openDraft(arg),
-    detectDraft: ({ arg }) => C?.detectDraft(arg),
     retryDraft: ({ arg }) => C?.refreshDrafts([arg]),
     retryReview: ({ arg }) => C?.refreshReviews([arg]),
     openSession: () => C?.openSession(),

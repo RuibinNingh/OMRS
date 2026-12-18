@@ -82,12 +82,11 @@ def measure_legacy(root):
 
 def check_legacy(root, current):
     problems = []
-    allowed = {"inbox_mobile.html"}
     assets = os.path.join(root, "assets")
     for name in os.listdir(assets):
         path = os.path.join(assets, name)
-        if os.path.isfile(path) and name not in allowed:
-            problems.append(f"assets/{name}：前端根目录只允许 inbox_mobile.html；代码放 assets/app/")
+        if os.path.isfile(path):
+            problems.append(f"assets/{name}：前端根目录不放文件；代码放 assets/app/")
     for name, counts in current.items():
         for key in METRICS:
             if counts[key]:

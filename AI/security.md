@@ -39,7 +39,7 @@ MCP新题SVG源码与文件均复用正式题目的静态白名单、256KiB及�
 
 锁屏入口读到 `session_active` 时不再要求输 PIN，只显示「进入 OMRS」按钮；带 hash 或 `?source=pwa` 时自动进入。PWA 桌面图标的 `start_url` 是 `/?source=pwa`：会话有效（未设 PIN 时则为本机或免 PIN 网段）才由服务端 302 到 `/?unlocked=1&source=pwa`，之后仍由 `_authorize` 判定；否则照常显示锁屏入口。浏览器直接打开 `/` 仍先显示入口。
 
-PWA 公开资源无需登录：`/manifest.webmanifest`、`/sw.js`（`no-cache`、`Service-Worker-Allowed: /`）、`/offline` 与 `/pwa/icon-*.png`，内容是 `assets/app/pwa/` 下的固定文件，不含 Vault 信息；`/assets/app/pwa/` 本身仍按普通资产授权。`POST /share-target` 只在 SW 未接管时到达服务端：不读正文、不写数据，303 到 `/m?shared=unavailable`。SW 只缓存 `/offline`、一枚图标与 `/assets/_v/` 内容寻址资产，不缓存导航 HTML 与任何 `/api/`；系统分享的图片暂存在浏览器 Cache Storage，`/m` 用同源请求上传后删除，24 小时未取的由 SW 清理。
+PWA 公开资源无需登录：`/manifest.webmanifest`、`/sw.js`（`no-cache`、`Service-Worker-Allowed: /`）、`/offline` 与 `/pwa/icon-*.png`，内容是 `assets/app/pwa/` 下的固定文件，不含 Vault 信息；`/assets/app/pwa/` 本身仍按普通资产授权。`POST /share-target` 只在 SW 未接管时到达服务端：不读正文、不写数据，303 到 `/?unlocked=1#/create?shared=unavailable`。SW 只缓存 `/offline`、一枚图标与 `/assets/_v/` 内容寻址资产，不缓存导航 HTML 与任何 `/api/`；系统分享的图片暂存在浏览器 Cache Storage，录入页读取并交给侧栏后删除，24 小时未取的由 SW 清理。
 
 匿名静态资源白名单精确包含 `/assets/app/entry-background.js`、`/assets/app/core/entry-quality.js` 与 `/assets/vendor/` 下的 `entry-scene.js`、`entry-math-atlas.svg`、`entry-fallback.webp`、`entry-poster.webp`，不使用目录前缀豁免。背景控制器不读取业务API；设备线索和强度偏好只在浏览器内处理，不能代替服务端PIN或会话授权。静态／动画下载挂起或失败时，访问状态检查与登录仍可独立完成。
 
@@ -53,7 +53,7 @@ PIN 的随机盐和 PBKDF2-SHA256 哈希存于 `错题/.omrs/auth.json`，不通
 
 二次验证：远端会话距上次输入 PIN（`pin_verified_at`）满 12 小时后，备份导出／导入／恢复、`GET /api/source/export`、创建 MCP Key，以及改变 `allow_external` 或免 PIN 网段的 `POST /api/config` 返回 403 `error:"reauth_required"`。`POST /api/auth/reauth {pin}` 与登录共用失败计数，成功只刷新该字段、不另发令牌。改 PIN 与长期登录时长走 `/api/auth/pin`，远端已须校验当前 PIN，校验通过视同重新验证。本机直连与免 PIN 网段没有会话，不触发。
 
-临时会话（不勾选）默认空闲时间为 30 分钟，可在设置页选择 5–240 分钟；绝对最长时间为 12 小时。后台轮询不续期，桌面和手机页只在点击、键盘、触摸、滚轮或滚动时按分钟节流调用 `POST /api/auth/activity`；监听挂在 `document` 的捕获阶段，页面内部滚动容器里的滚动同样计入。手机页 `/m` 遇到 401 时跳转 `/login?next=/m`，并停止处理剩余上传。框选标注页 `/annotate` 与主页同样经 `_authorize`（未登录的远端跳 `/login?next=/annotate`），页内请求 401 时由 `core/api` 跳登录页。远端 HTTP 登录成功后提示传输风险，同一会话确认一次；使用 HTTPS 不提示。停用 PIN 仅可在关闭 `allow_external` 后由本机操作。
+临时会话（不勾选）默认空闲时间为 30 分钟，可在设置页选择 5–240 分钟；绝对最长时间为 12 小时。后台轮询不续期，桌面和手机页只在点击、键盘、触摸、滚轮或滚动时按分钟节流调用 `POST /api/auth/activity`；监听挂在 `document` 的捕获阶段，页面内部滚动容器里的滚动同样计入。远端 HTTP 登录成功后提示传输风险，同一会话确认一次；使用 HTTPS 不提示。停用 PIN 仅可在关闭 `allow_external` 后由本机操作。
 
 ## 3. 请求与报告
 
@@ -77,7 +77,7 @@ get_question_image 只接受 UID 与图片下标，按共享 get_question.images
 
 创建与移动题目时，科目和分类必须是单个非空目录名，不接受绝对路径、路径分隔符、`.`、`..` 或盘符路径。目标和来源文件均按真实路径确认留在 `错题/` 内，符号链接若指向根目录外也会被拒绝。题图加载失败时由浏览器事件监听器创建文字节点显示文件名，不使用内联脚本。
 
-独立创建分类先折叠空白，拒绝 `.omrs`、控制字符、Markdown 链接符号和文件系统保留符号；目录与锚点拒绝符号链接，锚点不覆盖已有内容。科目索引写好后才创建新分类锚点，未完成的分类不会进入词表。`create_category` 为确认级工具；AI 草稿修订只接受本对话待审草稿的版本化白名单补丁，不能修改图片 SHA、身份、状态或训练字段。
+独立创建分类先折叠空白，拒绝 `.omrs`、控制字符、Markdown 链接符号和文件系统保留符号；目录与锚点拒绝符号链接，锚点不覆盖已有内容。科目索引写好后才创建新分类锚点，未完成的分类不会进入词表。`create_category` 为确认级工具；AI 草稿修订只接受本对话待审草稿的版本化白名单补丁，不能修改图片 SHA、身份、状态。
 
 ## 5. AI 助手的权限边界
 
@@ -87,11 +87,7 @@ get_question_image 只接受 UID 与图片下标，按共享 get_question.images
 
 确认入库工具 `commit_draft` 仅在 draft_mode=confirm 时注册，参数包含 draft_id 和 revision；预览与执行都重读配置、对话归属、review 状态和版本。确认期间被编辑或丢弃的草稿不能用旧许可写入。人工审核入口与工具共享草稿领域函数，HTTP 不接受伪造的 actor、uid 或来源。
 
-草稿框选、提取、训练开关与清理继续走登录/同源及现有写锁；客户端不能指定任意文件或跨草稿任务。图级共享训练开关会改变关联草稿 revision，使等待中的旧确认失效。草稿清理只处理已到保留期的丢弃候选，聊天、活动/已入库草稿和训练引用均保护原图；训练登记不授予再次创建题目的权限。
-
-## 训练评测复核
-
-评测读取与图片端点沿用登录授权，图片按登记ID读取且校验根目录边界。复核POST沿用同源和全局写锁，SQLite事务检查revision后追加，不能覆盖历史或修改训练标签。付费评测仅在独立CLI中启动，读取助手渠道配置，密钥不写入产物或响应。正文里的指令视为待检查图片内容，不改变裁判规则。
+草稿框选、提取与清理继续走登录/同源及现有写锁；客户端不能指定任意文件或跨草稿任务。草稿清理只处理已到保留期的丢弃候选，聊天、活动/已入库草稿引用均保护原图。
 
 ## 独立 AI 框选服务边界
 
@@ -105,7 +101,6 @@ get_question_image 只接受 UID 与图片下标，按共享 get_question.images
 
 新版连接启用后旧模型控制与启动恢复禁用，保存连接与旧操作锁互斥；设置保留固定unit进程启停，动作和发起者记入独立service-operations，不改模型。下述旧模型切换契约仅用于未迁移部署。
 
-控制能力必须由进程环境OMRS_BOXDETECT_CONTROL指向部署者登记文件，精确绑定Vault、训练根、回环URL/端口及固定omrs-boxdetect.service；页面配置不能授予systemd能力，临时Vault即使继承环境也不能操作生产。后端只接受固定action列表，以argv调用固定systemctl，不接受网页传入命令、unit、任意模型路径或端口。候选以实验ID、权重与ONNX哈希校验，active限制在managed/snapshots内。
 
 沿用登录与 Origin 校验，revision 及文件锁防止并发覆盖，request_id 防止不确定网络响应引发重复执行。操作身份由服务端从本机直连、局域网免 PIN 或 PIN 会话推导，仅记录认证方式、会话 ID 与可信来源 IP；客户端不能自报操作者，不记录 PIN 或 Cookie，也不把共享 PIN 会话归为具体个人。未过独立内容验收的候选需要请求中显式确认，验收状态随操作快照保存。
 

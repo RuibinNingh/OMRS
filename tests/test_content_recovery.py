@@ -191,7 +191,7 @@ class ContentRecoveryTests(unittest.TestCase):
         self.assertTrue(next(v for v in versions["versions"] if v["hash"] == old_hash)["available"])
         self.assertNotIn(old_hash, [v["hash"] for v in content_versions(self.vault, question_id=new["question_id"])["versions"]])
 
-    def test_cli_preview_and_apply_do_not_initialize_config_or_inbox(self):
+    def test_cli_preview_and_apply_do_not_initialize_config(self):
         from omrs.cli import main
         import io
         before = self.sql_snapshot()
@@ -200,7 +200,7 @@ class ContentRecoveryTests(unittest.TestCase):
             if apply:
                 args.append("--apply")
             output = io.StringIO()
-            with mock.patch.object(sys, "argv", args), mock.patch("omrs.config_repository.initialize", side_effect=AssertionError("不应初始化配置")), mock.patch("omrs.inbox_commit.recover_pending", side_effect=AssertionError("不应补收件箱")), contextlib.redirect_stdout(output):
+            with mock.patch.object(sys, "argv", args), mock.patch("omrs.config_repository.initialize", side_effect=AssertionError("不应初始化配置")), contextlib.redirect_stdout(output):
                 main()
             result = json.loads(output.getvalue())
             self.assertEqual(result["recovered"], 2 if apply else 0)

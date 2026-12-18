@@ -91,7 +91,7 @@ function toolView(S, run, st, now) {
       <span class="${cls('ast-tool__st', tone)}">${label}</span>${dur ? html`<span class="ast-tool__meta">${dur}</span>` : ''}${st.result || st.error ? html`<span class="ast-tool__chev">${icon(open ? 'chevron-up' : 'chevron-down')}</span>` : ''}</span></button>
     ${st.status === 'waiting' ? gateView(run, st, now) : ''}
     ${st.error && !open ? html`<p class="ast-note is-error">${st.error}</p>` : ''}
-    ${open ? html`<div class="ast-tool__body">${toolPreview(st, S.drafts?.[st.result?.draft_id], S.draftCropMode)}${st.commits?.length ? html`<p class="ast-note">写入 ${st.commits.map(c => c.commit_id).join('、')}</p>` : ''}</div>` : ''}
+    ${open ? html`<div class="ast-tool__body">${toolPreview(st, S.drafts?.[st.result?.draft_id])}${st.commits?.length ? html`<p class="ast-note">写入 ${st.commits.map(c => c.commit_id).join('、')}</p>` : ''}</div>` : ''}
   </div></div>`;
 }
 
@@ -151,7 +151,7 @@ export function userView(item, i, S = {}) {
   const expanded = S.longOpen?.has(String(i));
   const refs = item.context?.refs || [];
   return html`<div class="ast-user" data-key="u-${i}" data-hash="u${i}:${item.text?.length || 0}:${refs.length}:${images.map(image => image.sha || image.ref).join(',')}:${expanded ? 1 : 0}"><span class="ast-user__m">你 · ${hhmm(item.at)}${refs.length ? html`<span class="ast-user__ctx" title="这条消息附带的页面上下文">${icon('link')}${refs.map(refLabel).join('、')}</span>` : ''}</span>
-    ${images.length ? html`<div class="ast-user__images">${images.map((image, n) => html`<button type="button" class="ast-image" data-action="assistant.openSentImage" data-arg="${i}|${n}" aria-label="预览 ${image.ref || `IMG-${n + 1}`}"><img src="${imageSrc(image)}" alt="${image.ref || `IMG-${n + 1}`}" loading="lazy"><span>${image.ref || `IMG-${n + 1}`}</span></button>`)}</div>` : ''}
+    ${images.length ? html`<div class="ast-user__images">${images.map((image, n) => !imageSrc(image) ? html`<span class="ast-note">${image.ref} 图片已不存在</span>` : html`<button type="button" class="ast-image" data-action="assistant.openSentImage" data-arg="${i}|${n}" aria-label="预览 ${image.ref || `IMG-${n + 1}`}"><img src="${imageSrc(image)}" alt="${image.ref || `IMG-${n + 1}`}" loading="lazy"><span>${image.ref || `IMG-${n + 1}`}</span></button>`)}</div>` : ''}
     ${item.text ? html`<div class="ast-user__b${long && !expanded ? ' is-clamped' : ''}">${item.text}</div>${long ? html`<button type="button" class="ast-user__expand" data-action="assistant.toggleLong" data-arg="${i}" aria-expanded="${expanded ? 'true' : 'false'}">${expanded ? '收起' : '展开全文'}</button>` : ''}` : ''}</div>`;
 }
 

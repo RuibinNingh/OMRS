@@ -142,10 +142,6 @@ def main():
     if args.command != "content-audit":
         from .config_repository import initialize
         initialize(vault)
-        from .inbox_commit import recover_pending
-        pending_inbox = recover_pending(vault)
-        if pending_inbox["awaiting_images"]:
-            print(f"有 {len(pending_inbox['awaiting_images'])} 个入库预留等待原图片重试，未重复创建")
 
     if args.command == "mcp-key":
         from .mcp.keys import create_key, list_keys, revoke_key, update_scopes
@@ -218,19 +214,6 @@ def main():
         migrated = migrate_legacy(vault)
         if migrated:
             print(f"已将 {migrated} 道题的旧错因记录归入 Markdown")
-        try:
-            from .traincontrol import recover_pending
-            recovery = recover_pending(vault)
-            if recovery.get("state") not in ("none", "in_progress"):
-                op = recovery.get("operation") or {}
-                if recovery["state"] == "failed" and op.get("rollback_error"):
-                    print("受管检测模型回退未完成，检测服务需人工处理")
-                elif recovery["state"] == "failed":
-                    print("已处理上次中断的受管检测操作，请核对模型状态")
-            elif recovery.get("state") == "in_progress":
-                print("受管检测操作仍在处理中，请核对模型状态")
-        except Exception as exc:
-            print(f"受管检测模型恢复未完成，需人工处理：{exc}")
         from .ai_review import initialize as initialize_reviews
         initialize_reviews(vault)
         from .agent.runtime import get_runtime

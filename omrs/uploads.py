@@ -105,7 +105,7 @@ def _cleanup(vault):
 def start(vault, filename="image", mime="", total_bytes=None, purpose="image", owner=None):
     if total_bytes is not None and (type(total_bytes) is not int or total_bytes < 0):
         raise ValueError("total_bytes 必须是非负整数")
-    if purpose not in ("image", "create", "inbox", "annotate", "draft", "assistant", "backup", "zuoyebang"):
+    if purpose not in ("image", "create", "draft", "assistant", "backup", "zuoyebang"):
         raise ValueError("未知上传用途")
     if purpose == "zuoyebang" and total_bytes is not None and total_bytes > 8 * 1024 * 1024:
         raise ValueError("搜题图片不能超过8MB")

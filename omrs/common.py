@@ -103,32 +103,17 @@ CONFIG_DEFAULTS = {"allow_external": False, "lan_pin_exempt_cidrs": [], "ai_rest
                    "ai_thinking": False,
                    "entry_background": {"mode": "black-hole", "style": "gaussian-blur", "blur_px": 0, "asset": None},
                    "agent_max_output_tokens": 10240,
-                   # 收件箱按用途选模型：留空回退 ai_model（detect 需支持定位输出，extract 建议用 OCR 类模型）
-                   "ai_model_detect": "", "ai_model_extract": "", "ai_model_classify": "",
-                   # 收件箱框选提供方与自动策略（见 AI/inbox.md §4/§8）
-                   "inbox_detect_provider": "vlm",      # vlm | local_http
-                   "train_dir": "",                     # 训练面板只读外部目录，空值为 ~/omrs-train
-                   "train_try_collect": False,           # 实时测试成功后是否积累到未完成标注
-                   "inbox_local_detect_url": "",        # local_http：本地检测服务 POST 地址
-                   "inbox_blind_every": 0,              # 每 N 张盲标（不展示 AI 框，只留痕作评估集）；0 关闭
-                   "inbox_auto_ready_conf": 0.0,        # 置信度 ≥ 阈值时自动转文本并置就绪；0 关闭
-                   "inbox_auto_on_upload": False,       # 上传后自动跑 detect（→ 自动策略）；需 Pillow
-                   "inbox_discard_keep_days": 7,        # 丢弃的原图保留天数，超期清理
-                   "draft_mode": "silent", "draft_crop_mode": "ask",
-                   "draft_train_default": False, "draft_force_crop": False,
+                   "ai_model_extract": "", "ai_model_classify": "",
+                   "draft_mode": "silent",
                    "draft_discard_keep_days": 7}
 
 
 def validate_draft_config(data):
     """草稿设置的通用类型与枚举校验。"""
-    enums = {"draft_mode": {"silent", "confirm"},
-             "draft_crop_mode": {"ask", "manual", "auto"}}
+    enums = {"draft_mode": {"silent", "confirm"}}
     for key, allowed in enums.items():
         if key in data and (not isinstance(data[key], str) or data[key] not in allowed):
             raise ValueError(f"{key} 取值不合法")
-    for key in ("draft_train_default", "draft_force_crop"):
-        if key in data and not isinstance(data[key], bool):
-            raise ValueError(f"{key} 必须是布尔值")
     if "draft_discard_keep_days" in data:
         value = data["draft_discard_keep_days"]
         if isinstance(value, bool) or not isinstance(value, int) or value < 1:

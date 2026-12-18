@@ -67,8 +67,8 @@ export function createDock({ doc, router, bus, attach }) {
       if (D.ctrl !== ctrl || !ctrl.S.attachments.length) return false;
     }
     const input = body.querySelector('#ast-input');
-    if (files && input?.value.trim()) text = ''; // 保留用户写到一半的要求。
-    if (input && text) { input.value = text; input.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (files) ctrl.prefill(text); // 首次绘制可能还没创建输入框。
+    else if (input && text) { input.value = text; input.dispatchEvent(new Event('input', { bubbles: true })); }
     ctrl.focusInput();
     return true;
   }

@@ -40,7 +40,7 @@ export function reviewCard(S, run, step) {
     ${step.error && (attention(item) || item?.status === 'rejected') ? status({ tone: 'danger', text: step.error }) : ''}
     ${item?.revision > (step.reviewRevision || 1) && pending ? html`<p class="ast-op__muted">提案已修订，以下为第 ${item.revision} 版。</p>` : ''}
     ${pending && simple && !center || expanded ? html`<div class="ast-op__preview">${inlinePreview(item, step)}</div>` : ''}
-    ${autoPreview && !expanded ? html`<div class="ast-op__preview">${toolPreview(receiptStep, S.drafts?.[step.result?.draft_id], S.draftCropMode)}</div>` : ''}
+    ${autoPreview && !expanded ? html`<div class="ast-op__preview">${toolPreview(receiptStep, S.drafts?.[step.result?.draft_id])}</div>` : ''}
     <div class="ast-op__actions">
       ${pending && simple && !center ? button({ label: confirmLabel(item), variant: 'primary', size: 'sm', action: 'assistant.approve', arg: `${key}|${item.revision}`, disabled: current.busy || !!current.error }) : ''}
       ${pending && !center ? button({ label: '拒绝', size: 'sm', action: 'assistant.deny', arg: key, disabled: current.busy || !!current.error }) : ''}

@@ -156,7 +156,7 @@ class BackupRecoveryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '数据库集合'):
             backup._capture_guarded(self.source, self.temp.name, {})
 
-    def test_legacy_empty_inbox_placeholder_roundtrip_keeps_real_store(self):
+    def test_legacy_empty_inbox_placeholder_restore_skips_retired_store(self):
         data = Path(questions_root(self.source)) / '.omrs'
         placeholder = data / 'inbox.db'
         placeholder.write_bytes(b'')
@@ -177,9 +177,8 @@ class BackupRecoveryTests(unittest.TestCase):
             self.assertTrue(prepared['preview']['manifest_verified'])
             backup.restore(self.vault, prepared['restore_id'], True)
             restored = Path(questions_root(self.vault)) / '.omrs'
-            self.assertEqual((restored / 'inbox.db').read_bytes(), b'')
-            with contextlib.closing(sqlite3.connect(restored / 'inbox' / 'inbox.db')) as db:
-                self.assertEqual(db.execute('SELECT value FROM evidence').fetchone()[0], '实际收件箱数据')
+            self.assertFalse((restored / 'inbox.db').exists())
+            self.assertFalse((restored / 'inbox').exists())
             self.assertTrue(verify_ledger(self.vault)['valid'])
         finally:
             os.unlink(archive)

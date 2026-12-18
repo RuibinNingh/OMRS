@@ -23,7 +23,7 @@
 | 全库备份、恢复、生命周期与世代 | `backup.md`、`environment.md` |
 | 服务端 A4 PDF、HTML 导出与展示板打印 | `export.md`、`board.md` |
 | 题目 SVG 配图、Obsidian 与双栏可读性 | `question-svg.md` |
-| 收件箱、标记、答题卡导入 | `inbox.md`、`labels.md`、`omr-import.md` |
+| AI 录入、标记、答题卡导入 | `frontend/create.md`、`labels.md`、`omr-import.md` |
 | 作业帮独立页、题框、网关连接、后端长图与核对入库 | `zuoyebang-service.md`、`zuoyebang.md`、`frontend/settings.md`、`frontend/zuoyebang.md` |
 | 统一 AI 写审核、人工修订、MCP 改题 | `ai-review.md`，页面见 `frontend/ai-review.md` |
 | AI 草稿区（助手录题、草稿存储、审核接口） | `drafts.md` |
@@ -135,12 +135,10 @@
 | `question-svg.md` | 题目静态 SVG、双栏规范、不可覆盖附件、审核与 AI 派生图 |
 | `ledger.md` | 不可变提交链、投影缓存、历史修正与迁移边界 |
 | `board.md` | 展示板引用模型、版面设置、打印与纸面记录 |
-| `inbox.md` | 收件箱「上传 → 框选 → 转换 → 提交」流程、后台 job、框选提供方 |
 | `zuoyebang.md` | 作业帮网关搜题、原图题框、1080完整后端渲染／原像素裁图、保真提取与幂等入库 |
 | `boxdetect.md` | 独立AI框选服务、Key、整图历史、模型选择与主站同端口入口 |
 | `zuoyebang-service.md` | 同仓独立网关、配置与地址安全、网络预算、反代及两进程联调 |
 | `frontend/zuoyebang.md` | 独立整卷工作台：原图、题框、逐题候选、预览、刷新与核对入库 |
-| `frontend/annotate.md` | 独立框选标注页 `/annotate`：训练数据批量采集、快捷键、导出（存储见 `data/storage.md` §6） |
 | `labels.md` | 用户标记定义、YAML、投影与可选调度加成 |
 | `problems.md` | 问题中心、题目关联、错因记录与受审写入 |
 | `omr-import.md` | 答题卡扫描 JSON 导入反馈页 |
@@ -153,11 +151,6 @@
 
 训练工具位于 `tools/boxdetect/`；常驻检测与预检实现位于 `services/boxdetect/`，旧工具入口保留兼容。数据基线、实验与经验索引见 `training/README.md`。
 
-训练面板后端 `omrs/trainpanel.py` 读取实验文件，`omrs/traincontrol.py` 管理显式登记的固定进程启停与旧部署兼容控制，契约见 `api.md` 与 `data/storage.md` §8，训练环境及门禁见 `environment.md`。
-
-候选预检通过登记解释器在服务目录执行独立 probe，主程序与训练脚本复用标准库 `omrs/system_resources.py` 的内存保护。脱敏源码导出精确包含框选服务及公开训练工具，模型与运行数据仍留在仓库外。
-
-独立训练面板前端 `/train` 见 `frontend/trainpanel.md`，从录入题目的 AI 训练工作区打开；服务测试、Key、历史与在线模型管理在同源 `/boxdetect/`，见 `boxdetect.md`。
 
 路由索引生成器覆盖 MCP 管理 GET/POST 分派；完整确认参数与脱敏运行记录分别保存在独立库，相关规范见 mcp.md/runtime.md。
 

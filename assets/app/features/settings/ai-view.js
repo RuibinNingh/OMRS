@@ -2,7 +2,7 @@
 import { html } from '../../core/html.js';
 
 export const aiView = () => html`<section class="st-section" id="st-sec-ai" role="tabpanel" aria-labelledby="st-tab-ai">
-          <header class="st-head"><h2>AI 识别</h2><p>配置 OpenAI 兼容接口（<code>/v1/chat/completions</code>）后，「录入题目」和收件箱可以用 AI 识别图片。模型须支持图片输入。保存后立即生效。</p></header>
+          <header class="st-head"><h2>AI 识别</h2><p>配置 OpenAI 兼容接口（<code>/v1/chat/completions</code>）后，快速录入和草稿可以用 AI 识别图片。模型须支持图片输入。保存后立即生效。</p></header>
           <div class="card st-card">
             <div class="card-title">接口</div>
             <div class="st-fields">
@@ -33,9 +33,8 @@ export const aiView = () => html`<section class="st-section" id="st-sec-ai" role
                   <option value="qwen-vl-max"><option value="qwen-vl-plus"><option value="qwen3-vl-plus"><option value="qwen3-vl-flash"><option value="qwen3.7-plus"><option value="qwen3.5-ocr"><option value="qwen-vl-ocr"><option value="gpt-4o"><option value="gpt-4o-mini">
                 </datalist>
               </div>
-              <div class="hint">收件箱按用途选模型，留空时使用默认模型：</div>
+              <div class="hint">按用途选模型，留空时使用默认模型：</div>
               <div class="st-grid3">
-                <div class="form-group"><label for="st-ai-model-detect">框选</label><input id="st-ai-model-detect" class="ui-input" placeholder="qwen3-vl-plus" list="st-ai-model-list"><div class="hint">需支持定位输出</div></div>
                 <div class="form-group"><label for="st-ai-model-extract">转文本</label><input id="st-ai-model-extract" class="ui-input" placeholder="qwen3.5-ocr" list="st-ai-model-list"><div class="hint">建议 OCR 类模型</div></div>
                 <div class="form-group"><label for="st-ai-model-classify">分类</label><input id="st-ai-model-classify" class="ui-input" placeholder="qwen3-vl-flash" list="st-ai-model-list"><div class="hint">判断科目、分类、知识点</div></div>
               </div>

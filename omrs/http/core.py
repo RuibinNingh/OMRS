@@ -241,17 +241,8 @@ class CoreRoutes:
         if path == '/api/entry-background':
             self._entry_background_post()
             return
-        if path.startswith('/api/inbox/'):
-            self._inbox_post(path)
-            return
-        if path.startswith('/api/trainpanel/'):
-            self._trainpanel_post(path)
-            return
         if path.startswith('/api/drafts/'):
             self._drafts_post(path)
-            return
-        if path.startswith('/api/annotate/'):
-            self._annotate_post(path)
             return
         body = b'' if hasattr(self, '_prepared_json') or hasattr(self, '_prepared_files') else self.rfile.read(self.services.http_io.content_length(self))
         if path == '/api/scan':
@@ -269,8 +260,6 @@ class CoreRoutes:
                     raise ValueError('http_legacy_upload_mib 必须是 2 到 8192 的整数')
                 if 'ai_thinking' in data and (not isinstance(data['ai_thinking'], bool)):
                     raise ValueError('ai_thinking 必须是布尔值')
-                if 'inbox_detect_provider' in data and data['inbox_detect_provider'] not in self.services.inbox_mod.PROVIDERS:
-                    raise ValueError('未知框选提供方')
                 if 'lan_pin_exempt_cidrs' in data:
                     data['lan_pin_exempt_cidrs'] = self.services.security.normalize_lan_cidrs(data['lan_pin_exempt_cidrs'])
                 effective = {**self.services.load_config(self.vault_path), **data}

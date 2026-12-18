@@ -52,13 +52,9 @@ class DraftsRoutes:
             elif path == '/api/drafts/commit':
                 result = self.services.drafts_mod.commit_draft(self.vault_path, draft_id, revision, data.get('crops'))
             elif path == '/api/drafts/boxes':
-                result = {'draft': self.services.drafts_mod.set_boxes(self.vault_path, draft_id, revision, data.get('blocks'), data.get('training_boxes'))}
+                result = {'draft': self.services.drafts_mod.set_boxes(self.vault_path, draft_id, revision, data.get('blocks'))}
             elif path == '/api/drafts/extract':
                 result = {'job': self.services.drafts_mod.start_extract(self.vault_path, draft_id, revision, data.get('block_ids'), data.get('crops'))}
-            elif path == '/api/drafts/detect':
-                result = {'job': self.services.drafts_mod.start_detect(self.vault_path, draft_id, revision, data.get('sha'))}
-            elif path == '/api/drafts/image/train':
-                result = self.services.drafts_mod.set_image_training(self.vault_path, draft_id, revision, data.get('sha'), data.get('enabled'))
             elif path == '/api/drafts/cleanup':
                 if data:
                     raise self.services.drafts_mod.DraftError('cleanup 不接受自定义参数')

@@ -206,11 +206,14 @@ def run(page, base, first, second, old, images, results):
     check('选择留在当前保留本地修改', page.locator('#panel-ai-review').is_visible()
           and page.locator('[data-input="ai-review.draftField"][data-arg="note"]').input_value() == '未保存的临时笔记')
     page.locator('.topbar-action[data-tab="create"]').click()
-    page.locator('dialog[open] button').filter(has_text='保存并离开').click()
-    check('保存后离开且刷新仍可读取', wait(page, "() => document.querySelector('#ib-stage-upload')?.classList.contains('on')")
+    with page.expect_response('**/api/drafts/update') as saving:
+        page.locator('dialog[open] button').filter(has_text='保存并离开').click()
+    page.wait_for_selector('#entry-guide')
+    check('保存后离开且服务端仍可读取', saving.value.ok
           and api(base, '/api/drafts/item?id=' + old['id'])['draft']['note'] == '未保存的临时笔记')
+    open_app(page, base, 'ai-review?draft=' + old['id'])
     page.reload(wait_until='networkidle')
-    check('刷新恢复上次选中的草稿', wait(page, f"() => document.querySelector('.drf-detail .drf-id')?.textContent.includes('{old['id']}')"))
+    check('刷新后从审核中心打开已保存的内容', wait(page, f"() => document.querySelector('.drf-detail .drf-id')?.textContent.includes('{old['id']}')"))
     page.locator('[data-action="ai-review.draftEditFields"]').click()
     current = api(base, '/api/drafts/item?id=' + old['id'])['draft']
     fields = {name: current[name] for name in ('subject', 'category', 'difficulty', 'knowledge_points', 'labels', 'cause', 'note')}
@@ -395,40 +398,19 @@ def run_p3(page, base, draft, images, results):
     check('两张来源图的框均已保存', current['status'] == 'review'
           and all(row['box'] for row in current['blocks'] if row['kind'] == 'image'))
     page.locator(f'[data-action="ai-review.draftCanvasImage"][data-arg="{images[0]["sha256"]}"]').click()
-    page.locator('[data-action="ai-review.draftTrainToggle"]').click()
-    page.locator('[data-action="ai-review.draftCanvasMode"][data-arg="training"]').click()
-    trained = api(base, '/api/drafts/item?id=' + draft['id'])['draft']
-    check('训练开关写入来源图', next(image for image in trained['source_images'] if image['sha256'] == images[0]['sha256'])['train']
-          and page.locator('[data-action="ai-review.draftCanvasMode"][data-arg="training"]').get_attribute('aria-pressed') == 'true')
-    initial = page.locator('.drf-training-box').count()
-    drag(.55, .1, .86, .35)
-    check('训练框与正文框分开展示', wait(page, f"() => document.querySelectorAll('.drf-training-box').length === {initial + 1}"))
-    page.locator('.drf-training-box').last.locator('[data-action="ai-review.draftTrainingRemove"]').click()
-    check('训练框可单独删除', page.locator('.drf-training-box').count() == initial)
-    drag(.55, .1, .86, .35)
-    check('重新绘制训练框后才保存', wait(page, f"() => document.querySelectorAll('.drf-training-box').length === {initial + 1} && !document.querySelector('[data-action=\"ai-review.draftSave\"]')?.disabled"))
-    page.locator('[data-action="ai-review.draftSave"]').click()
-    wait(page, "() => !document.querySelector('.drf-detail h2')?.textContent.includes('未保存')")
-    current = api(base, '/api/drafts/item?id=' + draft['id'])['draft']
-    task = next(row for row in current['training_tasks'] if row['image_sha'] == images[0]['sha256'])
-    check('训练框单独保存且不改正文', len(task['boxes']) == initial + 1 and current['blocks'][1]['kind'] == 'image')
-    page.locator('[data-action="ai-review.draftCanvasMode"][data-arg="body"]').click()
     page.locator('[data-action="ai-review.draftExtract"]').click()
     check('局部裁图提交真实提取任务并转文字', wait(page, "() => document.querySelector('.drf-message')?.textContent.includes('转文字完成')", 20000)
           and api(base, '/api/drafts/item?id=' + draft['id'])['draft']['blocks'][1]['kind'] == 'text')
     current = api(base, '/api/drafts/item?id=' + draft['id'])['draft']
-    check('转文字后原图与训练框仍在', current['blocks'][1]['kind'] == 'text'
-          and len(current['source_images']) == 2
-          and next(row for row in current['training_tasks'] if row['image_sha'] == images[0]['sha256'])['boxes'])
+    check('转文字后原图仍在', current['blocks'][1]['kind'] == 'text'
+          and len(current['source_images']) == 2)
     page.locator(f'[data-action="ai-review.draftCanvasImage"][data-arg="{images[1]["sha256"]}"]').click()
     page.locator('[data-action="ai-review.draftExtract"]').click()
     check('提取失败保留原图片块和框', wait(page, "() => document.querySelector('.drf-message')?.textContent.includes('转文字未完成')", 20000)
           and (lambda row: row['kind'] == 'image' and row['box'] is not None)(
               api(base, '/api/drafts/item?id=' + draft['id'])['draft']['blocks'][2]))
     page.locator('[data-action="ai-review.draftCommit"]').click()
-    check('入库后训练图登记且进入下一题', wait(page, f"() => !!document.querySelector('.drf-detail .drf-id') && !document.querySelector('.drf-detail .drf-id').textContent.includes('{draft['id']}') && !document.querySelector('.drf-detail [aria-busy=true]')", 20000)
-          and next(row for row in api(base, '/api/drafts/item?id=' + draft['id'])['draft']['training_tasks']
-                   if row['image_sha'] == images[0]['sha256'])['status'] == 'registered')
+    check('入库后进入下一题', wait(page, f"() => !!document.querySelector('.drf-detail .drf-id') && !document.querySelector('.drf-detail .drf-id').textContent.includes('{draft['id']}') && !document.querySelector('.drf-detail [aria-busy=true]')", 20000))
     page.locator('[data-action="ai-review.draftQueueMenu"]').click()
     page.get_by_role('menuitem', name='清理过期草稿', exact=True).click()
     page.locator('dialog[open] [data-dialog-ok]').click()
@@ -561,8 +543,8 @@ def run_mcp_crop(page, base, vault, results):
             int(moved['box']['w'] * 560 + .5), int(moved['box']['h'] * 330 + .5)))
     with urllib.request.urlopen(base + '/api/drafts/image?sha=' + sha, timeout=15) as response:
         kept = response.read()
-    check('MCP 人工裁图后完整来源原件与训练隔离保持', kept == raw
-          and current()['source_images'][0]['sha256'] == sha and not current()['training_tasks'])
+    check('MCP 人工裁图后完整来源原件保持且无训练字段', kept == raw
+          and current()['source_images'][0]['sha256'] == sha and 'training_tasks' not in current())
 
 
 def main():

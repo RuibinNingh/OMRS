@@ -37,15 +37,11 @@ def _next_uid(qroot, category):
             match = pattern.match(fname)
             if match:
                 used.add(int(match.group(1)))
-    for folder, filename in (("drafts", "drafts.db"), ("inbox", "inbox.db")):
-        reserved_db = os.path.join(qroot, ".omrs", folder, filename)
-        if not os.path.isfile(reserved_db):
-            continue
+    reserved_db = os.path.join(qroot, ".omrs", "drafts", "drafts.db")
+    if os.path.isfile(reserved_db):
         db = sqlite3.connect(f"file:{reserved_db}?mode=ro", uri=True)
         try:
-            sql = "SELECT uid FROM commit_operations" if folder == "drafts" else "SELECT identity_json FROM commit_operations WHERE phase != 'cancelled'"
-            for (raw,) in db.execute(sql):
-                uid = raw if folder == "drafts" else json.loads(raw)["uid"]
+            for (uid,) in db.execute("SELECT uid FROM commit_operations"):
                 match = re.fullmatch(rf"{re.escape(category)}(\d+)", uid)
                 if match:
                     used.add(int(match.group(1)))
@@ -107,7 +103,7 @@ def _save_pasted_images(vault, uid, question_id, images, suffix, strict=False, r
             from .uploads import image_data_url
             data_url = image_data_url(vault, image["upload_ref"], purpose="create")
         if isinstance(data_url, bytes):
-            from .inbox import image_size
+            from .images import image_size
             mime, _, _ = image_size(data_url)
             data_url = "data:" + mime + ";base64," + base64.b64encode(data_url).decode("ascii")
         if not data_url or not isinstance(data_url, str):
@@ -348,7 +344,7 @@ def create_question(vault, subject, category, difficulty, related_tags=None,
         if draft_origin:
             payload["_draft"] = dict(draft_origin)
         if operation:
-            payload["_inbox"] = operation.stamp()
+            payload["_inbox"] = operation.stamp()  # 作业帮创建回执沿用既有 Ledger 字段。
             receipt = {"digest": operation.digest, "uid": uid, "question_id": question_id,
                        "file_path": relpath, "images": q_names + a_names,
                        "question_images": q_names, "answer_images": a_names,

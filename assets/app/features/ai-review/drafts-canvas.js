@@ -1,26 +1,20 @@
-/** 草稿画布适配：只向共用画布提供展示图、区域和回调，不进入收件箱 store。 */
+/** 草稿画布适配：只向共用画布提供展示图、区域和回调。 */
 import { createCanvasController } from '../../domain/image-crop/process-canvas.js';
 import { imageSha, imageUrl } from './drafts-state.js';
 import { loadImage, previewSize, boxKey } from '../../domain/image-crop/crop.js';
 
 const roleOf = section => section === '答案' ? 'answer' : 'question';
-const sectionOf = role => role === 'answer' ? '答案' : '题目';
 
-export function draftCanvasItem(draft, value, training, sha, mode = 'body', suggestions = []) {
+export function draftCanvasItem(draft, value, sha) {
   const source = (draft?.source_images || []).find(image => imageSha(image) === sha);
-  if (!source) return null;
-  const task = (draft.training_tasks || []).find(row => row.image_sha === sha);
-  const rows = mode === 'training'
-    ? (training?.[task?.id] || []).map(box => ({ id: box.id || box._key, role: roleOf(box.section),
-      origin: box.box_origin || 'manual', ai_box: box.ai_box, ...box.box, target: 'training', taskId: task.id }))
-    : (value?.blocks || []).filter(block => block.kind === 'image' && block.image_sha === sha && block.box)
+  if (!source || source.missing) return null;
+  const rows = (value?.blocks || []).filter(block => block.kind === 'image' && block.image_sha === sha && block.box)
       .map(block => ({ id: block.id || block._key, role: roleOf(block.section), origin: block.box_origin || 'manual',
         ai_box: block.ai_box, ...block.box, target: 'body' }));
   return { id: sha, file: source.ref || '来源截图', width: source.width, height: source.height,
-    regions: rows, suggestions };
+    regions: rows };
 }
 
-export function regionSection(region) { return sectionOf(region.role); }
 
 export async function paintDraftCrops(root, value) {
   for (const canvas of root.querySelectorAll('canvas[data-draft-crop]')) {

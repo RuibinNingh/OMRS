@@ -20,7 +20,6 @@ from .common import load_config, save_config, validate_draft_config
 from .analytics import build_review_export, get_analytics
 from .catalog import build_tree
 from .reports import create_report, delete_report, get_report_html, list_reports, signed_report_images
-from . import traincontrol
 from . import security
 from . import locking
 from . import http_io, uploads, vault_lifecycle, web_assets
@@ -49,11 +48,7 @@ from .boards import (
 )
 from .feedback import process_feedback
 from .indexing import build_index
-from . import trainpanel as trainpanel_mod
-from . import trainaudit as trainaudit_mod
-from . import annotate as annotate_mod
 from . import drafts as drafts_mod
-from . import inbox as inbox_mod
 from . import entry_background
 from .ledger import append_commit, get_commit, get_commit_by_id, read_commits, verify_ledger
 from .optimization import (
@@ -101,8 +96,6 @@ from .http.learning import LearningRoutes
 from .http.questions import QuestionsRoutes
 from .http.boards import BoardsRoutes
 from .http.core import CoreRoutes
-from .http.inbox import InboxRoutes
-from .http.training import TrainingRoutes
 from .http.drafts import DraftsRoutes
 from .http.mcp import McpRoutes
 from .http.ai_review import AiReviewRoutes
@@ -114,7 +107,7 @@ from .http.zuoyebang import ZuoyebangRoutes
 from .http.boxdetect import BoxdetectRoutes, public_api as boxdetect_public_api
 
 
-class OMRSHandler(ProblemsRoutes, QuestionsRoutes, BoardsRoutes, LearningRoutes, CoreRoutes, InboxRoutes, TrainingRoutes, DraftsRoutes, AiReviewRoutes, McpRoutes, AuthRoutes, PwaRoutes, MediaRoutes, HistoryRoutes, ZuoyebangRoutes, BoxdetectRoutes, http.server.SimpleHTTPRequestHandler):
+class OMRSHandler(ProblemsRoutes, QuestionsRoutes, BoardsRoutes, LearningRoutes, CoreRoutes, DraftsRoutes, AiReviewRoutes, McpRoutes, AuthRoutes, PwaRoutes, MediaRoutes, HistoryRoutes, ZuoyebangRoutes, BoxdetectRoutes, http.server.SimpleHTTPRequestHandler):
     @property
     def services(self):
         # 领域层通过此对象复用应用服务，测试替换仍只需修改 omrs.server。
@@ -207,8 +200,7 @@ class OMRSHandler(ProblemsRoutes, QuestionsRoutes, BoardsRoutes, LearningRoutes,
         path = urllib.parse.urlparse(self.path).path
         protected = not (path.startswith(("/api/agent/", "/boxdetect/", "/api/boxdetect/")) or path in (
             "/api/zuoyebang/status",
-            "/api/annotate/export", "/api/source/export", "/api/export-review",
-            "/api/trainpanel/service", "/api/trainpanel/manager"))
+            "/api/source/export", "/api/export-review"))
         try:
             with self._response_capture(protected):
                 if path in ('/api/labels', '/api/stats', '/api/taxonomy', '/api/tree', '/api/recommend', '/api/question', '/api/question/raw'):
@@ -302,17 +294,16 @@ class OMRSHandler(ProblemsRoutes, QuestionsRoutes, BoardsRoutes, LearningRoutes,
             with uploads.request_owner(owner):
                 content_type = self.headers.get("Content-Type", "")
                 media_type = content_type.split(";", 1)[0].strip().lower()
-                if media_type == "multipart/form-data" and path in ("/api/inbox/upload", "/api/annotate/upload", "/api/backup/import"):
+                if media_type == "multipart/form-data" and path == "/api/backup/import":
                     from .http.multipart import files
-                    purpose = "backup" if path == "/api/backup/import" else "inbox" if path == "/api/inbox/upload" else "annotate"
-                    self._prepared_files = files(spool, content_type, self.vault_path, purpose)
+                    self._prepared_files = files(spool, content_type, self.vault_path, "backup")
                 if (path != "/api/uploads/chunk" and
                         media_type != "multipart/form-data" and
                         path != "/api/entry-background" and
                         (path != "/api/backup/import" or "json" in media_type)):
-                    if path in ("/api/create", "/api/inbox/upload", "/api/inbox/commit", "/api/inbox/crops") and http_io.content_length(self):
+                    if path == "/api/create" and http_io.content_length(self):
                         from .http.bodies import parse_images
-                        self._prepared_json = parse_images(spool, self.vault_path, "create" if path == "/api/create" else "inbox")
+                        self._prepared_json = parse_images(spool, self.vault_path, "create")
                     else:
                         self._prepared_json = http_io.json_body(self)
                     spool.seek(0)
@@ -320,7 +311,7 @@ class OMRSHandler(ProblemsRoutes, QuestionsRoutes, BoardsRoutes, LearningRoutes,
                     return
                 protected = not (path.startswith(("/api/agent/", "/api/auth/", "/api/uploads/", "/api/zuoyebang/", "/api/boxdetect/", "/boxdetect/"))
                     or path in ("/api/backup/export", "/api/backup/restore", "/api/backup/import",
-                                "/api/ai-recognize", "/api/schedule-reminders/generate", "/api/trainpanel/try", "/api/entry-background", "/api/restart", "/api/export"))
+                                "/api/ai-recognize", "/api/schedule-reminders/generate", "/api/entry-background", "/api/restart", "/api/export"))
                 with self._response_capture(protected):
                     self._dispatch_post(path)
         except http_io.BodyError as exc:
@@ -376,13 +367,6 @@ class OMRSHandler(ProblemsRoutes, QuestionsRoutes, BoardsRoutes, LearningRoutes,
 
     def _board_json(self, data, status=200):
         self._json({**data, 'catalog_revision': board_mod.load_boards(self.vault_path)['catalog_revision']}, status)
-
-    # ────────────── 收件箱 /api/inbox/* 与手机上传页 /m ──────────────
-
-
-
-    # ────────────── 框选标注集 /api/annotate/* 与独立标注页 /annotate ──────────────
-
 
     # ────────────────────────── AI 草稿区 /api/drafts/* 只读接口（P1-1；写接口见 P2） ──────────────────────────
 

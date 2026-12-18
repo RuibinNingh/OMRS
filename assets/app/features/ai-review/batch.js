@@ -27,8 +27,7 @@ async function commitDraft(item) {
     crops[row.id] = await imageValue(await cropDataUrl({ id: row.image_sha }, row.box, 'image/png', .92, imageUrl(row.image_sha)), 'draft');
   }
   const out = await post('/api/drafts/commit', { id: item.id, revision: item.revision, crops });
-  return out.ok && out.data?.draft ? { ok: true, item: { ...item, status: out.data.draft.status, draft: out.data.draft },
-    warning: out.data.training?.failed?.length ? '已入库；训练登记失败，可在已入库草稿中重试' : '' }
+  return out.ok && out.data?.draft ? { ok: true, item: { ...item, status: out.data.draft.status, draft: out.data.draft } }
     : { ok: false, error: out.error?.message || '草稿入库结果不完整' };
 }
 

@@ -93,7 +93,7 @@ class SecurityTests(unittest.TestCase):
         self.assertNotIn(b"secret", remote[2])
         self.assertEqual(self.request("GET", "/api/status", self.remote_headers())[0], 401)
         self.assertEqual(self.request("GET", "/api/status", self.remote_headers(Cookie=cookie))[0], 200)
-        self.assertEqual(self.request("GET", "/m", self.remote_headers(Cookie=cookie))[0], 200)
+        self.assertEqual(self.request("GET", "/m", self.remote_headers(Cookie=cookie))[0], 404)
 
         before = load_config(self.vault)
         denied = self.request("POST", "/api/config", self.remote_headers(

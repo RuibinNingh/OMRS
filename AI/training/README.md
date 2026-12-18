@@ -5,7 +5,7 @@
 > - 入口：本文件；`records/` 保存带日期的调查与实验记录
 > - 不变量：输入为原图，监督标签仅为题目／答案范围；事实、建议和待验证假设分开
 > - 必跑测试：文档变更运行 `python3 tests/check_docs.py --diff HEAD`；训练验证按实验记录执行
-> - 相关：`AI/frontend/annotate.md`、`AI/inbox.md`、`AI/training/template.md`、`AI/training/lessons.md`
+> - 相关：历史文件 annotate.md、历史文件 inbox.md、`AI/training/template.md`、`AI/training/lessons.md`
 
 ## 当前状态与边界
 
@@ -51,7 +51,7 @@
 
 模型训练记录与补救状态见 `records/2026-09-29_yolo-baseline.md`。640 与唯一一次 960 补救均为题目达标 15/15、答案 7/15，这是旧轮次的几何指标，不能作为内容可用率。本轮按内容标准重评，见下节；新增标注不作为启动前置条件。
 
-实验文件可由 `omrs/trainpanel.py` 只读查询，HTTP 契约见 `AI/api.md`「训练面板」，外部文件格式见 `AI/data/storage.md` §8。进度、中断判断、实验列表与模板／模型评估相互独立，损坏文件只影响对应字段。
+实验文件可由 历史文件 trainpanel.py 只读查询，HTTP 契约见 `AI/api.md`「训练面板」，外部文件格式见 `AI/data/storage.md` §8。进度、中断判断、实验列表与模板／模型评估相互独立，损坏文件只影响对应字段。
 
 框选测试、Key和原图历史在同端口独立面板 `/boxdetect/`，测试不自动进入训练。兼容接口 `/api/trainpanel/try`仍可供旧调用方使用，显式积累才写todo，须人工校正并标完成；当前训练页不挂载该表单。
 

@@ -351,7 +351,7 @@ class MCPAtomicDraftTests(unittest.TestCase):
                 self.assertEqual(Path(drafts.image_path(vault, sha)).read_bytes(), raw)
                 delivered = base64.b64decode(drafts.image_data_url(vault, sha).split(";base64,", 1)[1])
                 self.assertEqual(delivered, raw)
-            self.assertEqual(draft["training_tasks"], [])
+            self.assertNotIn("training_tasks", draft)
 
             # 走实际 Web 草稿图像路由，确认它解码 data URL 后也完整返回原件。
             class ImageHandler(OMRSHandler):
@@ -386,7 +386,7 @@ class MCPAtomicDraftTests(unittest.TestCase):
             draft = drafts.create_mcp_draft(vault, self._data(sha), self._origin(), [raw])
             self.assertEqual(draft["source_channel"], "mcp")
             self.assertEqual(draft["blocks"][0]["box_origin"], "original")
-            self.assertEqual(draft["training_tasks"], [])
+            self.assertNotIn("training_tasks", draft)
             with open(drafts.image_path(vault, sha), "rb") as stream:
                 self.assertEqual(stream.read(), raw)
             record = drafts.mcp_request(vault, "key", "req-1")
@@ -410,21 +410,7 @@ class MCPAtomicDraftTests(unittest.TestCase):
             cropped = {"id": updated["blocks"][0]["id"], "box_origin": "manual",
                        "box": {"x": 0.1, "y": 0.1, "w": 0.5, "h": 0.5}, "ai_box": None}
             result = drafts.set_boxes(vault, updated["id"], updated["revision"], blocks=[cropped])
-            self.assertEqual(result["training_tasks"], [])
-            enabled = drafts.set_image_training(vault, result["id"], result["revision"], sha, True)
-            self.assertEqual(len(enabled["draft"]["training_tasks"]), 1)
-            # 显式训练开关生成任务，但原图/正文框不会冒充训练标注。
-            self.assertEqual(enabled["draft"]["training_tasks"][0]["boxes"], [])
-
-    def test_mcp_source_update_does_not_enable_global_training_default(self):
-        with tempfile.TemporaryDirectory() as vault:
-            raw = png()
-            sha = hashlib.sha256(raw).hexdigest()
-            draft = drafts.create_mcp_draft(vault, self._data(sha), self._origin(), [raw])
-            with mock.patch("omrs.draft_write.load_config", return_value={"draft_train_default": True}):
-                result = drafts.update_draft(vault, draft["id"], draft["revision"], {}, draft["blocks"], [sha])
-            self.assertFalse(result["source_images"][0]["train"])
-            self.assertEqual(result["training_tasks"], [])
+            self.assertNotIn("training_tasks", result)
 
 
 if __name__ == "__main__":

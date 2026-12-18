@@ -15,7 +15,7 @@ import { loadTaxonomy, mergeTaxonomy } from '../../domain/taxonomy.js';
 import { notifyHistoryChanged } from '../../domain/history.js';
 import { newQuickState, createPayload, mergeClassification, afterCreate } from './state.js';
 import { quickView, imageThumbs, resultView, causeCandidate } from './quick-view.js';
-import { suggestions } from './cards-state.js';
+import { suggestions } from '../../domain/create-form.js';
 
 let state = newQuickState();
 

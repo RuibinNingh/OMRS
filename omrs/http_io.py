@@ -21,18 +21,12 @@ class BodyError(ValueError):
 def policy(path, content_type="", legacy_mib=128, json_mib=2):
     """传输有界；逻辑多图通过分块上传引用保留完整数量。"""
     media_type = content_type.split(";", 1)[0].strip().lower()
-    if path in ("/api/inbox/upload-refs", "/api/annotate/upload-refs"):
-        return json_mib * MIB, READ_DEADLINE
     if path.startswith("/api/auth/"):
         return 4096, READ_DEADLINE
     if path.startswith("/api/mcp/"):
         return 16 * 1024, READ_DEADLINE
     if path.startswith("/boxdetect/"):
         return 22 * MIB, UPLOAD_DEADLINE
-    if path == "/api/trainpanel/control":
-        return 4096, READ_DEADLINE
-    if path == "/api/trainpanel/try":
-        return 15 * MIB + 65536, UPLOAD_DEADLINE
     if path == "/api/uploads/chunk":
         return CHUNK_BYTES, UPLOAD_DEADLINE
     if path == "/api/entry-background":
@@ -45,7 +39,7 @@ def policy(path, content_type="", legacy_mib=128, json_mib=2):
         return 8 * 1024 * MIB, UPLOAD_DEADLINE
     if (path in (
             "/api/create", "/api/question/markdown", "/api/ai-recognize", "/api/agent/message")
-            or path.startswith(("/api/inbox/", "/api/drafts/", "/api/annotate/"))):
+            or path.startswith("/api/drafts/")):
         return legacy_mib * MIB, UPLOAD_DEADLINE
     return json_mib * MIB, READ_DEADLINE
 

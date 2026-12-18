@@ -28,7 +28,7 @@ export function bindReviewKeys({ step, decide, editor, item, busy }) {
   };
   const clearBox = () => {
     const current = draft(), key = current?.state.selectedBlock;
-    if (!current || !key || current.state.canvasMode === 'training') return false;
+    if (!current || !key) return false;
     current.clearBox(key); return true;
   };
   return registerKeys('ai-review', {

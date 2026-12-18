@@ -11,13 +11,13 @@
 
 所有 Vault 磁盘入口先取得生命周期租约，再取得业务写锁、模块锁及数据库事务。`open_sqlite` 把租约保持到连接关闭；嵌套租约引用计数允许连接按任意顺序关闭。线程共享／独占屏障与跨进程文件锁共同保护目录交换。维护从没有普通租约的入口开始，禁止共享锁升级。模型请求、压缩计算、轮询和下载发送不持业务写锁；后台任务捕获 Vault 世代，每次短磁盘操作重新核对。
 
-维护目录位于 Vault 根的 `.omrs-maintenance/`，不随 `错题/` 被恢复。`generation.json`、`storage.lock`、恢复预检、`restore-journal.json` 和 `question-updates/` 题目写入意图在这里；维护目录、交换目录与备份文件不接受符号链接。恢复增加世代，旧后台扫描、草稿提取、收件箱任务和助手运行无法将迟到结果写到新库。恢复废止 Web 会话、上传引用、确认和相关缓存，客户端重新读取题库；受管检测操作进行中拒绝目录恢复。
+维护目录位于 Vault 根的 `.omrs-maintenance/`，不随 `错题/` 被恢复。`generation.json`、`storage.lock`、恢复预检、`restore-journal.json` 和 `question-updates/` 题目写入意图在这里；维护目录、交换目录与备份文件不接受符号链接。恢复增加世代，旧后台扫描、草稿提取和助手运行无法将迟到结果写到新库。恢复废止 Web 会话、上传引用、确认和相关缓存，客户端重新读取题库；受管检测操作进行中拒绝目录恢复。
 
 ## 创建备份
 
-在独占屏障和业务写锁内先收束题目文件写入意图，再更新按需 CSV、捕获普通文件清单，并对所有可识别 SQLite 文件调用 `Connection.backup()`，包含 Ledger、助手、草稿、收件箱、标注、运行记录、统一审核库与 MCP 技术库。无法安全收束的题目 journal 拒绝备份，防止捕获无事实的新文件。备份不直接打包活动 WAL／SHM。数据库快照执行完整性检查；清单记录每个文件的路径、大小、SHA256、数据库版本和快照编号。
+在独占屏障和业务写锁内先收束题目文件写入意图，再更新按需 CSV、捕获普通文件清单，并对所有可识别 SQLite 文件调用 `Connection.backup()`，包含 Ledger、助手、草稿、运行记录、统一审核库与 MCP 技术库。无法安全收束的题目 journal 拒绝备份，防止捕获无事实的新文件。备份不直接打包活动 WAL／SHM。数据库快照执行完整性检查；清单记录每个文件的路径、大小、SHA256、数据库版本和快照编号。
 
-旧版可能遗留零字节的 `.omrs/inbox.db` 占位文件，当前没有消费者；仅该文件按普通文件原字节备份和恢复，不创建数据库或丢弃。实际收件箱位于 `.omrs/inbox/inbox.db`，与其余活动库一样必须通过格式及完整性检查；非空损坏文件仍拒绝备份和恢复。
+旧库顶层零字节 `.omrs/inbox.db` 仅作为占位文件原样备份。恢复时先核验归档原清单与全部文件，再从暂存树剔除 `.omrs/` 内的 inbox、inbox.db、annotate、training、trainpanel 与 boxdetect，随后归一化数据库。保留草稿、助手、题目附件和作业帮记录。
 
 普通文件清单不含备份清单自身和 `.omrs/sessions.json`（记住此设备的长期会话摘要）：恢复不会带回旧设备登录，导入预检与交换前后的目录核对也忽略该文件，登录活动不会让备份判定为并发改动。
 
@@ -47,7 +47,7 @@ CLI 在读取配置、初始化数据库、补齐回执和扫描之前调用目�
 
 ## 验证
 
-`tests/test_backup_recovery.py` 验证独立库 WAL 已提交行、嵌套连接与跨进程屏障、旧任务世代、所有 journal 阶段、rename／fsync 故障、交换间隙进程中断、预检篡改、提交后清理失败与重试，以及恢复成功/失败后的旧审批失效。`tests/test_inbox_atomic_commit.py` 验证入库事实和回执故障补齐；`tests/test_question_update.py` 验证题目中断写入的事实、文件所有权与旧世代边界。
+`tests/test_backup_recovery.py` 验证独立库 WAL 已提交行、嵌套连接与跨进程屏障、旧任务世代、所有 journal 阶段、rename／fsync 故障、交换间隙进程中断、预检篡改、提交后清理失败与重试，以及恢复成功/失败后的旧审批失效。`tests/test_question_update.py` 验证题目中断写入的事实、文件所有权与旧世代边界。
 
 容量命令：`python3 tests/bench_backup_runtime.py --vault <临时合成题库> --samples 5`。题库由 `tests/bench_data_runtime.py --keep` 生成，必须含真实 Markdown 与正文 blob。报告实际样本数、P50／P95、峰值 RSS 与冻结时间；禁止连接真实 Vault。
 

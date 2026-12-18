@@ -113,20 +113,12 @@ def validate(config):
     from .agent.config import validate_agent_config
     validate_draft_config(config)
     validate_agent_config(config)
-    for key in ("allow_external", "ai_restrict_tags", "ai_thinking", "train_try_collect", "inbox_auto_on_upload"):
+    for key in ("allow_external", "ai_restrict_tags", "ai_thinking"):
         if key in config and type(config[key]) is not bool:
             raise ValueError(f"{key} 必须是布尔值")
-    for key in ("ai_api_key", "ai_model", "ai_model_detect", "ai_model_extract", "ai_model_classify", "train_dir", "inbox_local_detect_url"):
+    for key in ("ai_api_key", "ai_model", "ai_model_extract", "ai_model_classify"):
         if key in config and not isinstance(config[key], str):
             raise ValueError(f"{key} 必须是字符串")
-    if config.get("inbox_detect_provider", "vlm") not in ("vlm", "local_http"):
-        raise ValueError("未知框选提供方")
-    for key, minimum in (("inbox_blind_every", 0), ("inbox_discard_keep_days", 1)):
-        if key in config and (type(config[key]) is not int or config[key] < minimum):
-            raise ValueError(f"{key} 必须是不小于 {minimum} 的整数")
-    value = config.get("inbox_auto_ready_conf", 0.0)
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
-        raise ValueError("inbox_auto_ready_conf 必须在 [0,1] 范围")
     if "http_legacy_upload_mib" in config and (type(config["http_legacy_upload_mib"]) is not int or not 2 <= config["http_legacy_upload_mib"] <= 8192):
         raise ValueError("http_legacy_upload_mib 必须是 2 到 8192 的整数")
     if "http_json_mib" in config and (type(config["http_json_mib"]) is not int or not 1 <= config["http_json_mib"] <= 8192):
@@ -135,10 +127,17 @@ def validate(config):
     normalize_lan_cidrs(config.get("lan_pin_exempt_cidrs", []))
 
 
+def _active_keys(config):
+    """旧键只在兼容读取时过滤，保留原镜像与其摘要的对应关系。"""
+    obsolete = {"ai_model_detect", "train_dir", "train_try_collect", "draft_crop_mode",
+                "draft_train_default", "draft_force_crop"}
+    return {k: v for k, v in config.items() if k not in obsolete and not k.startswith("inbox_")}
+
+
 def read(vault):
     with lease(vault), connect(vault) as db:
         row = db.execute("SELECT config_json FROM active_config WHERE id=1").fetchone()
-        return json.loads(row[0]) if row else _file_config(vault)
+        return _active_keys(json.loads(row[0]) if row else _file_config(vault))
 
 
 def _write_mirror(vault, config):
@@ -226,7 +225,7 @@ def _public_state(vault, include_config=False):
             config[name + "_configured"] = bool(config.pop(name, None))
         config.pop("pin_hash", None)
         config.pop("salt", None)
-        return {**config, **status}
+        return {**_active_keys(config), **status}
 
 
 def _publication_status(vault, mirror):
@@ -250,7 +249,7 @@ def save(vault, patch, replace=False):
             db.execute("BEGIN IMMEDIATE")
             active = db.execute("SELECT * FROM active_config WHERE id=1").fetchone()
             previous = json.loads(active["config_json"]) if active else _file_config(vault)
-            candidate = {**CONFIG_DEFAULTS, **patch} if replace else {**previous, **patch}
+            candidate = {**CONFIG_DEFAULTS, **patch} if replace else {**previous, **_active_keys(patch)}
             validate(candidate)
             if "tuning" in candidate:
                 candidate["tuning"] = {key: value for key, value in candidate["tuning"].items() if key not in DEPRECATED_TUNING}

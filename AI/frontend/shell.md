@@ -46,7 +46,7 @@ assets/
 
 设置页的六个分区由 `tests/e2e/settings.py` 在桌面与手机、浅色与深色下逐一审计；访问与安全分区还包含 MCP Key 的一次性明文展示与元数据列表，助手分区同时验证最大输出 Token 的输入、保存和回读。
 
-页面切换或卸载后的异步响应由各页面控制器按请求序号和当前身份核对，不反写外壳的现有路由选择。`tests/e2e/assistant_race.py`、`tests/app/create-inbox.test.mjs`、`annotate.test.mjs` 与 `board-locked.test.mjs` 覆盖迟到响应、未保存编辑和目标读取失败时的页面状态；入口与具体契约见对应页面分册。
+页面切换或卸载后的异步响应由各页面控制器按请求序号和当前身份核对，不反写外壳的现有路由选择。`tests/e2e/assistant_race.py`、`tests/app/create.test.mjs` 与 `board-locked.test.mjs` 覆盖迟到响应、未保存编辑和目标读取失败时的页面状态；入口与具体契约见对应页面分册。
 
 录入页的可搜索建议层挂在 body，页面控制器卸载时移除，不由外壳持有；手机端依据 VisualViewport 可见高度贴在键盘上方。快速录入的迟到识别结果只在当前题目和图片版本仍匹配时应用。
 
@@ -94,9 +94,9 @@ assets/
 - **拍照**：底部面板提供「录入题目」和「作业帮拍题搜索」。
 - **更多**：底部面板，按顶栏二级导航分组列出全部页面，另有 AI 助手整页入口。
 
-高亮由 `syncMobileChrome` 在切页时设置：题目库亮「搜题」，今天与录入分组各亮对应键，其余亮「更多」。不适合手机的展示板在窄屏顶部显示 `#mobile-hint`「建议在电脑上使用」，仍可进入；独立的标注页与训练面板在各自 HTML 里有同样的静态提示。两个面板复用 `ui/drawer`（窄屏自动贴底），选中后先关面板再跳转。
+高亮由 `syncMobileChrome` 在切页时设置：题目库亮「搜题」，今天与录入分组各亮对应键，其余亮「更多」。不适合手机的展示板在窄屏顶部显示 `#mobile-hint`「建议在电脑上使用」，仍可进入。两个面板复用 `ui/drawer`（窄屏自动贴底），选中后先关面板再跳转。
 
-贴底浮层统一让出底栏：`shell.css` 的 `--bottom-safe` 平时为 0，≤760px 时等于底栏高度加 safe-area，助手整页（底栏隐藏）回到 0。题库批量条、录入收件箱批量条、通知堆叠的 `bottom`（含各自的窄屏覆盖）加上它；作业帮确认条、审核决定条与批量页脚、草稿页脚、即时练习操作条、复习调度选择条这些 `position: sticky` 的贴底条以它为 `bottom`。新增贴底浮层同样要用它，否则在手机上会被底栏挡住点不到。
+贴底浮层统一让出底栏：`shell.css` 的 `--bottom-safe` 平时为 0，≤760px 时等于底栏高度加 safe-area，助手整页（底栏隐藏）回到 0。题库批量条、通知堆叠的 `bottom`（含各自的窄屏覆盖）加上它；作业帮确认条、审核决定条与批量页脚、草稿页脚、即时练习操作条、复习调度选择条这些 `position: sticky` 的贴底条以它为 `bottom`。新增贴底浮层同样要用它，否则在手机上会被底栏挡住点不到。
 
 ## 整屏工作台布局（`.is-workbench`）
 
@@ -114,7 +114,7 @@ assets/
 |---|---|---|
 | 题目库 | `.qlb` → `.qlb-card` → `.qlb-body`（`features/questions/questions.css`） | `.qlb-main` 里的表格 / 画廊、`.qlb-drawer` |
 | 反馈录入 | `.fb-work`（`grid-template-rows:minmax(0,1fr)`） | `.fb-rail` / `.fb-stage` / `.fb-panel` 三栏独立 |
-| 录入题目 | `#create-app` → `.ib-stage.on`；处理页额外 `#ib-stage-process.on` → `.ib-proc` | 上传、处理、录入与 AI 训练各工作区按自身布局滚动；处理区的成功状态写在右侧标题下，不占用全局 toast 层 |
+| 录入题目 | `#create-app` | AI 录入和快速录入在同一页面滚动，侧栏接收附件 |
 | 展示板 | `.brd` → `.brd-main` → `.brd-work` | 板列表、纸面桌面、题目面板各自滚动 |
 | 即时练习 | `.inst-work`（`features/instant/instant.css`） | `.inst-main` / `.inst-queue__list` |
 | 作业帮 | `.zyb-workspace`（`features/zuoyebang/zyb.css`） | 大于1160px时整卷工作区统一纵向滚动；窄屏使用文档滚动 |

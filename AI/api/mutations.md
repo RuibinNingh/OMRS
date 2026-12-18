@@ -315,7 +315,7 @@
 活动配置来自 SQLite；保存可携 `expected_revision`，过期版本返回409。成功回执含 `revision` 与 `mirror_pending`，镜像失败不能冒充数据库回滚。tuning变化或投影版本过期时在事务内重算有效历史并发布新投影。`tuning.revive_intervals_days` 默认 `[7,21,60,120,180]`，要求恰有五个严格递增的正整数；非法数组返回400，活动状态不变。旧 `kill_streak`、`revive_decay_threshold`、`revive_tier_multiplier` 兼容读取但无效，保存时清理；回执 `tuning_effective` 不包含废弃参数。
 更新服务配置。`save_config` 按键合并，故可单独提交任意子集。
 
-`http_json_mib` 控制普通JSON及上传引用元数据，缺省2，接受1–8192的整数；`http_legacy_upload_mib` 控制旧图片JSON/multipart，缺省128，接受2–8192的整数。提交 `{ "http_json_mib": 3 }` 后后续普通正文采用3MiB上限；专用auth/MCP/训练/分块上限不受影响。候选配置统一校验，非法类型或越界返回400，活动配置保持原值。
+`http_json_mib` 控制普通JSON及上传引用元数据，缺省2，接受1–8192的整数；`http_legacy_upload_mib` 控制旧图片JSON/multipart，缺省128，接受2–8192的整数。提交 `{ "http_json_mib": 3 }` 后后续普通正文采用3MiB上限；专用auth/MCP/分块上限不受影响。候选配置统一校验，非法类型或越界返回400，活动配置保持原值。
 启用 `allow_external` 需先设置 PIN 或配置 `lan_pin_exempt_cidrs`。网段必须是 RFC1918 IPv4 或 IPv6 ULA 中的规范 CIDR，最多 8 个；修改后立即生效。提交非空 `ai_api_key` 会替换密钥；省略或提交空串会保留旧值，明确清除须提交 `{ "clear_ai_api_key": true }`。
 
 **请求体：**
@@ -402,7 +402,7 @@ JSON引用元数据使用 `http_json_mib`（默认2MiB），声明超限即413�
 
 正式Session按服务端绑定的session_id、question_id和entry_id去重。首次反馈、增量投影及完整响应回执在同一SQL事务提交；批内重复、并发或响应丢失重试返回首次结果及reused:true，不再增加Attempts。旧无回执反馈通过历史及修正索引识别；撤销或替换历史不重新开放该条目。独立即时练习仍允许重复作答。
 
-题目移动与创建共用分类校验、业务写锁及UID分配；科目／分类不能以点开头，控制字符和保留符号在落盘前拒绝。新UID跳过草稿、收件箱和作业帮已预留值，失败入库重试不会被移动抢占。
+题目移动与创建共用分类校验、业务写锁及UID分配；科目／分类不能以点开头，控制字符和保留符号在落盘前拒绝。新UID跳过草稿和作业帮已预留值，失败入库重试不会被移动抢占。
 
 ## 正式计划单题处置与结单
 

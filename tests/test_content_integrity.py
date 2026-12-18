@@ -375,7 +375,7 @@ class ContentIntegrityTests(unittest.TestCase):
              mock.patch("omrs.cli.build_index", return_value=[]), \
              mock.patch("omrs.cli.ensure_image_dependencies_interactive"), \
              mock.patch("omrs.cli.load_config", return_value={}), \
-             mock.patch("omrs.traincontrol.recover_pending", side_effect=recover), \
+             mock.patch("omrs.ai_review.initialize", side_effect=recover), \
              mock.patch("omrs.agent.runtime.get_runtime"), \
              mock.patch("omrs.cli.start_workspace_scanner", side_effect=scanner), \
              mock.patch("omrs.cli.OMRSTCPServer", FakeServer), \

@@ -4,7 +4,7 @@
 > - 职责：保存 CPU 训练、固定整图测试对照与补救结果
 > - 入口：`AI/training/README.md`
 > - 不变量：测试集冻结，阈值只在验证集选择，补救最多一次，不部署生产
-> - 必跑测试：`tests/test_boxdetect.py`、`tests/test_boxdetect_training.py`，训练与评估命令见工具入口
+> - 必跑测试：历史文件 test_boxdetect.py、历史文件 test_boxdetect_training.py，训练与评估命令见工具入口
 > - 相关：`AI/training/records/2026-09-29_dataset.md`、`tools/boxdetect/README.md`、`AI/plans/box-detect/plan.md`
 
 ## 实验身份与目标

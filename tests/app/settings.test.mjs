@@ -131,38 +131,9 @@ test('AI 识别思考开关读取、开启与关闭后保存', async () => {
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test('框选三态及全文字训练设置保存，明确选手动才替换自动', async () => {
-  const view = String(agentView());
-  assert.match(view, /value="auto">自动/);
-  assert.match(view, /id="st-draft-force-crop"/);
-  let cfg = { agent_enabled: true, agent_model: 'test', draft_mode: 'silent', draft_crop_mode: 'auto',
-    draft_train_default: false, draft_force_crop: false };
-  const fields = Object.fromEntries(['st-agent-enabled', 'st-agent-model', 'st-draft-mode', 'st-draft-crop-mode',
-    'st-draft-train-default', 'st-draft-force-crop', 'st-agent-status'].map(id => [id, { value: '', checked: false, textContent: '', dataset: {} }]));
-  const root = { querySelector: selector => fields[selector.slice(1)] || null };
-  const originalFetch = globalThis.fetch;
-  const saves = [];
-  globalThis.fetch = async (url, init = {}) => {
-    let data;
-    if (url === '/api/agent/status') data = { faux: false };
-    else if (init.method === 'POST') { data = JSON.parse(init.body); saves.push(data); cfg = { ...cfg, ...data }; }
-    else data = cfg;
-    return new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } });
-  };
-  try {
-    const agent = createAgent(root, { emit() {} });
-    await agent.load();
-    assert.equal(fields['st-draft-crop-mode'].value, 'auto');
-    fields['st-draft-train-default'].checked = true;
-    fields['st-draft-force-crop'].checked = true;
-    assert.equal(await agent.save(), true);
-    assert.equal(saves.at(-1).draft_crop_mode, 'auto');
-    assert.equal(saves.at(-1).draft_force_crop, true);
-    fields['st-draft-crop-mode'].value = 'manual';
-    assert.equal(await agent.save(), true);
-    assert.equal(saves.at(-1).draft_crop_mode, 'manual');
-    agent.dispose();
-  } finally { globalThis.fetch = originalFetch; }
+test('助手只说明手动框选', () => {
+  assert.match(String(agentView()), /手动框选/);
+  assert.doesNotMatch(String(agentView()), /参与训练|自动框选/);
 });
 
 test('助手最大输出 Token 默认值、保存和输入校验', async () => {
@@ -345,64 +316,4 @@ test('core/activity.js：远端会话的活动监听覆盖内部滚动容器', a
   });
   await startActivityTracking({ addEventListener: (...args) => sb.listeners.push({ name: args[0], options: args[2] }) }, sb.fetch);
   assertCaptureListeners(sb.listeners);
-});
-
-function mobileScript() {
-  const html = fs.readFileSync(path.join(root, 'assets', 'inbox_mobile.html'), 'utf8');
-  const match = html.match(/<script>([\s\S]*?)<\/script>/);
-  assert.ok(match, '手机页缺少内联脚本');
-  return match[1];
-}
-
-test('/m：活动监听同样使用捕获阶段', async () => {
-  const sb = makeSandbox(async url => (url === '/api/auth/session'
-    ? response(200, { status: 'ok', remote: true, authenticated: true })
-    : response(200, { status: 'ok', version: 'x' })), '/m');
-  vm.runInContext(mobileScript(), sb, { filename: 'inbox_mobile.html' });
-  await flush();
-  assertCaptureListeners(sb.listeners.filter(l => l.name !== 'change'));
-});
-
-test('/m：会话过期（401）时跳转登录页并带回 /m', async () => {
-  const sb = makeSandbox(async url => (url === '/api/auth/session'
-    ? response(200, { status: 'ok', remote: true, authenticated: false })
-    : response(401, { status: 'error', msg: '请先输入 PIN 登录' })), '/m');
-  vm.runInContext(mobileScript(), sb, { filename: 'inbox_mobile.html' });
-  await flush();
-  assert.deepEqual(sb.assigned, ['/login?next=%2Fm']);
-  assert.doesNotMatch(sb.elements.st.textContent, /已连接/);
-});
-
-test('/m：上传返回 401 时停止后续上传并跳转登录', async () => {
-  let uploads = 0;
-  const sb = makeSandbox(async url => {
-    if (url === '/api/auth/session') return response(200, { status: 'ok', remote: false, authenticated: true });
-    if (url === '/api/status') return response(200, { status: 'ok', version: 'v' });
-    uploads += 1;
-    return response(401, { status: 'error', msg: '请先输入 PIN 登录' });
-  }, '/m');
-  vm.runInContext(mobileScript(), sb, { filename: 'inbox_mobile.html' });
-  await flush();
-  const input = sb.elements.f;
-  await input.onchange({ target: { files: [{ name: 'a.png' }, { name: 'b.png' }], value: 'x' } });
-  assert.equal(uploads, 1, '401 后不应继续上传剩余文件');
-  assert.deepEqual(sb.assigned, ['/login?next=%2Fm']);
-});
-
-test('/m：系统分享没有送达或没有图片时给出说明；登录跳转保留 shared 参数', async () => {
-  for (const [search, pattern] of [['?shared=unavailable', /HTTPS/], ['?shared=empty', /没有图片/]]) {
-    const sb = makeSandbox(async url => (url === '/api/auth/session'
-      ? response(200, { status: 'ok', remote: false, authenticated: true })
-      : response(200, { status: 'ok', version: 'v' })), '/m', search);
-    vm.runInContext(mobileScript(), sb, { filename: 'inbox_mobile.html' });
-    await flush();
-    assert.equal(sb.elements.share.hidden, false);
-    assert.match(sb.elements.share.textContent, pattern);
-  }
-  const sb = makeSandbox(async url => (url === '/api/auth/session'
-    ? response(200, { status: 'ok', remote: true, authenticated: false })
-    : response(401, { status: 'error', msg: '请先输入 PIN 登录' })), '/m', '?shared=abc123def456');
-  vm.runInContext(mobileScript(), sb, { filename: 'inbox_mobile.html' });
-  await flush();
-  assert.deepEqual(sb.assigned, ['/login?next=%2Fm%3Fshared%3Dabc123def456']);
 });

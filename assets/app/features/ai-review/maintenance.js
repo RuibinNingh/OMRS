@@ -3,7 +3,7 @@ import { post } from '../../core/api.js';
 import { confirm } from '../../ui/dialog.js';
 
 export const confirmDraftCleanup = () => confirm('清理过期丢弃草稿的临时图片？', {
-  hint: '仍被聊天、其他草稿或训练数据引用的图片会保留。', okText: '开始清理',
+  hint: '仍被聊天或其他草稿引用的图片会保留。', okText: '开始清理',
 });
 export async function requestDraftCleanup() {
   const result = await post('/api/drafts/cleanup', {});

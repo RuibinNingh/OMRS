@@ -4,8 +4,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from omrs import ai_assist, inbox
-from tests.test_inbox import data_url, make_png
+from omrs import ai_assist
 
 
 class RegionExtractionTests(unittest.TestCase):
@@ -80,26 +79,3 @@ class RegionExtractionTests(unittest.TestCase):
     def test_unjudged_extraction_remains_plain_text(self):
         text = r"求 $\sqrt{2}$。"
         self.assertEqual(self.extract(text, judge=False)["text"], text)
-
-    def test_inbox_writes_repaired_response_without_moving_box(self):
-        with tempfile.TemporaryDirectory() as vault:
-            image = data_url(make_png(32, 32))
-            item = inbox.upload_images(vault, [("公式.png", make_png(32, 32))])["items"][0]
-            box = {"id": "r_math", "card": 1, "role": "question", "x": .1, "y": .2,
-                   "w": .5, "h": .4, "origin": "ai", "convert": "auto", "text_status": "none"}
-            inbox.update_item(vault, item["id"], {"regions": [box]})
-            response = r'{"convertible":true,"reason":"纯公式","text":"求 \(\\sqrt{2}\)。"}'
-            with mock.patch.object(ai_assist, "_call_model", return_value=response) as call:
-                inbox._run_extract(vault, ai_assist, {"region_id": "r_math", "crop": image})
-            call.assert_called_once()
-            current = inbox.get_item(vault, item["id"])
-            region = current["regions"][0]
-            self.assertEqual([region[k] for k in ("x", "y", "w", "h")], [.1, .2, .5, .4])
-            self.assertEqual(region["text"], r"求 $\sqrt{2}$。")
-            self.assertEqual(region["text_status"], "done")
-            self.assertTrue(region["judge"]["ok"])
-            self.assertEqual(current["status"], "boxed")
-
-
-if __name__ == "__main__":
-    unittest.main()

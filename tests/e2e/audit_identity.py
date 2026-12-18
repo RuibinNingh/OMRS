@@ -184,13 +184,15 @@ def main():
                     chunks = []
                     page.on("request", lambda request: chunks.append(len(request.post_data_buffer or b""))
                             if "/api/uploads/chunk?" in request.url else None)
-                    page.locator('#ib-file').set_input_files({"name": "原始大图.png", "mimeType": "image/png", "buffer": large})
-                    page.wait_for_function("() => document.querySelector('#ib-up-status')?.textContent.includes('已接收')", timeout=30000)
-                    item = next(item for item in api(base, "/api/inbox/items")["items"] if item["file"] == "原始大图.png")
-                    with urllib.request.urlopen(base + "/api/inbox/raw?id=" + item["id"]) as response:
-                        raw, mime = response.read(), response.headers["Content-Type"]
-                    check("大于16MiB原图真实分块且原字节、MIME和名称保持", len(chunks) == 2 and max(chunks) <= 16 * 1024 * 1024
-                          and raw == large and mime == "image/png" and item["sha256"] == hashlib.sha256(large).hexdigest())
+                    page.locator('#cr-q-paste input[type=file]').set_input_files({"name": "原始大图.png", "mimeType": "image/png", "buffer": large})
+                    page.wait_for_selector('#cr-q-images img')
+                    page.fill('#cr-subject', '数学')
+                    page.fill('#cr-category', '原图验收')
+                    with page.expect_response('**/api/create') as saved:
+                        page.click('[data-action="create.submit"]')
+                    name = saved.value.json()['question_images'][0]
+                    raw = (Path(vault) / '错题' / '附件' / name).read_bytes()
+                    check("大于16MiB原图真实分块且原字节保持", len(chunks) == 2 and max(chunks) <= 16 * 1024 * 1024 and raw == large)
 
                     open_app(page, base, "assistant")
                     page.locator('.ast-user').first.wait_for()

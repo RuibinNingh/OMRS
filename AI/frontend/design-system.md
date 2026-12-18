@@ -11,7 +11,7 @@ UI扫描使用`Path.read_text()`读取源码和AGENTS映射，读取后立即关
 
 ## 1. 目录与分层
 
-前端全部在 `assets/app/`（原生 ES Module，无构建）：`styles/`（token、分层总入口、base、组件汇总、外壳）、`core/`、`ui/`（共享组件）、`domain/`、`features/`，入口 `main.js`、`shell.js`；`assets/` 根目录只剩手机上传页 `inbox_mobile.html`。按钮与输入框只有 `ui-btn` / `ui-input` / `ui-select` / `ui-textarea` 一套；科目、分类和知识点建议复用 `ui/combobox`。架构见 `AI/frontend/architecture.md`、组件见 `AI/frontend/components.md`。
+前端全部在 `assets/app/`（原生 ES Module，无构建）：`styles/`（token、分层总入口、base、组件汇总、外壳）、`core/`、`ui/`（共享组件）、`domain/`、`features/`，入口 `main.js`、`shell.js`。按钮与输入框只有 `ui-btn` / `ui-input` / `ui-select` / `ui-textarea` 一套；科目、分类和知识点建议复用 `ui/combobox`。架构见 `AI/frontend/architecture.md`、组件见 `AI/frontend/components.md`。
 
 - `assets/app/` 下的一切适用 §5 的零容忍规则。
 - `assets/` 根目录不再新增前端文件，新代码一律进 `assets/app/`（`check_ui.py` 会拦）。
@@ -21,7 +21,7 @@ UI扫描使用`Path.read_text()`读取源码和AGENTS映射，读取后立即关
 - 内嵌题面用 `--surface-sunken`，答案块用 `--success-subtle` / `--success-line`，战绩带用 `--streak-ok` / `--streak-bad`；标记预设色用 `--lbl-preset-1…10`，实色芯片前景用 `--lbl-fg-dark` / `--lbl-fg-light`。`check_contrast.py` 同时检查 `fg-1` / `fg-2` 在 `surface-sunken` 上的对比度。
 - 题目备注的Markdown块由`domain/question/qview.css`限定排版：标题用`--text-lg`/`--weight-semibold`（一级为`--text-xl`），块间距`--sp-3`，引用使用`--fg-2`与`--border-2`，代码用`--font-mono`和`--surface-2`；公式、表格和代码各自横滚，浅深主题沿用同名token。
 - 层次（core → ui → domain → features）与依赖方向由 `check_ui.py` 的 R7 约束。共享题目、标记与选板样式在 `domain` 层；页面样式由 `styles/index.css` 以 `layer(features)` 引入，实际导入清单以该文件为准。
-- `features` 层包含题库、即时练习、反馈、仪表盘、数据复盘、复习调度、展示板、历史、目录、报告、设置、录入、助手与审核中心页面样式。展示板拆成外框、目录树、题目面板、浮层和对话框；录入页拆成工作区、处理、题卡与训练样式；草稿样式和新的公共队列 / 对照样式均位于 `features/ai-review/`。设置页的 MCP 区域单独放在 `features/settings/mcp-keys.css`，在通用设置样式后以 `layer(features)` 导入；窗口复用共享对话框，按钮、输入和图标沿用现有组件与 token，有效状态使用成功语义色，失效记录使用中性色。审核中心前后对照使用既有 surface / success 语义 token，移动端改上下阅读；各页使用语义色与控件尺度，数据图表用 `data-tone` 映射状态 token。
+- `features` 层包含题库、即时练习、反馈、仪表盘、数据复盘、复习调度、展示板、历史、目录、报告、设置、录入、助手与审核中心页面样式。展示板拆成外框、目录树、题目面板、浮层和对话框；录入页使用 create.css；草稿样式和新的公共队列 / 对照样式均位于 `features/ai-review/`。设置页的 MCP 区域单独放在 `features/settings/mcp-keys.css`，在通用设置样式后以 `layer(features)` 导入；窗口复用共享对话框，按钮、输入和图标沿用现有组件与 token，有效状态使用成功语义色，失效记录使用中性色。审核中心前后对照使用既有 surface / success 语义 token，移动端改上下阅读；各页使用语义色与控件尺度，数据图表用 `data-tone` 映射状态 token。
 - 同一行的控件使用同一档高度（§3 的 `--ctl-*`）。仪表盘的「今天」数字用 `--text-display`；热力格四档颜色由 `color-mix` 基于 `--success` 与 `--surface-1` 派生。
 
 主工作台继续通过 `assets/vendor/fonts/fonts.css` 加载 Noto Sans SC 与 JetBrains Mono。新增 `noto-serif-sc.css` 仅供 A4 导出由 `omrs/export_fonts.py` 按内容内嵌，不加入工作台样式入口；打印字体、固定行高及重排契约见 `AI/export.md`。字体目录维护上游分片、SIL OFL 许可和来源 SHA256 清单。
@@ -95,7 +95,7 @@ UI扫描使用`Path.read_text()`读取源码和AGENTS映射，读取后立即关
 - **R8** JS ≤ 400 行、CSS ≤ 300 行。
 - **R9** 每个 `assets/app/features/<x>/` 须登记在 `AGENTS.md` 映射表。
 
-`assets/` 根目录只允许 `inbox_mobile.html`；它与 `omrs_dashboard.html` 同样按五项计数（行内事件、`innerHTML` 类赋值、行内样式、颜色字面量、硬编码字号），全部必须为 0，没有存量基线。
+`assets/` 根目录不允许 HTML 页面。`omrs_dashboard.html`按五项计数（行内事件、`innerHTML` 类赋值、行内样式、颜色字面量、硬编码字号），全部必须为 0，没有存量基线。
 
 任一违规即失败，没有存量基线；`--update-baseline` 会报错退出。新增组件须覆盖默认、悬停、按下、焦点、禁用、加载、空、错误、溢出、浅 / 深和舒适 / 紧凑状态，并在组件陈列页与 `tests/app/browser_tests.js` 增加对应验证，状态矩阵见 `AI/frontend/components.md`。
 

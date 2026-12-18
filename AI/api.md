@@ -38,7 +38,7 @@
 | GET、HEAD 与查询 | `AI/api/queries.md` |
 | 题目、反馈、配置、认证与备份写入 | `AI/api/mutations.md` |
 | 调度、导出与展示板 | `AI/api/boards.md` |
-| 收件箱、草稿、标注、训练与 MCP | `AI/api/extensions.md` |
+| 作业帮、草稿与 MCP | `AI/api/extensions.md` |
 | AI框选配置、Key、同源面板、整图检测与历史 | `AI/boxdetect.md` |
 | 作业帮网关配置、原图／题框、搜题、完整长图与录入 | `AI/zuoyebang.md`、`AI/zuoyebang-service.md` |
 | 全库备份、恢复协议与回退 | `AI/backup.md` |
@@ -59,9 +59,8 @@ MCP 题图 UID、Session ID 及创建复习计划的请求编号和稳定题目 
 
 MCP 草稿正文和正式改题提案兼容成对 LaTeX 反斜杠定界符，自动转为美元公式；原请求摘要及错因原话保留，详见 `AI/mcp.md` 与 `AI/api/extensions.md`。正式改题的位图操作随现有提案进入统一审核，详情返回新旧预览与实际操作回执，参数见 `AI/mcp.md`。
 
-收件箱与草稿区域提取的数学定界符转义兼容、正文格式及失败边界见 `AI/api/extensions.md`「收件箱端点」与 `AI/inbox.md` §4。
+草稿与作业帮区域转文字的数学定界符和截断处理见 `AI/api/extensions.md`。
 
-训练面板的服务预检通过独立 `boxdetect_service probe` 子进程执行，采用明确服务工作目录和原有 systemd 限额；主进程不导入 tools 或推理框架。新版服务接管在线模型状态，旧控制仅作未迁移部署兼容，启动命令与源码导出范围见 `AI/api/extensions.md`。
 
 `omrs/http/registry.py` 是方法、路径及领域分派的唯一清单，`tests/check_docs.py --write-routes` 从它生成 `AI/routes.md`。新增路由必须登记注册表及对应分册。HEAD 使用相同 GET 鉴权、路径和资源处理，返回相同状态及响应头但没有正文。
 
@@ -71,7 +70,7 @@ HTML、普通 JSON 与 CSS / JavaScript / SVG 等文本在客户端接受 gzip�
 
 每个连接一个守护线程。POST 通过task捕获开始世代，先检查凭据与来源、授权，再完整限时接收至临时文件并解析 JSON；网络读取和解析不持业务写锁。普通持久化磁盘段先取得生命周期共享租约，再取得可重入写锁，然后模块锁和 SQLite 事务。写锁等待60秒后返回503。生成的响应先放临时文件；磁盘段及写锁结束后分块发送，慢下载不能阻塞其它写入。
 
-`/api/backup/export`、`/api/backup/import`、`/api/backup/restore` 不取得外层共享租约或写锁；备份内部独占捕获，恢复内部独占交换，压缩和下载在屏障外。禁止共享租约升级为独占。模型网络、助手长轮询和训练服务网络不持租约；领域磁盘入口自行取得短租约。后台任务通过 `task(vault,generation)` 传播代际，恢复后旧结果不能写入新库。
+`/api/backup/export`、`/api/backup/import`、`/api/backup/restore` 不取得外层共享租约或写锁；备份内部独占捕获，恢复内部独占交换，压缩和下载在屏障外。禁止共享租约升级为独占。模型网络和助手长轮询不持租约；领域磁盘入口自行取得短租约。后台任务通过 `task(vault,generation)` 传播代际，恢复后旧结果不能写入新库。
 
 正文接收完成后先核验请求开始世代，恢复期间收到的旧正文返回409且不分派。恢复本身仅在独占维护内部更新任务世代；普通请求不能绕过检查。`/api/export-review` 在短租约内捕获复盘数据及安全附件，释放后生成临时ZIP并分块下载，完成后删除临时件。
 
@@ -91,13 +90,13 @@ CLI `content-recover` 在锁外读取本机清单与候选正文，核验和补�
 
 ## 3. 请求边界与错误
 
-普通 JSON及上传引用元数据默认2MiB，可通过活动配置 `http_json_mib` 调整为1–8192的整数。旧图片 JSON/multipart 默认128MiB，可通过 `http_legacy_upload_mib` 调整为2–8192的整数；auth/MCP/训练/入口背景和分块接口保持各自的明确上限。两项可通过配置API保存后立即生效，或手改镜像后在启动时导入；布尔、字符串、小数及越界值拒绝。超限返回413；大批操作先按以下协议上传图片，再在业务接口传引用。每张图片、总图数和逻辑批量由业务契约决定，16MiB仅是传输分块大小。
+普通 JSON及上传引用元数据默认2MiB，可通过活动配置 `http_json_mib` 调整为1–8192的整数。旧图片 JSON/multipart 默认128MiB，可通过 `http_legacy_upload_mib` 调整为2–8192的整数；auth/MCP/入口背景和分块接口保持各自的明确上限。两项可通过配置API保存后立即生效，或手改镜像后在启动时导入；布尔、字符串、小数及越界值拒绝。超限返回413；大批操作先按以下协议上传图片，再在业务接口传引用。每张图片、总图数和逻辑批量由业务契约决定，16MiB仅是传输分块大小。
 
 备份导入的JSON引用元数据同样使用 `http_json_mib`，声明超限即413，不暂存正文或执行预检；原始ZIP和备份multipart仍为8GiB传输上限。此限额与展开的32GiB／20万条目边界分开验证。
 
 MIME主类型按大小写无关识别，multipart boundary保持原文。普通接口不能通过声明multipart改用旧图片限额；旧图片限额只用于已有图片业务路径。
 
-普通读取总期限30秒，大上传10分钟；无进展15秒即408。Content-Length 必须为唯一的非负 ASCII 整数，不支持 Transfer-Encoding；短读、非法 UTF-8、非法 JSON 或非对象返回400。非法业务输入400、身份或版本冲突409、存储繁忙503、真实服务故障500，响应为 `{status:"error",msg,code?}`。旧 create/inbox data URL 逐图流式转入暂存文件，旧 multipart 从磁盘逐文件分离。
+普通读取总期限30秒，大上传10分钟；无进展15秒即408。Content-Length 必须为唯一的非负 ASCII 整数，不支持 Transfer-Encoding；短读、非法 UTF-8、非法 JSON 或非对象返回400。非法业务输入400、身份或版本冲突409、存储繁忙503、真实服务故障500，响应为 `{status:"error",msg,code?}`。旧 create data URL 逐图流式转入暂存文件，旧 multipart 从磁盘逐文件分离。
 
 题目稳定引用为 `{question_id}`；UID 只作显示和兼容。混传 `question_id`/`uid` 必须一致，否则409；未知 ID 不回退 UID。GET `/api/question`、`/api/question/raw` 与单题写入支持稳定引用。CSV 不参与日常读取，显式导出/备份才生成，启动与扫描不生成。
 
@@ -105,13 +104,13 @@ MIME主类型按大小写无关识别，multipart boundary保持原文。普通�
 
 ## 4. 分块上传
 
-1. `POST /api/uploads/start`：JSON `{filename,mime,total_bytes,purpose}`。purpose 为 image/create/inbox/annotate/draft/assistant/backup/zuoyebang；返回 `{upload_id,chunk_bytes:16777216,expires_at}`。
+1. `POST /api/uploads/start`：JSON `{filename,mime,total_bytes,purpose}`。purpose 为 image/create/draft/assistant/backup/zuoyebang；返回 `{upload_id,chunk_bytes:16777216,expires_at}`。
 2. `POST /api/uploads/chunk?upload_id=...&index=N`：原始二进制，顺序从0开始，每块1字节至16MiB。同块同内容重试返回 `reused:true`；冲突内容拒绝。
 3. `POST /api/uploads/complete`：JSON `{upload_id,sha256?}`；核对完整长度及可选 SHA-256，返回 `{upload_ref,bytes,mime,sha256,filename,expires_at}`。
 
 暂存放在系统临时目录、权限为目录0700/文件0600，有效期1小时；引用绑定 Web 会话（直连免 PIN 时按客户端 IP）、Vault 世代和用途。恢复后旧引用失效。图片完成时识别 PNG/JPEG/GIF；create用途额外接受通过静态配图规范的SVG，完成响应增加svg检查元数据，具体见 `AI/question-svg.md`。备份用途仅供 ZIP 导入，不得用于图片。文件是普通非链接原件，完成核对分块累计长度、读取校验哈希；启动和每块空间准入均保留64MiB。引用不会写入学习 Ledger，原业务入库才产生事实。
 
-zuoyebang 用途单独支持 PNG/JPEG/WebP，完成时验证完整解码、8MiB和4000万像素边界；原始字节与 SHA 不变。其引用不能被 create/inbox 等其它用途消费。搜题及渲染契约见 `AI/zuoyebang.md`，普通用途的格式范围保持上述约定。
+zuoyebang 用途单独支持 PNG/JPEG/WebP，完成时验证完整解码、8MiB和4000万像素边界；原始字节与 SHA 不变。其引用不能被 create 等其它用途消费。搜题及渲染契约见 `AI/zuoyebang.md`，普通用途的格式范围保持上述约定。
 
 ## 标记整理批次
 

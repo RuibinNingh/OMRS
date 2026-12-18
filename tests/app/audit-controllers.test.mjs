@@ -5,7 +5,6 @@ import { createInstantController } from '../../assets/app/features/instant/index
 import * as I from '../../assets/app/features/instant/state.js';
 import { createFeedbackController } from '../../assets/app/features/feedback/index.js';
 import * as F from '../../assets/app/features/feedback/state.js';
-import { createCards } from '../../assets/app/features/create/cards.js';
 import { filterPractice } from '../../assets/app/domain/items.js';
 
 const noop = () => {};
@@ -77,19 +76,6 @@ test('Session刷新复用失败行；刷新失败不报告全部完成', async (
     assert.equal(state.rows[0].note, '人工备注不能丢');
     if (!refreshed) assert.match(state.status.text, /刷新失败/); ctl.dispose();
   }
-});
-
-test('批量创建期间单卡操作被互斥，重复已创建卡不再请求', async () => {
-  const crop = deferred(); const started = deferred(); let requests = 0;
-  const item = { id: 'IMG', status: 'ready', revision: 1, reset_epoch: 0, cards: { 1: { subject: '数学', category: '代数' }, 2: { subject: '数学', category: '代数' } },
-    regions: [{ id: 'r1', card: 1, role: 'question', convert: 'image' }, { id: 'r2', card: 2, role: 'question', convert: 'text' }] };
-  const inbox = { state: { items: [item], stage: 'create', csel: new Set(['IMG#1', 'IMG#2']), loaded: true }, item: () => item, flush: async () => true, load: async () => true };
-  const ctl = createCards({ querySelector: () => ({}) }, ctx, { inbox, paint: noop, notify: noop, createCombobox: () => ({ dispose: noop }), reloadData: async () => ({ ok: true }),
-    cropDataUrl: async () => { started.resolve(); await crop.promise; return 'image'; },
-    post: async (_, payload) => { requests++; item.cards[payload.card].created_uid = `Q-${requests}`; item.revision++; return { ok: true, data: { uid: `Q-${requests}` } }; } });
-  const batch = ctl.commitSelected(); await started.promise; assert.equal(await ctl.commit('IMG#2'), null);
-  crop.resolve(); await batch; assert.equal(requests, 2);
-  const reused = await ctl.commit('IMG#2'); assert.equal(reused.reused, true); assert.equal(requests, 2); ctl.dispose();
 });
 
 test('推荐筛选保持真实服务端题序', () => {

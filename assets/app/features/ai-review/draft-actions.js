@@ -1,4 +1,3 @@
-/** 迁入中心的原草稿动作保持字段、图块和训练框编辑能力。 */
 export function draftActions(editor) {
   const call = (method, ...args) => editor()?.[method]?.(...args);
   return {
@@ -12,13 +11,11 @@ export function draftActions(editor) {
     draftPreviewSource: ({ arg }) => call('previewSource', arg), draftBlockText: ({ arg, el }) => call('blockField', arg, 'text', el.value),
     draftBlockNote: ({ arg, el }) => call('blockField', arg, 'note', el.value), draftAddText: ({ arg }) => call('addBlock', arg, 'text'),
     draftAddImage: ({ arg, el }) => call('addImage', arg, el), draftWhole: ({ arg }) => call('whole', arg),
-    draftCanvasImage: ({ arg }) => call('canvasImage', arg), draftCanvasMode: ({ arg }) => call('canvasMode', arg),
+    draftCanvasImage: ({ arg }) => call('canvasImage', arg),
     draftCanvasBlock: ({ arg, el }) => call('canvasBlock', arg ?? el.value), draftDrawSection: ({ arg }) => call('drawSection', arg),
     draftNewBox: ({ arg }) => editor()?.canvas?.newTarget(arg), draftZoom: ({ arg }) => editor()?.canvas?.zoom(arg),
-    draftClearBox: ({ arg }) => call('clearBox', arg), draftTrainingSection: ({ arg, el }) => call('trainingSection', arg, el.value),
-    draftTrainingRemove: ({ arg }) => call('trainingRemove', arg), draftTrainToggle: ({ arg }) => call('trainToggle', arg),
-    draftExtract: ({ arg }) => call('extract', arg), draftDetect: ({ arg }) => call('detect', arg),
-    draftAcceptCandidate: ({ arg }) => call('acceptCandidate', arg), draftRetryTraining: () => call('retryTraining'),
+    draftClearBox: ({ arg }) => call('clearBox', arg),
+    draftExtract: ({ arg }) => call('extract', arg),
     draftCleanup: () => call('cleanup'), draftSave: () => call('save'), draftCommit: () => call('commit'),
     draftDiscard: () => call('discard'), draftQuestion: () => call('openQuestion'),
   };

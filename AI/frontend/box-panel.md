@@ -5,7 +5,7 @@
 > - 入口：`services/boxdetect/boxdetect_service/assets/`；OMRS 同源 `/boxdetect/`
 > - 不变量：管理员与调用 Key 隔离；原图和完整 Key 不存浏览器；测试不自动积累训练数据
 > - 必跑测试：`tests/e2e/boxdetect_panel.py`、`tests/test_boxdetect_panel.py`、`services/boxdetect/tests/test_panel.py`
-> - 相关：`AI/boxdetect.md`、`AI/frontend/settings.md`、`AI/frontend/trainpanel.md`
+> - 相关：`AI/boxdetect.md`、`AI/frontend/settings.md`、历史文件 trainpanel.md
 
 ## 页面结构
 

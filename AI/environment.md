@@ -87,7 +87,6 @@ python3 tests/e2e/instant.py       # 即时练习主路径与审计（同上）
 python3 tests/e2e/feedback.py      # 反馈录入主路径、导入与审计（同上）
 python3 tests/e2e/questions.py     # 题目库主路径（筛选 / 视图 / 键盘 / 批量 / 视图预设 / 旧入口）、题目弹窗（焦点、叠加浮层、Markdown 编辑器）、D4 与审计（同上）
 python3 tests/e2e/board_picker.py  # 选板浮层：键盘、过滤、折叠、连加 / 撤回、新建、叠在弹窗上、居中与审计（同上）
-python3 tests/e2e/annotate.py      # 独立框选标注页：上传、画框、快捷键、导出、训练页入口与四档审计（同上）
 ```
 
 **隔离实例。** 用临时 Vault 和高端口启动，`</dev/null` 防止依赖检查等待输入：
@@ -197,30 +196,12 @@ P4 分类和草稿修订路径使用独立的 `tests/fixtures/agent_p4_faux.json
 - 浏览器测试在本机崩溃时，按第 5 节设置 `OMRS_TEST_CDP_URL`。
 - 正文覆盖率可用 `python3 omrs_engine.py --vault /path/to/vault content-audit --json` 只读盘点。命令不初始化或迁移 Ledger，不输出正文；JSON 分列当前缺 blob、文件与投影冲突和历史缺口。未授权时只做只读审计，真实 Vault 的增量回填须单独授权；隔离验证仍使用临时 Vault 与随机高端口，并在启动前去掉 `OMRS_SYSTEMD_SERVICE`。
 
-## 7. 本地框选训练环境
-
-当前仓库的独立检测服务位于 `services/boxdetect/`，从该目录执行 `python -m boxdetect_service serve` 或 probe；支持安装后从仓库外运行。三项推理依赖与安装包验收见 `services/boxdetect/README.md`，旧工具入口仍可用。生产从同仓服务目录启动，模型入口仍为原 managed/active。
-
-控制器的候选预检使用登记解释器、服务目录 WorkingDirectory 与新 probe CLI；内存保护由 `omrs/system_resources.py` 提供，训练脚本复用同一函数。部署模板为 `deploy/boxdetect.service`，示例路径须替换为实际同仓发布归档／登记解释器／训练根，生产迁移只调整源码入口和 cwd，保留 managed/active 与资源限额。
-
-CPU 训练使用仓库外 `~/omrs-train/.venv/`，精确依赖在 `tools/boxdetect/requirements-train.txt`，服务依赖另列 `requirements-serve.txt`。数据只读原 Vault，产物写外部目录。训练以 nice 19 限制优先级，线程数最多 6，并监控可用内存；可用内存不足 2 GiB 时停止训练。数据构建与系统 Python 单测不加载 torch／onnxruntime。
-
-训练面板文件与 HTTP 门禁：`python3 -m unittest tests.test_trainpanel -q`，使用临时 Vault、假训练目录与随机本机高端口；路由提取已登记 `_trainpanel_get` / `_trainpanel_post`。
-
 ## 草稿工作树验证
 
 AI 草稿的开发与浏览器测试使用独立 Git 工作树，服务仍从临时 Vault 与随机高端口启动。`tests/check_docs.py` 的路由发现清单包含 `_drafts_get` 与 `_drafts_post`，新增草稿路由后由 `--write-routes` 更新总表。文档索引必须在完整模式按实际日志文件生成。
 
 
-训练面板浏览器验证：`python3 tests/e2e/trainpanel.py` 用临时 Vault、假实验与假检测服务，覆盖进度／曲线刷新、人工复核、训练与服务分工及四档状态审计。真实模型链路：`python3 tests/e2e/boxdetect.py --dataset /path/to/frozen-dataset --train-dir /path/to/frozen-training-copy --shots /tmp/omrs-box-detect-real`，从外部数据快照取测试图，临时启动回环检测服务与隔离 OMRS，不写真实 Vault。截图不进 Git。
-
-视觉比较可加 `--create-stage train` 切到录入页 AI 训练工作区，例如 `python3 tests/visual/run.py --ref e40e6b8 --pages create --create-stage train --out /tmp/omrs-box-detect-visual`；不传该选项时保持默认工作区。`--filters-open` 展开题库与调度筛选，便于录入日期等控件的前后截图。运行测试前仍须去掉 OMRS_SYSTEMD_SERVICE。
-
 设置页视觉比较可用 `--pages settings --settings-section ai` 定位 AI 识别分区，基线与当前工作区都会先切换到该分区再截图；不传时仍按上次保存的设置分区显示。
-
-内容评测门禁 `python3 -m unittest tests.test_trainaudit -q` 使用假响应与临时目录，覆盖请求预算、429重试、缓存恢复、原判不可变和HTTP复核冲突，不消耗付费额度。训练看护同时读取宿主机和cgroup v2当前层/祖先内存剩余额度；读取失败拒绝启动，workers固定0。测试产物与真实评测均在仓库外。
-
-视觉工具支持 `--pages trainpanel`，基线与当前都直接打开独立 `/train`，与主站路由区分。评测详情由面板E2E另行以假记录覆盖桌面/手机与浅深主题。
 
 ## 检测服务运维
 

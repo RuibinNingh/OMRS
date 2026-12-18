@@ -118,7 +118,7 @@ def start_extract(vault, draft_id, revision, block_ids, crops=None):
                                  "image_sha": block["image_sha"], "box": _box(block["box"])})
             target_shas = {item["image_sha"] for item in snapshot}
             for active in db.execute("SELECT * FROM draft_jobs WHERE draft_id=? AND revision=? "
-                                     "AND type IN ('detect','extract') AND status IN ('queued','running')",
+                                     "AND type='extract' AND status IN ('queued','running')",
                                      (draft_id, revision)):
                 active = _interrupt_orphan(db, active)
                 if active["status"] not in ("queued", "running"):
@@ -129,8 +129,6 @@ def start_extract(vault, draft_id, revision, block_ids, crops=None):
                     raise drafts.DraftError("这张图已有进行中的草稿任务，请等待后重试", 409,
                                             "operation_pending", revision)
             _prepared_before_change(vault, db, row)
-            from .draft_training import sync_block_boxes
-            sync_block_boxes(db, draft_id)
             job_id = f"dj_{uuid.uuid4().hex[:20]}"
             now = drafts._now()
             db.execute("INSERT INTO draft_jobs(id,draft_id,type,status,revision,snapshot_json,processed,total,"
@@ -216,8 +214,6 @@ def _run_extract_current(vault, job_id, revision, snapshot, crops):
                                (json.dumps(result, ensure_ascii=False), json.dumps(errors, ensure_ascii=False),
                                 drafts._now(), job_id))
                 else:
-                    from .draft_training import sync_block_boxes
-                    sync_block_boxes(db, row["id"])
                     for block, text in successful:
                         db.execute("UPDATE blocks SET kind='text',text=?,image_sha=NULL,x=NULL,y=NULL,w=NULL,h=NULL,"
                                    "box_origin=NULL,ai_box=NULL WHERE id=? AND draft_id=?",

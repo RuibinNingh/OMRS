@@ -163,7 +163,7 @@ class HTTPBoundaryTests(unittest.TestCase):
     def test_json_body_limit_can_be_lowered_and_raised_through_http(self):
         status, changed = self.post("/api/config", {"http_json_mib": 1})
         self.assertEqual(status, 200, changed)
-        for endpoint in ("/api/config", "/api/inbox/upload-refs", "/api/annotate/upload-refs"):
+        for endpoint in ("/api/config",):
             status, _, body = self.request("POST", endpoint, b"", {"Content-Length": str(http_io.MIB + 1)})
             self.assertEqual(status, 413, json.loads(body))
         status, changed = self.post("/api/config", {"http_json_mib": 3})
@@ -183,7 +183,6 @@ class HTTPBoundaryTests(unittest.TestCase):
         self.assertEqual(http_io.policy("/api/auth/login", json_mib=3)[0], 4096)
         self.assertEqual(http_io.policy("/api/mcp/keys", json_mib=3)[0], 16 * 1024)
         self.assertEqual(http_io.policy("/api/uploads/chunk", json_mib=3)[0], http_io.CHUNK_BYTES)
-        self.assertEqual(http_io.policy("/api/inbox/upload-refs", json_mib=3)[0], 3 * http_io.MIB)
 
     def test_json_limit_rejects_invalid_types_without_changing_active_config(self):
         for value in (True, "3", 1.5, 0, 8193, None, {}):
@@ -356,7 +355,7 @@ class HTTPBoundaryTests(unittest.TestCase):
             self.assertEqual(target.getvalue(), PNG)
 
     def test_chunk_protocol_retries_integrity_and_owner(self):
-        status, begin = self.post("/api/uploads/start", {"filename": "one.png", "mime": "image/png", "purpose": "inbox", "total_bytes": len(PNG)})
+        status, begin = self.post("/api/uploads/start", {"filename": "one.png", "mime": "image/png", "purpose": "create", "total_bytes": len(PNG)})
         self.assertEqual(status, 200, begin)
         path = "/api/uploads/chunk?upload_id=" + begin["upload_id"] + "&index=0"
         self.assertEqual(self.request("POST", path, PNG, {"Content-Type": "application/octet-stream"})[0], 200)
@@ -378,7 +377,7 @@ class HTTPBoundaryTests(unittest.TestCase):
 
     def test_upload_rechecks_chunk_space_and_completion_length(self):
         with uploads.request_owner("space"):
-            begin = uploads.start(self.vault, "one.png", "image/png", len(PNG), "inbox")
+            begin = uploads.start(self.vault, "one.png", "image/png", len(PNG), "create")
             class Usage:
                 free = 64 * 1024 * 1024
             with patch.object(uploads.shutil, "disk_usage", return_value=Usage()):
@@ -390,17 +389,6 @@ class HTTPBoundaryTests(unittest.TestCase):
                 file.write(b"unexpected")
             with self.assertRaisesRegex(ValueError, "长度"):
                 uploads.complete(self.vault, begin["upload_id"])
-
-    def test_upload_reference_endpoints_accept_filename_contract(self):
-        for purpose, endpoint in (("inbox", "/api/inbox/upload-refs"), ("annotate", "/api/annotate/upload-refs")):
-            with uploads.request_owner("direct:127.0.0.1"):
-                began = uploads.start(self.vault, "题图.png", "image/png", len(PNG), purpose)
-                uploads.chunk(self.vault, began["upload_id"], 0, PNG)
-                completed = uploads.complete(self.vault, began["upload_id"])
-            status, response = self.post(endpoint, {"images": [{"upload_ref": completed["upload_ref"], "filename": "题图.png"}]})
-            self.assertEqual(status, 200, response)
-            rows = response["items" if purpose == "inbox" else "images"]
-            self.assertEqual(rows[0]["file"], "题图.png")
 
     def test_streaming_legacy_many_images_preserves_bytes_and_metadata(self):
         value = {"question_images": ["data:image/png;base64," + base64.b64encode(PNG).decode()] * 20,

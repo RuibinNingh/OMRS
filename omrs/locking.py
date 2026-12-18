@@ -1,6 +1,6 @@
 """进程级写锁：所有持久化写入经这把可重入锁串行。
 
-锁顺序（写死）：生命周期租约在外，其次写锁，再取模块锁（security._LOCK、inbox._LOCK、optimization._LOCK、
+锁顺序（写死）：生命周期租约在外，其次写锁，再取模块锁（security._LOCK、optimization._LOCK、
 workspace_sync._SCAN_LOCK、agent.store 的连接锁）在内。持有任何模块锁时不得再取写锁。
 取锁超时抛 WriteLockTimeout，HTTP 层返回 503「写入繁忙，请稍后重试」。
 POST 接收与解析正文不持写锁，授权后的磁盘段取得短锁；豁免清单与理由见 AI/api.md「并发与写锁」。
@@ -23,7 +23,6 @@ DEFAULT_TIMEOUT = 60.0
 POST_LOCK_EXEMPT = {
     "/api/schedule-reminders/generate": "只调用模型并校验SVG预览，不持写锁或保存素材",
     "/api/logs/export": "只读固定日志目录并生成临时 ZIP，不改业务数据；磁盘读取仍受生命周期租约保护",
-    "/api/trainpanel/try": "检测只在内存中进行；积累时由 trainpanel 单独取写锁",
     "/api/auth/login": "只写内存会话（security._LOCK）",
     "/api/ai-recognize": "只调用外部模型，不写 Vault",
     "/api/restart": "本身不写；重启线程在 shutdown 前取写锁，等进行中的写入完成",

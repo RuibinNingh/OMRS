@@ -23,7 +23,6 @@
 
 ## 1. 目录与依赖方向
 
-框选设置由settings内的boxdetect控制器拥有，训练表单仅写训练策略；`/train`与独立服务面板 `/boxdetect/`职责分开。服务面板资产位于services/boxdetect，不引入主站feature依赖；同源入口使用本仓库资产，外部服务仅提供数据。`tests/e2e/boxdetect_panel.py`覆盖设置、Key、检测与历史链路；原settings/create/trainpanel/traincontrol浏览器门禁分别维护页面回归。
 
 工作台页面的浏览器验收须检查实际滚动可达性；Playwright点击时自动滚入元素不能替代滚轮验证。`tests/e2e/zuoyebang.py` 覆盖取图即搜与自动选中首个结果、桌面双栏各自滚动（滚轮放在结果栏页头）与窄屏文档滚动，并检查加入错题本按钮进入视口。其`zuoyebang_dialog.py`按结果栏内容宽度验证单双栏预览，以及确认 AI 识别结果窗、模态分类建议和底部加入操作；窗口保持在页面宿主内，复用既有事件委托和表单监听，离页关闭模态并保留恢复标记。
 
@@ -42,7 +41,7 @@ assets/app/
 ├── ui/                无业务组件
 ├── styles/            tokens、index（@layer 总入口）、base、ui、shell、gallery
 ├── domain/            跨页业务模块：data、sessions、ai-context、drafts、taxonomy、history、items、entry-date、exporting、scan、question/、labels/、board/
-└── features/          主外壳页面：dashboard/、data/、schedule/、board/、questions/、instant/、feedback/、history/、catalog/、reports/、settings/、create/、assistant/、ai-review/、problems/、zuoyebang/；非路由的外壳组件：palette/（命令面板）；独立页面：annotate/、trainpanel/
+└── features/          主外壳页面：dashboard/、data/、schedule/、board/、questions/、instant/、feedback/、history/、catalog/、reports/、settings/、create/、assistant/、ai-review/、problems/、zuoyebang/；非路由的外壳组件：palette/（命令面板）
 ```
 
 依赖方向由 `tests/check_ui.py` 的 R7 强制：`core` 只依赖 `core`；`ui` 依赖 `ui`、`core`；`domain` 依赖 `domain`、`ui`、`core`；`features/<页>` 只依赖本页、`domain`、`ui`、`core`，页面之间禁止互相 import，跨页联动走 bus。根目录的 `main.js`、`shell.js`、`mobile-nav.js` 是装配层，不受 R7 限制，也不放业务逻辑。页面要把「当前对象」交给 AI 侧栏或唤起它时，经 `domain/ai-context.js` 的登记表（`provideAiContext`、`askAi`），不 import `features/assistant/`。
@@ -51,7 +50,7 @@ assets/app/
 
 主页面入口是 HTML 的 `type="module"` 脚本 `main.js`，无需构建。先安装图标、提示、题目 DOM 与展示板窗口监听并启动活动跟踪，再 `startShell(window,pages)` 创建 bus/store/router、登记页面契约。
 
-外壳创建后连接审核中心、草稿、统计、Session、历史和标记领域服务，绑定标记选择器事件与全局 Esc。随后安装 AI 侧栏（`installAssistantDock`：Ctrl/⌘+J、`askAi` 唤起、同步 AI 入口状态）、命令面板（`installPalette`，Ctrl/⌘+K）与手机底栏动作（`installMobileNav`），再调用 `router.start()` 安装 hash 监听并稳定当前页面，最后并行加载初始标记 / 统计 / Session；设置变更通过 `agent:config` 再同步 AI 入口。三者都不在启动时请求对话或调模型。独立的 `/annotate`、`/train` 使用各自入口，不在主外壳的页面登记表中。
+外壳创建后连接审核中心、草稿、统计、Session、历史和标记领域服务，绑定标记选择器事件与全局 Esc。随后安装 AI 侧栏（`installAssistantDock`：Ctrl/⌘+J、`askAi` 唤起、同步 AI 入口状态）、命令面板（`installPalette`，Ctrl/⌘+K）与手机底栏动作（`installMobileNav`），再调用 `router.start()` 安装 hash 监听并稳定当前页面，最后并行加载初始标记 / 统计 / Session；设置变更通过 `agent:config` 再同步 AI 入口。三者都不在启动时请求对话或调模型。
 
 助手浏览器验收点击当前等待调用的聊天卡，并按持久 `tool.waiting.operation_id` 核对原位详情与聊天地址不变；自动写记录卡不参与待确认定位。中心使用服务器拥有的版本与状态，客户端卡片不能自行恢复批准权限。
 
@@ -78,7 +77,7 @@ assets/app/
 
 路由的 `setLeaveGuard(fn)` 返回注销函数。无守卫保持同步切页；守卫返回 false 或异步未获允许时，页面与地址保持在原处，连续点击合并为同一次确认。审核中心用它保护正式提案与草稿的未保存编辑；浏览器关闭另用原生 beforeunload。
 
-主面板激活直接呈现内容。审核中心的刷新节点保留、慢请求、失败重试及双主题 / 双宽度回归由 `tests/e2e/ai_review_refresh.py` 验证，具体行为见 `AI/frontend/ai-review.md`。`tests/e2e/drafts.py` 另用 MCP 合成原图验证全幅框选择、人工缩放、移动、暂存后重读和裁图入库，以及完整来源原件与训练隔离。
+主面板激活直接呈现内容。审核中心的刷新节点保留、慢请求、失败重试及双主题 / 双宽度回归由 `tests/e2e/ai_review_refresh.py` 验证，具体行为见 `AI/frontend/ai-review.md`。`tests/e2e/drafts.py` 另用 MCP 合成原图验证全幅框选择、人工缩放、移动、暂存后重读和裁图入库，以及完整来源原件保留。
 
 `tests/e2e/schedule.py` 按新计划编号和题目行数验证生成后的跳转，核对暂停后提交入口和 A4 HTML 离线打印。模板单双栏、打印媒体与缩放由 `tests/smoke_a4_print.py` 验证，契约见 `AI/export.md`。
 
@@ -109,7 +108,7 @@ assets/app/
 | `core/format.js` | `formatDate`、`relativeDays`、`formatPercent`、`formatNumber`、`formatDuration` | 空值与非法值显示「—」；`YYYY-MM-DD` 按本地日期解析 |
 | `core/download.js` | `downloadResponse(response, fallbackName)`、`fileNameOf` | 把 fetch 响应存成文件；文件名优先取 `Content-Disposition`（含 `filename*=UTF-8''`）；不写页面状态 |
 
-纯逻辑的单测在 `tests/app/core.test.mjs`（node），依赖 DOM 的 morph、事件委托、快捷键在 `tests/app/core_tests.js`（由 `tests/app/run_browser.py` 在浏览器里跑）。浏览器测试（`tests/app/run_browser.py`、`tests/e2e/`）在设了 `OMRS_TEST_CDP_URL` 时连接已开着的 Chromium（本机直接启动会崩溃的环境用），否则自行启动；等待一律等条件成立（`wait_for_function`），不写固定延时。历史、目录、报告的回归脚本覆盖操作区重绘、目录展开状态和删除防重；`tests/e2e/create.py` 覆盖快速录入的图片分区、AI 固定响应、创建后上下文，并在 360px 触摸浏览器核对主按钮尺寸和横向布局。独立框选标注页不挂在外壳上：纯逻辑与数据所有者在 `tests/app/annotate.test.mjs`，`tests/e2e/annotate.py` 直接打开 `/annotate` 走主路径（沿用 `create.py` 的审计脚本）。
+纯逻辑的单测在 `tests/app/core.test.mjs`（node），依赖 DOM 的 morph、事件委托、快捷键在 `tests/app/core_tests.js`（由 `tests/app/run_browser.py` 在浏览器里跑）。浏览器测试（`tests/app/run_browser.py`、`tests/e2e/`）在设了 `OMRS_TEST_CDP_URL` 时连接已开着的 Chromium（本机直接启动会崩溃的环境用），否则自行启动；等待一律等条件成立（`wait_for_function`），不写固定延时。历史、目录、报告的回归脚本覆盖操作区重绘、目录展开状态和删除防重；`tests/e2e/create.py` 覆盖快速录入的图片分区、AI 固定响应、创建后上下文，并在 360px 触摸浏览器核对主按钮尺寸和横向布局。
 
 反馈同 UID 历史条目由 `tests/app/feedback.test.mjs` 和 `tests/e2e/feedback.py` 验证。浏览器替换 Session 列表，真实服务提供题面和页面资源，覆盖 40 题、31 已录、9 待录与四档布局。
 
@@ -138,7 +137,6 @@ assets/app/
 
 `tests/e2e/p8_test_modules.js` 只在浏览器测试中注入：它 import 当前 ES Module，把旧测试读的 `DATA`、`SESSIONS`、`QUESTION_CACHE` 等名字映射成只读 getter，并提供少量旧调用入口。适配器等待文档就绪后从主模块脚本地址取得资源根路径，沿用同一内容版本，确保测试读取的领域单例就是应用实际使用的实例。主页面不加载该文件；新增断言应直接检查 DOM、`window.__omrs` 或 import 实际模块。
 
-框选的 `tests/e2e/boxdetect.py` 用独立服务模块及明确 cwd 启动真实 ONNX，临时 Vault 从冻结快照取样，并通过 open_app 进入主工作台；切换实验后先等待实验身份更新，再核对答案评分。训练面板／控制浏览器测试验证新启动提示和既有积累／切换／回退。所有子进程同时清除两项生产控制环境，服务随机端口；原工具兼容与输出等价另由 `tests/boxdetect_compare.py` 验证。
 
 今日推荐独立加载。共享掌握度筛选读取真实mastery，记忆预测独立。
 
@@ -160,7 +158,7 @@ PWA 的 `assets/app/pwa/sw.js` 只缓存 `/offline` 与 `/assets/_v/` 内容寻�
 
 `domain/drafts.js` 继续拥有草稿 sessionStorage 目标和四态计数；`openDraft(id)` 进入 `ai-review?draft=id`，成功后发 `drafts:open`。`drafts:changed` 同时刷新旧草稿快照并转为 `ai-review:changed`。草稿编辑模块位于 `features/ai-review/`，页面间不直接 import；裁图、坐标和指针画布的实际共用代码放在 `domain/image-crop/`，录入页保留短导出适配器。`process-canvas.js` 的 `passive(region)` 把框渲染为指针可穿透的底框（审核草稿整图框用）。
 
-草稿后台作业由原 `drafts-job.js` 拥有；中心在作业或提交忙碌时不启动竞争的详情重读，同版本刷新不清空反馈或编辑器。草稿变化以 revision 为边界，不覆盖脏输入。`tests/app/ai-review.test.mjs` 验证权威卡片、修订类型、并发决定与导航；`tests/e2e/ai_review.py` 验证真实双标签、修订 CAS、同页守卫、实际文件执行与八档审计。既有草稿 E2E 保留图文、块身份、来源、框选、独立训练和失败保护的回归。drafts-sources.js 独立渲染来源选择、框选及关联管理，drafts-review.js 通过来源插槽组成并排视图。顶部选择器仍调用中心 select/guard，取消切换恢复控件原值；新块以本地稳定键绑定来源图，保存后映射为服务端身份。tests/e2e/ai_review_entry.py 验证完整并排录入与真实裁图入库。
+草稿后台作业由原 `drafts-job.js` 拥有；中心在作业或提交忙碌时不启动竞争的详情重读，同版本刷新不清空反馈或编辑器。草稿变化以 revision 为边界，不覆盖脏输入。`tests/app/ai-review.test.mjs` 验证权威卡片、修订类型、并发决定与导航；`tests/e2e/ai_review.py` 验证真实双标签、修订 CAS、同页守卫、实际文件执行与八档审计。既有草稿 E2E 保留图文、块身份、来源、框选和失败保护的回归。drafts-sources.js 独立渲染来源选择、框选及关联管理，drafts-review.js 通过来源插槽组成并排视图。顶部选择器仍调用中心 select/guard，取消切换恢复控件原值；新块以本地稳定键绑定来源图，保存后映射为服务端身份。tests/e2e/ai_review_entry.py 验证完整并排录入与真实裁图入库。
 
 录入页端到端测试 `tests/e2e/create.py` 在桌面与手机用假模型走通附图、发送、草稿计数、审核跳转和手动录入。
 
@@ -176,9 +174,6 @@ PWA 的 `assets/app/pwa/sw.js` 只缓存 `/offline` 与 `/assets/_v/` 内容寻�
 
 作业帮 `zyb-text.js` 复用题目领域Markdown／KaTeX渲染，独立管理正文显示和图片占位符映射；映射用WeakMap绑定当前section，刷新或切题从真实正文重新生成。section.view随逐题草稿保存，但不增加编辑版本，不参与提交。`tests/app/zyb-text.test.mjs` 与主E2E调用的 `tests/e2e/zuoyebang_text.py` 验证编辑、恢复和完整正文提交；已入库草稿仅恢复显示偏好，不能覆盖正式正文。
 
-## 9. 独立训练面板
-
-独立训练面板 `/train` 的数据所有者、评测复核、兼容模块与测试分工见 `AI/frontend/trainpanel.md`「服务分工与验证」。
 
 助手页面的回归与状态契约见 `AI/frontend/assistant.md`。
 

@@ -110,7 +110,7 @@
 
 芯片由 `assets/app/domain/labels/chips.js` 生成（`index.js` 的 `labelChip()` / `labelChips()` 将字符串模板包装为 `raw()` 片段），`<=>` 双尖形，变体 soft（默认）/ solid / print，高 20 / 24（`lg`）/ 18px。颜色只写 `data-lbl-c="rrggbb"`：`sheet.js` 为每种用到的颜色往 `<style id="omrs-label-colors">` 的 `@layer domain` 块登记一条规则（`--lbl-c` / `--lbl-fg` / `--lbl-rgb` / `--lbl-ink-l` / `--lbl-ink-d`），模板不写 `style=`。`color.js::lblInk()` 按主题钳亮度保证 AA 对比度，`labelFg()` 为 solid 选 `--lbl-fg-dark` / `--lbl-fg-light`；预设色是 `tokens.css` 的 `--lbl-preset-1…10`（第 9 个灰色也是缺色时的默认）。选择器与管理的数据部分（排序、增改、候选、最近使用、快速区、下一个颜色、批量增删、表单规范化）在 `model.js`，都是纯函数（`tests/app/labels.test.mjs`）；芯片本身的形状与淡底由 `assets/app/domain/labels/labels.css` 的 `.lbl` 定义。
 
-标记接入录入表单、收件箱题卡、题库、题目 Modal、反馈、即时练习、推荐、导出、
+标记接入录入表单、题库、题目 Modal、反馈、即时练习、推荐、导出、
 展示板、数据复盘和仪表盘。数据页显示按标记正确率/平均分，仪表盘显示活动题目的
 标记分布；`boardPickerOpen()` 统一处理各页面的「加入展示板」入口，接受单个 UID 或 UID 数组；
 `boardQuickAdd()` / `boardChooseAndAdd()` 是它的薄封装，调用点函数名不变；题目库经 `assets/app/domain/board/index.js` 调用它们。

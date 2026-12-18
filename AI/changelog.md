@@ -375,7 +375,7 @@
 
 ## v1.26.6（2026-09-27）前端重构 P6 收尾：录入页框选、题卡、AI 训练工作区原生，删除 inbox.js
 
-- **收件箱前端数据归 `assets/app/features/create/inbox-store.js`**（原经典脚本 inbox.js 的 `IB` 全局、保存队列与任务轮询；旧文件、它的 `<script>`、分步迁移用的 `legacy-inbox.js` 全部删除）：I/O 注入的工厂，单例在 `inbox.js`；网格、处理区、题卡、训练共用一份图片列表与勾选，变化时发 `inbox:changed`。保存沿用 `ibSaveSoon` 语义（防抖合并、`cards` 按题卡合并、同图串行、修订号防覆盖），离开处理区、离开本页、创建题目前 flush；拖框期间收到保存响应只同步状态，不再替换正在拖的对象。
+- **收件箱前端数据归 旧版 inbox-store.js**（原经典脚本 inbox.js 的 `IB` 全局、保存队列与任务轮询；旧文件、它的 `<script>`、分步迁移用的 `legacy-inbox.js` 全部删除）：I/O 注入的工厂，单例在 `inbox.js`；网格、处理区、题卡、训练共用一份图片列表与勾选，变化时发 `inbox:changed`。保存沿用 `ibSaveSoon` 语义（防抖合并、`cards` 按题卡合并、同图串行、修订号防覆盖），离开处理区、离开本页、创建题目前 flush；拖框期间收到保存响应只同步状态，不再替换正在拖的对象。
 - **框选工作区（Codex 在制的部分）完成**：本张图的编辑全部在 `process.js`，AI / 模板框选、沿用框位、整图、提取与分类在 `inbox-ops.js`，裁图在 `crop.js`；队列与区域面板的旧 `data-ib-*` 点击换成 `data-action` / `data-change` / `data-input`。多题卡时「在此题卡画框」由链接改为按钮。保留图片的裁图预览只在框位变化时重画。
 - **题卡工作区原生**（`cards-state.js` / `cards-view.js` / `cards.js`、`cards.css`）：模板不写 `style=` 与 `on*=`，emoji 按钮换成图标；标记走 `domain/labels`，科目、分类、知识点的 datalist 由页面渲染（`core.js` 的 `populateCreateLists` 与三个全局 datalist 删除）；没有就绪题卡时给空态和「去处理」；批量按钮在没勾选时禁用。创建前先写出待存改动，成功后同时刷新统计、历史与目录；批量创建仍只弹一条汇总。
 - **AI 训练工作区原生**（`train-state.js` / `train-view.js` / `train.js`、`train.css`）：指标卡用 `ui/stat`，版式与转换决策条用原生 `<progress>`（原为行内 `style="width:…"`），导出改为随格式变化的下载链接，策略表单用 `ui/field` / `ui/select` / `ui/switch`，本地检测地址按提供方显隐（原为行内 `display`），保存结果与读取失败就地显示并可重试；清空裁图缓存的确认改为危险样式。

@@ -3,19 +3,19 @@
 > **速查**
 > - 职责：稳定题目身份、SQL 读模型、按需 CSV、Markdown 与活动配置；独立存储见分册
 > - 入口：`omrs/data_repository.py`、`omrs/config_repository.py`、`omrs/common.py`、`omrs/indexing.py`
-> - 不变量：题目结构化元数据、复习状态与 Session 以 `ledger.db` 为事实源，CSV 只作按需导出与首次迁移输入；展示板、助手、草稿、收件箱、标注集、运行记录和作业帮来源各有独立存储
+> - 不变量：题目结构化元数据、复习状态与 Session 以 `ledger.db` 为事实源，CSV 只作按需导出与首次迁移输入；展示板、助手、草稿、运行记录和作业帮来源各有独立存储
 > - 必跑测试：`tests/test_history_projection.py`、`tests/test_question_records.py`、`tests/test_content_integrity.py`、`tests/test_data_runtime.py`、`tests/test_logging.py`
 > - 相关：`AI/ledger.md`、`AI/security.md`、`AI/mcp-storage.md`
 
 > 对应源文件：`omrs/common.py`、`omrs/indexing.py`
 
-> 题目结构化元数据、反馈、记忆状态与 Session 的可信来源是 `错题/.omrs/ledger.db`；运行时通过 `data_repository` 查询 SQL，CSV 只在显式导出或备份时流式写出，启动、扫描和普通反馈不生成。无 Ledger 提交的迁移输入可读取旧 CSV；正式运行不依赖镜像。Markdown 是题目正文的工作文件，已入账版本保存在 Ledger 的 `blobs` 表。展示板、助手对话、草稿、收件箱和标注集使用各自的文件或数据库，不由 Ledger 重放；存储路径见 `AI/data/storage.md`，Ledger 边界见 `AI/ledger.md`。
+> 题目结构化元数据、反馈、记忆状态与 Session 的可信来源是 `错题/.omrs/ledger.db`；运行时通过 `data_repository` 查询 SQL，CSV 只在显式导出或备份时流式写出，启动、扫描和普通反馈不生成。无 Ledger 提交的迁移输入可读取旧 CSV；正式运行不依赖镜像。Markdown 是题目正文的工作文件，已入账版本保存在 Ledger 的 `blobs` 表。展示板、助手对话、草稿使用各自的文件或数据库，不由 Ledger 重放；存储路径见 `AI/data/storage.md`，Ledger 边界见 `AI/ledger.md`。
 
 Vault根的`.omrs-maintenance/`保存生命周期锁、世代、恢复预检与journal，独立于可交换的`错题/`；Git与`错题/`一起忽略该维护目录，防止把暂存的个人数据或恢复材料纳入源码提交。备份与恢复边界见`AI/backup.md`。
 
 锁屏入口的 WebGL 场景只读取静态资源，不写入 Vault、Ledger、配置和题目文件；PIN 会话仍由 `auth.json`、进程内存会话与记住此设备的 `sessions.json` 管理。动画强度和短期降档记录只保存在当前浏览器，键名与有效期见 `AI/frontend/shell.md`；自定义背景继续读取既有入口背景配置。
 
-框选服务源码位于services/boxdetect，独立私有目录保存管理员摘要、Key摘要、请求原图／回执及模型选择；不访问题库或重写训练managed指针。OMRS连接Key独立存在 `错题/.omrs/boxdetect/service.json`，不进入通用配置响应。训练与旧受管格式见 `AI/data/storage.md` §8，新服务存储见同文档§12，协议见 `AI/boxdetect.md`。
+框选服务源码位于services/boxdetect，独立私有目录保存管理员摘要、Key摘要、请求原图／回执及模型选择；不访问题库或重写训练managed指针。OMRS连接Key独立存在 `错题/.omrs/boxdetect/service.json`，不进入通用配置响应。新服务存储见同文档§12，协议见 `AI/boxdetect.md`。
 
 作业帮网关连接配置、搜题原图、原像素题框、候选、后端渲染与 AI 结果在独立私有目录；设备与账号会话由独立网关持有，OMRS不迁移旧凭据；人工核对创建时才写 question.create 和同事务 op_results 回执。预留身份及冻结内容保留到原记录重试，普通创建跳过预留 UID，工作区扫描不抢先入账。目录格式见 `AI/data/storage.md` §11，协议见 `AI/zuoyebang.md`。
 
@@ -132,7 +132,7 @@ Session 中的 `source` 保留反馈来源，复盘和回执可以按来源追�
 - `projection_review_corrections` / `projection_session_corrections`：当前有效分支的 SQL 修正索引，不在进程内累积全量修正载荷。
 - `workspace_fingerprint`：Markdown 工作区自检指纹。
 - `blobs`：已入账题目 Markdown 全文（`hash` = 正文 sha256，`content`，`created_at`）；当前缺失版本可在启动时经身份和哈希校验增量回填，历史缺失版本可用 `content-recover` 从核验副本显式补入。已有损坏 blob 不会被覆盖，旧哈希不能由当前文件代填。清单、原子性和恢复边界见 `AI/ledger.md` §10。
-- `op_results`：创建与 Ledger 事务中的幂等回执；收件箱跨库失败只补回执，不重新创建题目。普通即时练习以feedback:instant:前缀保存轮次／question_id的首次完整结果，反馈事实保留practice_round_id。正式题目审核使用 `ai-review:<operation_id>` 保存有效补丁摘要、稳定题目身份、前后正文哈希、实际字段、提交与无变更结果，和正文事实同事务。
+- `op_results`：创建与 Ledger 事务中的幂等回执；作业帮跨库失败只补回执，不重新创建题目。普通即时练习以feedback:instant:前缀保存轮次／question_id的首次完整结果，反馈事实保留practice_round_id。正式题目审核使用 `ai-review:<operation_id>` 保存有效补丁摘要、稳定题目身份、前后正文哈希、实际字段、提交与无变更结果，和正文事实同事务。
 - `content_version_refs`：正文版本的题目/哈希/首次提交索引，MCP 版本按 SQL 分页；索引可从不可变 Ledger 重建。
 - `snapshots`：当前状态的持久快照，不包含全量历史反馈或修正载荷。保留最近 2 个，使用前验证 policy hash、head hash 和 projector version；缺失或不匹配时流式重建。
 
@@ -270,27 +270,17 @@ Markdown `# 历史` 不作为算法输入，也不会由反馈流程追加。`/a
 | `agent_limits` | object | `rounds` / `calls` / `writes` / `concurrent`，只能比默认值小 |
 | `agent_debug_log` / `agent_vision` | bool | 模型请求日志开关；是否把聊天附图直接交给主模型 |
 | `draft_mode` | string | AI 录题方式：silent（默认，只建草稿）/ confirm（可申请确认入库） |
-| `draft_crop_mode` | string | ask（默认，卡片选择 AI 框/我来框）、auto（建草稿后排检测任务）、manual（去草稿区处理） |
-| `draft_train_default` | bool | 新聊天图片的训练开关初值，默认 false；不覆盖已有图 |
-| `draft_force_crop` | bool | 新建有来源图的全文字草稿也生成强制训练任务，默认 false；不影响入库 |
 | `draft_discard_keep_days` | int | 丢弃草稿保留天数，默认 7；清理仍检查共享引用 |
 | `tuning` | object | 算法可调参数覆盖，包括记忆权重、评分阈值、练习量、目标记忆预测范围和复核档位阈值。废弃键在保存时清理，校验见 `AI/algorithm.md` |
 | `ai_base_url` | string | AI 接口基础地址（OpenAI 兼容，如 `https://api.openai.com/v1`） |
 | `ai_api_key` | string | AI 接口密钥（Bearer），仅存本机 |
 | `ai_model` | string | 默认 AI 模型名；需支持图片输入，如 `gpt-4o` |
 | `ai_thinking` | bool | AI 识图是否启用思考，默认 `false`；仅 `deepseek-flash` 显式支持，其它模型沿用服务商默认行为 |
-| `ai_model_detect` | string | 收件箱框选模型；为空回退 `ai_model` |
-| `ai_model_extract` | string | 收件箱转文本模型；为空回退 `ai_model` |
-| `ai_model_classify` | string | 收件箱分类模型；为空回退 `ai_model` |
+| `ai_model_extract` | string | 区域转文本模型；为空回退 `ai_model` |
+| `ai_model_classify` | string | 分类模型；为空回退 `ai_model` |
 | `ai_restrict_tags` | bool | 「AI 自动识别」是否把相关知识点限定在「已有分类 ∪ 已有知识点」内。默认 `true`（缺失按 `true`）；`false` 时允许 AI 在无贴切已有项时新建知识点（上限 4 个） |
-| `inbox_detect_provider` | string | 框选提供方：`vlm` / `local_http`（旧 `template` 值运行时按 `vlm` 处理），默认 `vlm` |
-| `inbox_local_detect_url` | string | `local_http` 的 POST 地址，默认空 |
-| `inbox_blind_every` | int | 每 N 张盲标，`0` 关闭，默认 `0` |
-| `inbox_auto_ready_conf` | number | 自动提取的最低置信度（键名保留兼容，仍需人工审核），`0` 关闭，默认 `0` |
-| `inbox_auto_on_upload` | bool | 上传后自动排队处理，默认 `false` |
-| `inbox_discard_keep_days` | int | 丢弃原图保留天数，默认 `7` |
 
-SQLite `active_config` 是完整运行时事实源，`config.json` 是镜像和手改后重启的入口。`save_config()` 按顶层键合并并验证完整候选，返回发布`revision`、`mirror_pending`、完整 `tuning_effective`、`tuning_defaults` 与实际 `recalculation` 结果。算法参数变化在同一事务内流式重算全部历史、发布投影与 policy hash、脱敏审计、活动配置及`storage_meta`重算摘要；失败保留旧值。重算摘要含状态、题量、有效反馈量、耗时、policy hash和投影版本，不含秘密。读取配置版本与摘要使用同一SQL读事务，跨进程不能读到混合版本。后续修正和 `state.restore` 也采用当前参数。AI、收件箱与算法保存即生效；改变监听地址仍需重启。
+SQLite `active_config` 是完整运行时事实源，`config.json` 是镜像和手改后重启的入口。`save_config()` 按顶层键合并并验证完整候选，返回发布`revision`、`mirror_pending`、完整 `tuning_effective`、`tuning_defaults` 与实际 `recalculation` 结果。算法参数变化在同一事务内流式重算全部历史、发布投影与 policy hash、脱敏审计、活动配置及`storage_meta`重算摘要；失败保留旧值。重算摘要含状态、题量、有效反馈量、耗时、policy hash和投影版本，不含秘密。读取配置版本与摘要使用同一SQL读事务，跨进程不能读到混合版本。后续修正和 `state.restore` 也采用当前参数。AI 与算法保存即生效；改变监听地址仍需重启。
 
 镜像在短`BEGIN IMMEDIATE`写事务中复查活动版本，使用0600临时文件、fsync和原子替换，只有最新版本能写回；旧发布者返回`superseded:true`及最新状态。Windows目录刷盘复用生命周期平台适配，不新增依赖。镜像失败时数据库已生效，返回 `mirror_pending:true`；监听前先补镜像，正常手改通过同一发布路径导入。待同步时发现第三方不同编辑会保留原文件和`.active-conflict.json`，接口返回`mirror_conflict:true`，启动前报冲突；镜像缺失直接从活动配置修复。配置审计只存变更键名和算法参数，不存 API 密钥。
 
@@ -322,7 +312,7 @@ SQLite `active_config` 是完整运行时事实源，`config.json` 是镜像和�
 
 ## 11. 独立存储分册
 
-报告、收件箱、标记定义、展示板、助手、标注、草稿、训练目录与系统记录的现行结构见 `AI/data/storage.md`；这些存储不由学习 Ledger 重放，完整备份和恢复须覆盖全部独立数据库及文件。
+报告、标记定义、展示板、助手、草稿与系统记录的现行结构见 `AI/data/storage.md`；这些存储不由学习 Ledger 重放，完整备份和恢复须覆盖全部独立数据库及文件。
 
 ## MCP 调度技术回执
 
@@ -350,7 +340,7 @@ SQLite `active_config` 是完整运行时事实源，`config.json` 是镜像和�
 
 ## 分类与UID分配
 
-创建和移动共用分类有效性校验：拒绝点开头目录、控制字符和保留符号，避免题目进入扫描排除目录。移动在业务写锁内使用统一UID分配，避开已存在题目以及草稿／收件箱／作业帮入库预留；失败入库继续保留原UID用于重试。正式反馈回执使用既有op_results表，数据格式见AI/ledger.md。
+创建和移动共用分类有效性校验：拒绝点开头目录、控制字符和保留符号，避免题目进入扫描排除目录。移动在业务写锁内使用统一UID分配，避开已存在题目以及草稿／作业帮入库预留；失败入库继续保留原UID用于重试。正式反馈回执使用既有op_results表，数据格式见AI/ledger.md。
 
 ## 题目 SVG 附件
 

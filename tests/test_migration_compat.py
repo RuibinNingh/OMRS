@@ -135,7 +135,9 @@ class MigrationCompatibilityTests(unittest.TestCase):
             if relative.suffix == '.db' or str(relative) == '.omrs/config.json':
                 continue
             self.assertEqual(digest(restored / "错题" / relative), expected)
-        for relative in ('.omrs/drafts/drafts.db', '.omrs/inbox/inbox.db', '.omrs/annotate/annotate.db'):
+        for retired in ('inbox', 'annotate'):
+            self.assertFalse((restored / '错题/.omrs' / retired).exists())
+        for relative in ('.omrs/drafts/drafts.db',):
             with closing(sqlite3.connect(restored / '错题' / relative)) as db, db:
                 self.assertEqual(db.execute('SELECT body FROM legacy_note').fetchone()[0],
                                  '草稿 note 不等于页码' if 'drafts' in relative else '不同存储的备注')

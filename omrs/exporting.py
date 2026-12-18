@@ -248,7 +248,7 @@ def _img_payload(vault, name):
         return None
     try:
         from .question_images import read_attachment_image
-        from .inbox import image_size
+        from .images import image_size
         data, content_type = read_attachment_image(vault, name)
         if content_type == 'image/svg+xml':
             from .question_svg import inspect

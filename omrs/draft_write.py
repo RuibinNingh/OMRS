@@ -10,7 +10,7 @@ import uuid
 from . import locking
 from . import drafts
 from . import creation
-from .common import questions_root, load_config
+from .common import questions_root
 from .ledger import reserve_operation_id
 from .projections import rebuild_projection
 from .path_safety import safe_question_directory
@@ -184,7 +184,6 @@ def update_draft(vault, draft_id, revision, fields, blocks, source_images=None):
             drafts._source_view(vault, db, row, drafts._draft_blocks(db, draft_id))
             row = _row(db, draft_id)
             values = _fields(row, fields)
-            is_mcp = row["source_channel"] == "mcp"
             old_blocks = {b["id"]: b for b in drafts._draft_blocks(db, draft_id)}
             old_fields = {key: row[key] for key in ("subject", "category", "difficulty", "cause", "note")}
             old_fields.update({key: drafts._loads(row[key], []) for key in ("knowledge_points", "labels")})
@@ -207,11 +206,6 @@ def update_draft(vault, draft_id, revision, fields, blocks, source_images=None):
             prepared = _blocks(db, row, blocks, set(sources))
             status = "cropping" if any(b[4] == "image" and b[7] is None for b in prepared) else "review"
             _prepared_before_change(vault, db, row)
-            from .draft_training import sync_block_boxes, sync_tasks
-            # MCP 创建的完整原图不因普通人工编辑自动进入训练流程；若用户
-            # 明确提交训练框，set_boxes 会走显式训练路径。
-            if not is_mcp:
-                sync_block_boxes(db, draft_id)
             db.execute("UPDATE drafts SET subject=?,category=?,difficulty=?,knowledge_points=?,labels=?,cause=?,note=?,status=?,revision=revision+1,updated_at=?,sources_complete=? WHERE id=?",
                        (values["subject"], values["category"], values["difficulty"], json.dumps(values["knowledge_points"], ensure_ascii=False),
                         json.dumps(values["labels"], ensure_ascii=False), values["cause"], values["note"], status,
@@ -230,13 +224,6 @@ def update_draft(vault, draft_id, revision, fields, blocks, source_images=None):
                 db.execute("DELETE FROM draft_images WHERE draft_id=?", (draft_id,))
                 db.executemany("INSERT INTO draft_images(draft_id,image_sha,ord) VALUES(?,?,?)",
                                [(draft_id, sha, i) for i, sha in enumerate(sources)])
-                if not is_mcp:
-                    for sha in sources:
-                        db.execute("UPDATE images SET train=? WHERE sha256=? AND train IS NULL",
-                                   (int(bool(load_config(vault).get("draft_train_default", False))), sha))
-            if not is_mcp:
-                sync_tasks(db, draft_id)
-                sync_block_boxes(db, draft_id)
             db.commit()
         finally:
             db.close()
@@ -430,8 +417,8 @@ def discard_draft(vault, draft_id, revision):
 
 
 @storage
-def set_boxes(vault, draft_id, revision, blocks=None, training_boxes=None):
-    if blocks is None and training_boxes is None:
+def set_boxes(vault, draft_id, revision, blocks=None):
+    if blocks is None:
         raise drafts.DraftError("至少提交一种框选改动")
     if blocks is not None and not isinstance(blocks, list):
         raise drafts.DraftError("blocks 必须是数组")
@@ -442,10 +429,6 @@ def set_boxes(vault, draft_id, revision, blocks=None, training_boxes=None):
             _revision(row, revision)
             if row["status"] == "discarded" or (row["status"] == "done" and blocks is not None):
                 raise drafts.DraftError("草稿状态不允许修改正文框", 409, "state_conflict", row["revision"])
-            if row["source_channel"] == "mcp" and training_boxes:
-                # 训练是人工明确操作；MCP 创建阶段不会登记任务。
-                from .draft_training import sync_tasks
-                sync_tasks(db, draft_id)
             seen, prepared = set(), []
             for index, raw in enumerate(blocks or []):
                 if not isinstance(raw, dict) or set(raw) - {"id", "box", "box_origin", "ai_box"}:
@@ -463,20 +446,13 @@ def set_boxes(vault, draft_id, revision, blocks=None, training_boxes=None):
                 if origin == "original" and (box != {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0} or ai_box is not None):
                     raise drafts.DraftError("original 框必须是无 AI 框的全幅")
                 prepared.append((block_id, box, origin if box else None, ai_box))
-            from .draft_training import prepare_training_boxes, replace_training_boxes, sync_block_boxes
-            training_prepared = prepare_training_boxes(db, draft_id, training_boxes) if training_boxes is not None else {}
-            if row["status"] in ("cropping", "review") and (prepared or training_prepared):
+            if row["status"] in ("cropping", "review") and prepared:
                 _prepared_before_change(vault, db, row)
             for block_id, box, origin, ai_box in prepared:
                 coords = tuple(box[k] for k in ("x", "y", "w", "h")) if box else (None,) * 4
                 db.execute("UPDATE blocks SET x=?,y=?,w=?,h=?,box_origin=?,ai_box=? WHERE id=?",
                            (*coords, origin, json.dumps(ai_box) if ai_box else None, block_id))
-            # MCP 草稿的正文框编辑只是审核内容，不会隐式创建训练任务；
-            # 只有用户明确提交 training_boxes 时才登记训练。
-            if row["source_channel"] != "mcp" or training_boxes:
-                sync_block_boxes(db, draft_id)
-            selected_tasks = replace_training_boxes(db, training_prepared)
-            changed = bool(prepared or selected_tasks)
+            changed = bool(prepared)
             if changed:
                 missing = db.execute("SELECT 1 FROM blocks WHERE draft_id=? AND kind='image' AND x IS NULL LIMIT 1",
                                      (draft_id,)).fetchone()
@@ -488,10 +464,7 @@ def set_boxes(vault, draft_id, revision, blocks=None, training_boxes=None):
             db.close()
     if changed:
         drafts._log(vault, "draft.crop", {"draft_id": draft_id, "revision": revision + 1,
-                                           "blocks": len(prepared), "training_tasks": len(selected_tasks)})
-    if changed and row["status"] == "done":
-        from .draft_training import register_ready
-        register_ready(vault, draft_id)
+                                           "blocks": len(prepared)})
     return drafts.get_draft(vault, draft_id)
 
 
@@ -569,7 +542,7 @@ def commit_draft(vault, draft_id, revision, crops=None, actor="api"):
                            (json.dumps(existing, ensure_ascii=False), draft_id))
                 db.commit()
                 return {"draft": drafts.get_draft(vault, draft_id), "result": existing,
-                        "reused": True, "training": {"status": "not_requested"}}
+                        "reused": True}
             _revision(row, revision)
             if row["status"] != "review":
                 raise drafts.DraftError("只有待审核草稿可以入库", 409, "state_conflict", row["revision"])
@@ -606,4 +579,4 @@ def commit_draft(vault, draft_id, revision, crops=None, actor="api"):
     drafts._log(vault, "draft.commit", {"draft_id": draft_id, "revision": revision + 1,
                                         "uid": result["uid"], "question_id": result["question_id"]})
     return {"draft": drafts.get_draft(vault, draft_id), "result": result,
-            "reused": False, "training": {"status": "not_requested"}}
+            "reused": False}

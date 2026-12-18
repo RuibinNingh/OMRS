@@ -15,7 +15,7 @@ sys.path.insert(0,str(ROOT/'services/boxdetect'))
 from boxdetect_service import server as box_server
 from boxdetect_service.config import Config
 from services.boxdetect.tests.test_panel import FakeDetector,model,image
-from omrs import common,inbox,trainpanel
+from omrs import common
 from omrs.boxdetect import config,client
 from omrs.boxdetect.errors import ServiceError
 from omrs.cli import OMRSTCPServer
@@ -103,17 +103,6 @@ class IntegrationTests(unittest.TestCase):
         headers={'Authorization':'Bearer '+self.key,'X-Real-IP':'203.0.113.12'}
         self.assertEqual(self.request('GET','/boxdetect/api/v1/status',headers=headers)[0],403)
 
-    def test_unified_client_inbox_and_legacy_try(self):
-        raw=image()
-        uploaded=inbox.upload_images(self.vault,[('test.png',raw)])['items'][0]
-        result=inbox._run_detect(self.vault,object(),{'item_id':uploaded['id'],'replace':True})
-        self.assertGreater(result['boxes'],0)
-        tested=trainpanel.try_image(self.vault,[('test.png',raw)])
-        self.assertGreater(tested['strips'],1)
-        rows=self.box.store.history({})['items']
-        self.assertEqual({r['source'] for r in rows},{'inbox','test'});self.assertEqual(len(rows),2)
-        self.assertEqual(self.request('POST','/api/boxdetect/service/test',{})[0],200)
-
     def test_service_switch_rejects_old_result(self):
         from omrs.boxdetect import transport
         original=transport.json_request
@@ -121,25 +110,6 @@ class IntegrationTests(unittest.TestCase):
             result=original(*args,**kwargs);config.save(self.vault,{'api_key':self.key});return result
         with patch('omrs.boxdetect.client.json_request',side_effect=switched):
             with self.assertRaisesRegex(ServiceError,'旧结果未发布'):client.detect(self.vault,image(),'image/png')
-
-    def test_service_switch_prevents_old_test_result_from_entering_training(self):
-        from omrs import annotate
-        common.save_config(self.vault,{'train_try_collect':True})
-        original=client.detect
-        def switched(*args,**kwargs):
-            result=original(*args,**kwargs)
-            config.save(self.vault,{'api_key':self.key})
-            return result
-        with patch.object(client,'detect',side_effect=switched):
-            with self.assertRaisesRegex(ServiceError,'旧结果未发布'):
-                trainpanel.try_image(self.vault,[('test.png',image())])
-        self.assertFalse(annotate.list_images(self.vault))
-
-    def test_old_protocol_not_silently_migrated_or_written(self):
-        other=str(self.root/'old')
-        common.save_config(other,{'inbox_local_detect_url':'http://127.0.0.1:19099/detect'})
-        self.assertFalse(config.snapshot(other).configured);self.assertFalse(config.location(other).exists())
-        self.assertIsNone(client.detect(other,image(),'image/png'))
 
     def test_target_validation_rejects_unsafe_and_allows_prefix(self):
         for base in ('http://169.254.169.254','https://x.example/a/../b','https://x.example/a%2fb','https://u:p@x.example','http://x.example'):

@@ -5,7 +5,7 @@
 > - 入口：`omrs/zuoyebang/`、`omrs/http/zuoyebang.py`；页面见 `AI/frontend/zuoyebang.md`
 > - 不变量：题干答案按候选绑定；候选题目/答案各一张1080像素完整图，原图裁切保持实际像素；失败保留来源；凭据不进入响应或日志
 > - 必跑测试：`tests/test_zuoyebang.py`、`tests/test_zuoyebang_render.py`、`tests/test_zuoyebang_svg.py`、`tests/test_zuoyebang_geometry.py`、`tests/app/create-zyb.test.mjs`、`tests/e2e/zuoyebang.py`
-> - 相关：`AI/api.md`、`AI/security.md`、`AI/data/storage.md`、`AI/inbox.md`
+> - 相关：`AI/api.md`、`AI/security.md`、`AI/data/storage.md`、`AI/ledger.md`
 
 ## 1. 服务与账号
 

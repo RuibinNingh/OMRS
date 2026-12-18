@@ -245,7 +245,7 @@ class MCPDraftTests(unittest.TestCase):
             draft = drafts.create_draft(vault, data, origin)
             self.assertEqual(draft["status"], "review")
             self.assertEqual(draft["source_channel"], "mcp")
-            self.assertEqual(draft["training_tasks"], [])
+            self.assertNotIn("training_tasks", draft)
             self.assertEqual(draft["blocks"][0]["box"], {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0})
             with open(drafts.image_path(vault, image["sha256"]), "rb") as stream:
                 self.assertEqual(stream.read(), raw)
@@ -266,7 +266,7 @@ class MCPDraftTests(unittest.TestCase):
                 "source_images": [image["sha256"]]}
             draft = drafts.create_draft(vault, data, origin)
             updated = drafts.update_draft(vault, draft["id"], draft["revision"], {}, draft["blocks"])
-            self.assertEqual(updated["training_tasks"], [])
+            self.assertNotIn("training_tasks", updated)
 
     def test_source_filter_is_applied_before_list_limit(self):
         with tempfile.TemporaryDirectory() as vault:

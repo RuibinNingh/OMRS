@@ -79,9 +79,7 @@ function blocksView(value, readonly, editingBlock, busy) {
 export function reviewActions(state) {
   const { draft, value, dirty, busy } = state;
   const readonly = ['done', 'discarded'].includes(draft.status);
-  if (readonly) return html`<footer class="drf-footer" data-key="draft-actions"><p class="drf-hint">此草稿的正文已锁定。${draft.status === 'done' && (draft.training_tasks || []).some(task => task.status === 'error') ? '训练登记失败，可重试。' : ''}</p>
-    ${draft.status === 'done' && dirty ? button({ label: '保存训练框', variant: 'primary', action: 'ai-review.draftSave', loading: busy }) : ''}
-    ${draft.status === 'done' && (draft.training_tasks || []).some(task => task.status === 'error') ? button({ label: '重试训练登记', action: 'ai-review.draftRetryTraining', disabled: busy }) : ''}</footer>`;
+  if (readonly) return html`<footer class="drf-footer" data-key="draft-actions"><p class="drf-hint">此草稿的正文已锁定。</p></footer>`;
   const problem = commitProblem(value);
   return html`<footer class="drf-footer" data-key="draft-actions"><div class="drf-format-check" role="status">${problem
     ? button({ label: `需处理：${problem}`, variant: 'ghost', size: 'sm', action: 'ai-review.draftLocateIssue', disabled: busy })

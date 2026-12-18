@@ -136,7 +136,7 @@ class DraftP3HttpTests(unittest.TestCase):
             time.sleep(.02)
         self.fail("后台任务没有进入模型替身")
 
-    def test_boxes_training_errors_and_cleanup_shape(self):
+    def test_boxes_errors_and_cleanup_shape(self):
         self.start_server()
         current = self.item()
         body = {"id": current["id"], "revision": current["revision"],
@@ -147,71 +147,24 @@ class DraftP3HttpTests(unittest.TestCase):
         self.assertEqual(self.item()["revision"], current["revision"])
         saved = self.boxed()
         self.assertEqual(saved["status"], "review")
-        status, result = self.request("/api/drafts/image/train", {
-            "id": saved["id"], "revision": saved["revision"],
-            "sha": self.image["sha256"], "enabled": "true"})
-        self.assertEqual(status, 400, result)
         body["blocks"][0]["box"] = WHOLE
         status, result = self.request("/api/drafts/boxes", body)
         self.assertEqual(status, 409, result)
         self.assertEqual(result["current_revision"], saved["revision"])
-        sibling = drafts.create_draft(self.vault, {
-            "subject": "数学", "category": "代数", "source_images": [self.image["sha256"]],
-            "blocks": [{"section": "题目", "kind": "text", "text": "同图另一题"}],
-        }, {"conversation_id": "http-conv"})
-        enabled = self.ok("/api/drafts/image/train", {
-            "id": saved["id"], "revision": saved["revision"],
-            "sha": self.image["sha256"], "enabled": True})["draft"]
-        self.assertGreater(enabled["revision"], saved["revision"])
-        other = self.ok("/api/drafts/item?id=" + sibling["id"])["draft"]
-        self.assertGreater(other["revision"], sibling["revision"])
-        status, result = self.request("/api/drafts/commit", {
-            "id": saved["id"], "revision": saved["revision"]})
-        self.assertEqual(status, 409, result)
         cleaned = self.ok("/api/drafts/cleanup", {})
         self.assertTrue({"cleaned", "retained"} <= cleaned.keys())
         self.assertEqual(self.request("/api/drafts/image?sha=" + self.image["sha256"], binary=True)[0], 200)
 
-    def test_extract_then_train_is_hidden_from_queue_and_upload_promotes(self):
+    def test_extract_then_commit(self):
         self.start_server()
         current = self.boxed()
-        current = self.ok("/api/drafts/image/train", {
-            "id": current["id"], "revision": current["revision"],
-            "sha": self.image["sha256"], "enabled": True})["draft"]
         self.assertEqual(self.wait_job(self.extract(current))["status"], "done")
         current = self.item()
         self.assertEqual(current["blocks"][0]["kind"], "text")
         self.assertIn("f(2)=4", current["blocks"][0]["text"])
         self.assertEqual(current["source_images"][0]["sha256"], self.image["sha256"])
-        self.assertTrue(current["training_tasks"][0]["boxes"])
         committed = self.ok("/api/drafts/commit", {"id": current["id"], "revision": current["revision"]})
         self.assertEqual(committed["draft"]["status"], "done")
-        self.assertIn(self.image["sha256"], committed["training"]["registered"])
-        self.assertEqual(self.ok("/api/inbox/items")["items"], [])
-        trained = self.item()["source_images"][0]["inbox_item_id"]
-        saved_item = self.ok("/api/inbox/item?id=" + trained)["item"]
-        self.assertEqual((saved_item["source"], saved_item["layout"], saved_item["status"]), ("chat", "other", "ready"))
-        self.assertTrue(saved_item["training_only"])
-        status, result = self.request("/api/inbox/commit", {"id": trained,
-            "expected_revision": saved_item["revision"], "reset_epoch": saved_item["reset_epoch"]})
-        self.assertEqual(status, 400, result)
-        retried = self.ok("/api/drafts/commit", {"id": current["id"], "revision": current["revision"]})
-        self.assertTrue(retried["reused"])
-        self.assertEqual(len([c for c in read_commits(self.vault) if c["commit_type"] == "question.create"]), 1)
-        status, raw = self.request("/api/inbox/dataset/export?format=yolo", binary=True)
-        self.assertEqual(status, 200)
-        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-            records = [json.loads(line) for line in archive.read("labels.jsonl").decode().splitlines()]
-            self.assertEqual(len(records), 1)
-            self.assertTrue(records[0]["regions"])
-            self.assertIn("labels/" + self.image["sha256"] + ".txt", archive.namelist())
-        self.ok("/api/inbox/upload", {"images": [{"name": "主动上传.png", "data": self.image_url}], "source": "desktop"})
-        normal = self.ok("/api/inbox/items")["items"]
-        self.assertEqual(len(normal), 1)
-        self.assertFalse(normal[0]["training_only"])
-        self.assertEqual(normal[0]["status"], "pending")
-        self.assertEqual(self.ok("/api/inbox/dataset/stats")["images"], 1)
-
     def test_edit_during_extract_does_not_wait_for_model_or_overwrite(self):
         self.start_server("hold")
         current = self.boxed()

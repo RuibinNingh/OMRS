@@ -37,7 +37,7 @@ MCP 确认 hash 在 core/api.js 的401跳转和 PIN 登录 destination 中保留
 
 ## 共享请求ID与回归入口
 
-core/request-id.js统一练习、训练控制和标记撤销的安全随机请求ID；统一使用getRandomValues生成16字节、32个十六进制字符的ID；练习请求另加PR-前缀。详情失效同时隔离pending请求。测试的草稿／助手真实导航帮助函数放在tests/e2e_navigation.py，不向生产页面注入状态。
+core/request-id.js统一练习和标记撤销的安全随机请求ID；统一使用getRandomValues生成16字节、32个十六进制字符的ID；练习请求另加PR-前缀。详情失效同时隔离pending请求。测试的草稿／助手真实导航帮助函数放在tests/e2e_navigation.py，不向生产页面注入状态。
 
 ## 局域网HTTP请求编号回归
 
