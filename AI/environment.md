@@ -19,6 +19,8 @@
 
 主机备份、发布包与回滚资料的 SSD 入口及缺盘拒写见 `AI/environment/artifacts.md`；线上源码根以有效 unit 和进程核验。
 
+当前生产主站为 v2.20.0，提交 `cf2615d0123d122b4ccb866d6ce805fc9f1977be`，运行目录 `/root/workspace/apps/releases/omrs-cf2615d`；上一版 `/root/workspace/apps/releases/omrs-fb29adb` 保留作代码回退。2026-12-18 的完整 Vault 与维护目录快照位于 SSD `/mnt/storage/archives/omrs/releases/OMRS-v220-release-20261218-c83d2e7376bd/vault-before.tar`，SHA-256 见同目录清单；不得用旧快照覆盖上线后的新数据。
+
 主站和网关沿用归档中的 Python 虚拟环境链接，检测解释器为 `/root/omrs-train/.venv/bin/python`。隔离测试使用独立 Chromium，共享 CDP 9222 仅供可信本机隔离上下文。网关私有数据在 `/var/lib/omrs-zuoyebang`，框选私有数据在 `/var/lib/omrs-boxdetect`。
 
 主站 Web 端口 8471，回环 MCP 端口 18472，公网 HTTPS 入口为 `https://home.ruibin-ningh.top:8472`。Nginx 将 `/zuoyebang/` 代理到回环 8745，`/boxdetect/` 由主站连接 18766。业务 API 受鉴权保护，健康端点用于就绪检查。
