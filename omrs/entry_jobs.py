@@ -113,6 +113,8 @@ def submit(vault, data):
             for plan in planned:
                 old = db.execute("SELECT * FROM entry_items WHERE idem=?", (plan["idem"],)).fetchone()
                 if old and old["status"] != "dismissed":
+                    if old["job_id"] != job_id:
+                        db.execute("INSERT OR IGNORE INTO entry_job_reuses VALUES(?,?)", (job_id, old["id"]))
                     items.append(_item_view(old))
                     continue
                 if old:
@@ -181,7 +183,9 @@ def list_items(vault, job_id=None, draft_id=None, limit=50):
         db = drafts.connect(vault)
         try:
             if job_id:
-                rows = db.execute("SELECT * FROM entry_items WHERE job_id=? ORDER BY created_at, rowid", (job_id,)).fetchall()
+                rows = db.execute("SELECT * FROM entry_items WHERE job_id=? OR id IN "
+                                  "(SELECT item_id FROM entry_job_reuses WHERE job_id=?) ORDER BY created_at, rowid",
+                                  (job_id, job_id)).fetchall()
             elif draft_id:
                 rows = db.execute("SELECT * FROM entry_items WHERE draft_id=? ORDER BY created_at DESC, rowid DESC LIMIT 10",
                                   (draft_id,)).fetchall()

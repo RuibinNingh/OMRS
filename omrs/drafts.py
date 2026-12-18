@@ -230,6 +230,9 @@ CREATE INDEX IF NOT EXISTS mcp_requests_draft ON mcp_requests(draft_id);
 CREATE TABLE IF NOT EXISTS entry_jobs (
   id TEXT PRIMARY KEY, search_id TEXT NOT NULL, created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS entry_job_reuses (
+  job_id TEXT NOT NULL, item_id TEXT NOT NULL, PRIMARY KEY(job_id, item_id)
+);
 CREATE TABLE IF NOT EXISTS entry_items (
   id TEXT PRIMARY KEY, job_id TEXT NOT NULL, kind TEXT NOT NULL, search_id TEXT NOT NULL,
   location INTEGER, bounds_json TEXT, candidate_index INTEGER, draft_id TEXT, idem TEXT,

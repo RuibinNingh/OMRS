@@ -98,3 +98,5 @@ type 是 draft/question/problem/session/feedback/board/report/category/practice/
 ## 问题域写入
 
 问题和错因工具在统一库登记problem类型，MCP提案使用独立问题权限，助手使用confirm级原运行许可。批准重查世代、权限和目标revision；领域事务在problems.db同时保存ai_review_receipts，启动收束只读回执，不重执业务。AI内容保持假设标记，状态变更不自动变成用户确认。详见`AI/problems.md`。
+
+内置助手提交的自动录入及丢弃草稿属于自动业务动作，保留原对话和工具调用记录；查看录入进度记录为未修改。任务生成的新题先进入新题草稿，只有通过审核才写入题库。

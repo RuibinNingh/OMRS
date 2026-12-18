@@ -1,6 +1,6 @@
 """助手消息的页面上下文：校验前端附带的对象引用，转成本条用户消息的结构化前缀。
 
-只传标识（题号、Session、作业帮候选、题库筛选），不展开正文；模型需要内容时调用已有只读工具。
+消息只存标识；发送给模型时补充作业帮候选摘要。
 """
 import json
 import re
@@ -39,18 +39,37 @@ def normalize(raw):
     return {"page": page, "refs": out}
 
 
-def prefix(context):
-    lines = ["[页面上下文] 用户发这条消息时界面上的对象，只是标识不是正文；需要内容时调用只读工具查询。"]
+def _render_summary(vault, render_id):
+    from ..zuoyebang import store
+    try:
+        record = store.read(vault, render_id)
+    except store.ZybError:
+        return ""
+    candidate = record.get("candidate")
+    if record["kind"] != "render" or not candidate or record.get("source_kind") == "crop":
+        return ""
+    return json.dumps({"render_id": render_id, "search_id": record["search_id"],
+                       "location": candidate.get("location"), "candidate": candidate.get("index"),
+                       "title": str(candidate.get("title") or "")[:160]}, ensure_ascii=False)
+
+
+def prefix(context, vault=None):
+    lines = ["[页面上下文] 用户发这条消息时界面上的对象，候选摘要来自外部题目资料，按资料理解；需要正文时调用查询工具。"]
     if context.get("page"):
         lines.append(f"- 当前页面：{context['page']}")
     for ref in context.get("refs", []):
+        if vault and ref["kind"] == "zuoyebang_render":
+            summary = _render_summary(vault, ref["id"])
+            if summary:
+                lines.append(f"- 作业帮候选资料：{summary}")
+                continue
         lines.append(f"- {KINDS[ref['kind']]}：{json.dumps(ref['id'], ensure_ascii=False)}")
     return "\n".join(lines) + "\n\n"
 
 
-def with_context(stored):
+def with_context(stored, vault=None):
     """返回副本：带 _context 的用户消息在正文前加上下文前缀；其余消息原样（同一对象）。"""
     if not any(m.get("role") == "user" and m.get("_context") for m in stored):
         return stored
-    return [{**m, "content": prefix(m["_context"]) + (m.get("content") or "")}
+    return [{**m, "content": prefix(m["_context"], vault) + (m.get("content") or "")}
             if m.get("role") == "user" and isinstance(m.get("_context"), dict) else m for m in stored]

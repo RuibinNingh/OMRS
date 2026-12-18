@@ -13,7 +13,7 @@
 | POST | `/api/agent/conversation/delete` | `AI/agent.md` |
 | GET | `/api/agent/conversations` | `AI/agent.md` |
 | GET | `/api/agent/events` | `AI/agent.md` |
-| POST | `/api/agent/message` | `AI/agent.md`、`AI/api/mutations.md`、`AI/changelog.md` |
+| POST | `/api/agent/message` | `AI/api.md`、`AI/agent.md`、`AI/api/mutations.md`等 |
 | GET/POST | `/api/agent/permission-mode` | `AI/api.md`、`AI/agent.md` |
 | GET | `/api/agent/practice` | `AI/agent.md` |
 | POST | `/api/agent/practice/progress` | `AI/agent.md` |

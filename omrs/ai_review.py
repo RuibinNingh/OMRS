@@ -24,7 +24,7 @@ from .problems import ACTIONS as PROBLEM_TOOLS
 CHAT_TTL = 600  # 旧聊天许可的缺省等待期限；中心待办不使用。
 ACTIVE = ('running', 'pending_confirmation', 'approved', 'applying')
 TERMINAL = ('applied', 'rejected', 'expired', 'conflict', 'interrupted', 'failed', 'partial', 'unchanged', 'cancelled')
-AUTO_AGENT = {'create_draft', 'update_draft', 'create_practice_card'}
+AUTO_AGENT = {'create_draft', 'update_draft', 'create_practice_card', 'discard_draft', 'start_entry_job', 'get_entry_job'}
 CONFIRM_AGENT = {'create_review_session', 'set_question_labels', 'update_question_section',
                  'set_knowledge_points', 'move_question', 'suspend_question', 'resume_question',
                  'record_feedback', 'commit_draft', 'create_category', 'propose_label_plan'}
@@ -35,6 +35,7 @@ AUTO_MCP = {'create_draft', 'update_draft', 'create_report'}
 WRITE_MCP = AUTO_MCP | BOARD_TOOLS | {'create_review_session', 'propose_question_update', 'propose_label_plan'}
 LABELS = {
     'propose_label_plan': '整批整理标记',
+    'discard_draft': '丢弃待审核草稿', 'start_entry_job': '提交自动录入', 'get_entry_job': '查看录入进度',
     'create_draft': '创建待审核草稿', 'update_draft': '修订待审核草稿',
     'create_practice_card': '创建聊天练习卡', 'create_review_session': '创建正式复习计划',
     'set_question_labels': '修改题目标记', 'update_question_section': '修改题目正文',
@@ -57,7 +58,8 @@ _JSON_FIELDS = ('payload', 'actor', 'preview', 'snapshot', 'editable_fields', 'r
 _DECIDER = contextvars.ContextVar('ai_review_decider', default={})
 _AUTO_INTENT = contextvars.ContextVar('ai_review_auto_intent', default=None)
 TYPES = {'propose_label_plan': 'label_plan', **{tool: 'board' for tool in BOARD_TOOLS},
-         **{tool: 'draft' for tool in ('create_draft', 'update_draft', 'commit_draft')},
+         **{tool: 'draft' for tool in ('create_draft', 'update_draft', 'commit_draft', 'discard_draft')},
+         'start_entry_job': 'entry', 'get_entry_job': 'entry',
          **{tool: 'question' for tool in ('propose_question_update', 'set_question_labels',
             'update_question_section', 'set_knowledge_points', 'move_question', 'suspend_question', 'resume_question')},
          'create_review_session': 'session', 'record_feedback': 'feedback',

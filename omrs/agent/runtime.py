@@ -426,6 +426,9 @@ class Hooks:
 
     def execute(self, call, tool, from_center=False):
         ctx = {**self.ctx, "tool_call_id": call["id"], "emit_usage": lambda data: self.run.emit("usage.aux", data)}
+        if tool.waits_for_job:
+            out = tool.run({**ctx, "abort": self.run.abort}, call["args"])
+            return {**out, "commits": []}
         if tool.level == "prepare":
             with lease(self.rt.vault):
                 out = tool.run(ctx, call["args"])
@@ -651,7 +654,7 @@ class AgentRuntime:
                     raise AgentError(409, "运行中不能插入图片，等这次回答结束再发")
                 sid = "st_" + secrets.token_hex(3)
                 with here.cond:
-                    here.steer.append({"id": sid, "text": (page_context.prefix(context) if context else "") + text})
+                    here.steer.append({"id": sid, "text": (page_context.prefix(context, self.vault) if context else "") + text})
                 here.emit("steer.queued", {"id": sid, "text": text, "at": now_iso()})
                 return {"run_id": here.id, "steered": True, "steer_id": sid}
             if len(self.active_runs()) >= s["limits"]["concurrent"]:
@@ -701,7 +704,7 @@ class AgentRuntime:
             system = build_system_prompt(self.vault, s["limits"], s["draft_mode"])
             run.emit("run.start", {"run_id": run.id, "model": s["model"], "limits": s["limits"], "started_at": now_iso(),
                                    "context_window": s["compat"]["context_window"], "vision": s["vision"]})
-            messages = model_messages(expand_images(self.vault, run.conv_id, page_context.with_context(self.store.messages(run.conv_id)),
+            messages = model_messages(expand_images(self.vault, run.conv_id, page_context.with_context(self.store.messages(run.conv_id), self.vault),
                                                     s["vision"], run.emit, run.abort, run.id))
 
             def take_steering(n):

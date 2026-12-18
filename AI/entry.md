@@ -37,3 +37,5 @@
 录入项状态为 queued、running、done、failed、dismissed。幂等键为 `search_id:loc:<位置>`，画框题为 `search_id:box:x,y,w,h`（取整像素）；重复提交返回已有项，只有被 dismiss 的项允许再次提交。失败项保留错误原因，可 retry 回到队列，也可 dismiss。
 
 服务启动时 `resume` 把遗留的 running 项放回队列并唤醒执行器；草稿库尚不存在时不建库。每项在 `lifecycle.task` 内执行，整库恢复后旧世代的项不会写入新库。
+
+助手可将用户在对话中明确选择的搜题位置提交给同一执行器，审核仍在审核中心完成。重复提交的批次用 drafts.db 的 `entry_job_reuses` 关联既有录入项；按新批次编号查询也能看到复用项的实时进度。

@@ -208,21 +208,23 @@ def extract(vault, payload):
     return public_record(record)
 
 
-def start_job(vault, kind, data):
+def start_job(vault, kind, data, *, conversation_image=None):
     with lifecycle.lease(vault) as generation:
         config = service_config.snapshot(vault)
         if kind == 'search':
             if not config.api_key:
                 raise store.ZybError('请先在设置中配置作业帮官方服务调用密钥', 'gateway_unconfigured', 503)
             reference = data.get('image')
-            if isinstance(reference, dict):
+            if conversation_image is not None:
+                raw = conversation_image
+            elif isinstance(reference, dict):
                 uploaded = uploads.resolve(vault, reference, purpose='zuoyebang')
                 if uploaded['bytes'] > MAX_BYTES:
                     raise store.ZybError('搜题图片不能超过8MB')
                 raw = uploads.read(vault, reference)
             else:
                 raw = None
-            if raw is None:
+            if raw is None or len(raw) > MAX_BYTES:
                 raise store.ZybError('请选择不超过8MB的 JPG、PNG 或 WebP 图片')
             validate_image(raw)
             grade = data.get('grade', 0)
