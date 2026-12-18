@@ -6,6 +6,6 @@ import { html, cls } from '../core/html.js';
 import { icon as svg } from './icon.js';
 import { button } from './button.js';
 
-export function empty({ icon = 'inbox', title = '', hint = '', action, compact = false, bordered = false } = {}) {
+export function empty({ icon = 'tray', title = '', hint = '', action, compact = false, bordered = false } = {}) {
   return html`<div class="${cls('ui-empty', compact && 'ui-empty--compact', bordered && 'ui-empty--bordered')}"><span class="ui-empty__icon">${svg(icon)}</span><p class="ui-empty__title">${title}</p>${hint ? html`<p class="ui-empty__hint">${hint}</p>` : ''}${action ? html`<div class="ui-empty__action">${button({ variant: 'primary', ...action })}</div>` : ''}</div>`;
 }

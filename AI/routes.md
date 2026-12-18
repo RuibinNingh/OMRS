@@ -57,9 +57,6 @@
 | POST | `/api/board/printed/reset` | `AI/api/boards.md`、`AI/board.md` |
 | POST | `/api/board/update` | `AI/api/boards.md`、`AI/board.md`、`AI/frontend/board-ui.md` |
 | GET | `/api/boards` | `AI/api/extensions.md`、`AI/api/queries.md`、`AI/board.md`等 |
-| GET/POST | `/api/boxdetect/service` | `AI/api/extensions.md`、`AI/boxdetect.md` |
-| POST | `/api/boxdetect/service/test` | `AI/api/extensions.md`、`AI/boxdetect.md` |
-| GET | `/api/boxdetect/status` | `AI/api/extensions.md`、`AI/boxdetect.md` |
 | GET/POST | `/api/config` | `AI/agent.md`、`AI/api/mutations.md`、`AI/api/queries.md`等 |
 | POST | `/api/confirm-schedule` | `AI/api/boards.md`、`AI/api/mutations.md`、`AI/data.md` |
 | POST | `/api/create` | `AI/api/mutations.md`、`AI/data.md`、`AI/frontend/create.md` |
@@ -167,11 +164,9 @@
 | GET/POST | `/api/zuoyebang/service` | `AI/frontend/settings.md`、`AI/zuoyebang-service.md`、`AI/zuoyebang.md` |
 | POST | `/api/zuoyebang/service/test` | `AI/frontend/settings.md`、`AI/zuoyebang-service.md`、`AI/zuoyebang.md` |
 | GET | `/api/zuoyebang/status` | `AI/zuoyebang-service.md`、`AI/zuoyebang.md` |
-| GET | `/boxdetect` | `AI/api/extensions.md`、`AI/boxdetect.md` |
 | GET | `/index.html` | `AI/api/queries.md` |
 | GET | `/login` | `AI/api/queries.md`、`AI/frontend/shell.md`、`AI/security.md` |
 
 按前缀分派（具体子路由见上表或对应文档）：
 
 - GET `/assets/…`
-- GET/POST `/boxdetect/…`

@@ -38,7 +38,7 @@ function rows(s) {
 }
 function empty(s) {
   const filtered = s.query || s.filter;
-  return html`<div class="prb-empty">${icon(s.filter === 'trash' ? 'trash' : filtered ? 'search' : 'inbox', { size: 'lg' })}
+  return html`<div class="prb-empty">${icon(s.filter === 'trash' ? 'trash' : filtered ? 'search' : 'tray', { size: 'lg' })}
     <h2>${s.filter === 'trash' ? '回收站是空的' : filtered ? '没有找到匹配的问题' : '记下第一个想改善的问题'}</h2>
     <p>${s.filter === 'trash' ? '删除的问题会保留在这里，可以随时恢复。' : filtered ? '试试其他关键词，或放宽状态筛选。' : '从一个具体现象开始，补充应对办法，再验证是否改善。'}</p>
     <button class="ui-btn" data-prb="${filtered ? 'clear' : 'new'}">${filtered ? '查看全部问题' : '新建问题'}</button></div>`;

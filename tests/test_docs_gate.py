@@ -15,11 +15,11 @@ class DocsGateTests(unittest.TestCase):
             root = Path(temp)
             public = ["AI/README.md", "AI/data/storage.md", "AI/training/records/sample.md",
                       "AI/plans/README.md", "AI/plans/sample/plan.md", "AI/plans/sample/progress.md",
-                      "services/zuoyebang/docs/nested/api.md", "services/boxdetect/README.md",
-                      "tools/boxdetect/README.md", "assets/vendor/katex/README.md", "README.md", "AGENTS.md"]
+                      "services/zuoyebang/docs/nested/api.md",
+                      "assets/vendor/katex/README.md", "README.md", "AGENTS.md"]
             private = ["AI/.secret.md", "AI/logs/private.md", "AI/omrs_work/private.md", "AI/plans/archive/old.md",
                        "services/zuoyebang/private/secret.md", "services/zuoyebang/.state/secret.md",
-                       "tools/boxdetect/tmp-sample/secret.md", "assets/vendor/node_modules/private.md"]
+                       "assets/vendor/node_modules/private.md"]
             for name in public + private:
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)

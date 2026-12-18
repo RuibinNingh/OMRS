@@ -27,13 +27,9 @@
 | 作业帮独立页、题框、网关连接、后端长图与核对入库 | `zuoyebang-service.md`、`zuoyebang.md`、`frontend/settings.md`、`frontend/zuoyebang.md` |
 | 统一 AI 写审核、人工修订、MCP 改题 | `ai-review.md`，页面见 `frontend/ai-review.md` |
 | AI 草稿区（助手录题、草稿存储、审核接口） | `drafts.md` |
-| AI 框选连接、Key、历史与同端口管理 | `boxdetect.md`、`frontend/box-panel.md`、`frontend/settings.md` |
-| 框选模型训练、数据构建与实验 | `training/README.md` |
-| 框选检测服务的目录拆分与独立运行迁移 | `training/README.md`、`plans/boxdetect-service/progress.md` |
 | 技术债与已知缺陷 | `optimization.md` |
 | 维护者环境、生产发布目录、可用工具、协作配方 | `environment.md` |
 | 主机备份、发布包、回滚资料与 SSD 缺盘保护 | `environment/artifacts.md` |
-| 本机检测生产服务、受管检测服务安装与隔离门禁 | `environment/boxdetect-service.md` |
 | 某版本改了什么 | `changelog.md` |
 | 跨多轮、多人接力的大任务（总纲、执行说明、进度、下一步） | `plans/README.md` → `plans/<计划>/progress.md` |
 | 全面实现检查：文档、仓库卫生、适度安全及功能链路 | `plans/omrs-full-review/progress.md` → 对应执行说明 |
@@ -136,7 +132,6 @@
 | `ledger.md` | 不可变提交链、投影缓存、历史修正与迁移边界 |
 | `board.md` | 展示板引用模型、版面设置、打印与纸面记录 |
 | `zuoyebang.md` | 作业帮网关搜题、原图题框、1080完整后端渲染／原像素裁图、保真提取与幂等入库 |
-| `boxdetect.md` | 独立AI框选服务、Key、整图历史、模型选择与主站同端口入口 |
 | `zuoyebang-service.md` | 同仓独立网关、配置与地址安全、网络预算、反代及两进程联调 |
 | `frontend/zuoyebang.md` | 独立整卷工作台：原图、题框、逐题候选、预览、刷新与核对入库 |
 | `labels.md` | 用户标记定义、YAML、投影与可选调度加成 |
@@ -148,8 +143,6 @@
 | `changelog.md` | 版本级变更摘要，倒序 |
 | `plans/` | 计划文件夹：每个计划一个子目录，`plan.md` 总纲 + `exec-*.md` 执行说明 + `progress.md` 进度（约定见 `plans/README.md`） |
 | `logs/log.md` | 任务日志索引（自动生成；不随脱敏源码包导出） |
-
-训练工具位于 `tools/boxdetect/`；常驻检测与预检实现位于 `services/boxdetect/`，旧工具入口保留兼容。数据基线、实验与经验索引见 `training/README.md`。
 
 
 路由索引生成器覆盖 MCP 管理 GET/POST 分派；完整确认参数与脱敏运行记录分别保存在独立库，相关规范见 mcp.md/runtime.md。

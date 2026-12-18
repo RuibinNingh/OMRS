@@ -67,7 +67,7 @@ def _public_docs(directory, excluded=()):
 
 def doc_targets():
     docs = _public_docs(AI_DIR, ("logs", "plans", "omrs_work"))
-    for directory in ("services/zuoyebang", "services/boxdetect", "tools/boxdetect",
+    for directory in ("services/zuoyebang",
                       "assets/vendor", "Skills"):
         docs += _public_docs(os.path.join(ROOT, directory))
     roots = [os.path.join(ROOT, name) for name in ("README.md", "AGENTS.md")

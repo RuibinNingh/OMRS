@@ -39,7 +39,6 @@
 | 题目、反馈、配置、认证与备份写入 | `AI/api/mutations.md` |
 | 调度、导出与展示板 | `AI/api/boards.md` |
 | 作业帮、草稿与 MCP | `AI/api/extensions.md` |
-| AI框选配置、Key、同源面板、整图检测与历史 | `AI/boxdetect.md` |
 | 作业帮网关配置、原图／题框、搜题、完整长图与录入 | `AI/zuoyebang.md`、`AI/zuoyebang-service.md` |
 | 全库备份、恢复协议与回退 | `AI/backup.md` |
 | 运行／AI 请求日志清单与选中文件 ZIP | `AI/api/queries.md`、`AI/api/mutations.md` |
@@ -86,7 +85,6 @@ CLI `content-recover` 在锁外读取本机清单与候选正文，核验和补�
 
 `POST /api/logs/export` 只读固定日志目录，豁免业务写锁；读取与临时ZIP生成保持生命周期租约，响应捕获完成后才向客户端发送。临时件在成功及失败时清理，不在Vault新增导出文件。日志清单与下载都禁止缓存，鉴权与同源规则沿用普通Web接口。
 
-框选 `/api/boxdetect/`、`/boxdetect/` 的网络代理不持外层业务写锁或长租约；连接保存自行取短租约及写锁，本机进程操作用登记文件锁串行，旧模型操作与连接切换互斥。独立服务数据库有自己的锁；原图代理响应限22MiB，外部内容不得作为OMRS同源脚本或HTML。检测写入前复查配置与Vault世代，详见 `AI/boxdetect.md`。
 
 ## 3. 请求边界与错误
 
@@ -154,3 +152,5 @@ POST `/api/schedule-banner`可用reminder_id选择素材，并以enabled/expecte
 助手的推荐工具事件保留原推荐响应结构。模型消息中的推荐清单按正式计划单次上限和消息大小精简，见 `AI/agent.md`。
 
 POST /share-target 未经 Service Worker 接管时返回 303，跳转录入页并提示重新选图，不写题库。
+
+脱敏源码导出按登记目录与文件白名单收集，排除 tools 目录和私有运行数据。

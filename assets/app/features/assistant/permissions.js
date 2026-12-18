@@ -7,7 +7,7 @@ import { publishReviewChange } from '../../domain/ai-review.js';
 
 export const MODES = {
   manual: { label: '手动模式', icon: 'clock', hint: '逐项确认；10 分钟未处理后送审' },
-  hold: { label: '滞留模式', icon: 'inbox', hint: '请求直接送到审核中心，稍后处理' },
+  hold: { label: '滞留模式', icon: 'tray', hint: '请求直接送到审核中心，稍后处理' },
   danger: { label: '危险模式', icon: 'alert-triangle', hint: '自动同意全部权限请求' },
 };
 export function modeControl(S, disabled) {

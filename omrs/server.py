@@ -104,10 +104,9 @@ from .http.pwa import PwaRoutes, PUBLIC as PWA_PUBLIC, SHARE_TARGET
 from .http.media import MediaRoutes
 from .http.history import HistoryRoutes
 from .http.zuoyebang import ZuoyebangRoutes
-from .http.boxdetect import BoxdetectRoutes, public_api as boxdetect_public_api
 
 
-class OMRSHandler(ProblemsRoutes, QuestionsRoutes, BoardsRoutes, LearningRoutes, CoreRoutes, DraftsRoutes, AiReviewRoutes, McpRoutes, AuthRoutes, PwaRoutes, MediaRoutes, HistoryRoutes, ZuoyebangRoutes, BoxdetectRoutes, http.server.SimpleHTTPRequestHandler):
+class OMRSHandler(ProblemsRoutes, QuestionsRoutes, BoardsRoutes, LearningRoutes, CoreRoutes, DraftsRoutes, AiReviewRoutes, McpRoutes, AuthRoutes, PwaRoutes, MediaRoutes, HistoryRoutes, ZuoyebangRoutes, http.server.SimpleHTTPRequestHandler):
     @property
     def services(self):
         # 领域层通过此对象复用应用服务，测试替换仍只需修改 omrs.server。
@@ -198,7 +197,7 @@ class OMRSHandler(ProblemsRoutes, QuestionsRoutes, BoardsRoutes, LearningRoutes,
 
     def do_GET(self):
         path = urllib.parse.urlparse(self.path).path
-        protected = not (path.startswith(("/api/agent/", "/boxdetect/", "/api/boxdetect/")) or path in (
+        protected = not (path.startswith("/api/agent/") or path in (
             "/api/zuoyebang/status",
             "/api/source/export", "/api/export-review"))
         try:
@@ -223,7 +222,7 @@ class OMRSHandler(ProblemsRoutes, QuestionsRoutes, BoardsRoutes, LearningRoutes,
 
         # 先拒绝 MCP 凭据，再处理普通端口的公开页面和登录状态接口，避免
         # 通过 /api/auth/login 等路径借道建立 Web 会话。
-        if self._mcp_credential_present() and not boxdetect_public_api(path):
+        if self._mcp_credential_present():
             self._json({"status": "error", "code": "mcp_boundary", "msg": "MCP Key 不能调用普通 OMRS 接口"}, 403)
             return
 
@@ -254,7 +253,7 @@ class OMRSHandler(ProblemsRoutes, QuestionsRoutes, BoardsRoutes, LearningRoutes,
                 return
             self._serve_entry()
             return
-        if not boxdetect_public_api(path) and not self._authorize(path, params):
+        if not self._authorize(path, params):
             return
         if self._reauth_blocked("GET", path):
             return
@@ -271,7 +270,7 @@ class OMRSHandler(ProblemsRoutes, QuestionsRoutes, BoardsRoutes, LearningRoutes,
 
     def _post_current(self):
         path = urllib.parse.urlparse(self.path).path
-        if self._mcp_credential_present() and not boxdetect_public_api(path):
+        if self._mcp_credential_present():
             self._json({"status": "error", "code": "mcp_boundary", "msg": "MCP Key 不能调用普通 OMRS 接口"}, 403)
             return
         if path == SHARE_TARGET:
@@ -279,7 +278,7 @@ class OMRSHandler(ProblemsRoutes, QuestionsRoutes, BoardsRoutes, LearningRoutes,
             return
         if not self._check_write_origin():
             return
-        if path != "/api/auth/login" and not boxdetect_public_api(path) and not self._authorize(path, {}):
+        if path != "/api/auth/login" and not self._authorize(path, {}):
             return
         original = self.rfile
         spool = None
@@ -309,7 +308,7 @@ class OMRSHandler(ProblemsRoutes, QuestionsRoutes, BoardsRoutes, LearningRoutes,
                     spool.seek(0)
                 if self._reauth_blocked("POST", path):
                     return
-                protected = not (path.startswith(("/api/agent/", "/api/auth/", "/api/uploads/", "/api/zuoyebang/", "/api/boxdetect/", "/boxdetect/"))
+                protected = not (path.startswith(("/api/agent/", "/api/auth/", "/api/uploads/", "/api/zuoyebang/"))
                     or path in ("/api/backup/export", "/api/backup/restore", "/api/backup/import",
                                 "/api/ai-recognize", "/api/schedule-reminders/generate", "/api/entry-background", "/api/restart", "/api/export"))
                 with self._response_capture(protected):

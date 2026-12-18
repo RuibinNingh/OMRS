@@ -13,7 +13,6 @@ import { createService } from './service.js';
 import { createLogExport } from './logs.js';
 import { createMcpKeys } from './mcp-keys.js';
 import { createTuning } from './tuning.js';
-import { createBoxdetect } from './boxdetect.js';
 import { createZuoyebangService } from './zuoyebang.js';
 import { SECTIONS, SECTION_KEY, sectionOf } from './state.js';
 
@@ -32,7 +31,6 @@ let logExport = null;
 let mcpKeys = null;
 let tuning = null;
 let zuoyebang = null;
-let boxdetect = null;
 let current = 'appearance';
 
 function openSection(value, { focus = false } = {}) {
@@ -76,7 +74,6 @@ export const page = {
     agent = createAgent(root, ctx.bus);
     storage = createStorage(root);
     tuning = createTuning(root);
-    boxdetect = createBoxdetect(root, { bus: ctx.bus });
     zuoyebang = createZuoyebangService(root, { bus: ctx.bus });
     let saved = '';
     try { saved = localStorage.getItem(SECTION_KEY) || ''; } catch { /* 使用默认分区。 */ }
@@ -110,11 +107,9 @@ export const page = {
       requestAnimationFrame(() => root?.querySelector('[data-action="settings.mcpCreate"]')?.focus());
     }
     zuoyebang.load();
-    boxdetect.load();
     return () => {
       scheduleBanner?.dispose(); scheduleBanner = null;
       root?.removeEventListener('keydown', onKeys);
-      boxdetect?.dispose(); boxdetect = null;
       zuoyebang?.dispose(); zuoyebang = null;
       logExport?.dispose(); logExport = null;
       access?.dispose(); devices?.dispose(); devices = null; ai?.dispose(); agent?.dispose(); storage?.dispose(); tuning?.dispose(); service?.dispose(); mcpKeys?.dispose(); entryBackground?.dispose();
@@ -123,13 +118,6 @@ export const page = {
     };
   },
   actions: {
-    boxLoad: () => boxdetect?.load(),
-    boxSave: () => boxdetect?.save(),
-    boxTest: () => boxdetect?.test(),
-    boxProvider: () => boxdetect?.provider(),
-    boxClearKey: () => boxdetect?.clearKey(),
-    boxControl: ({ arg }) => boxdetect?.control(arg),
-    boxChanged: () => boxdetect?.changed(),
     zybLoad: () => zuoyebang?.load(),
     zybSave: () => zuoyebang?.save(),
     zybTest: () => zuoyebang?.test(),

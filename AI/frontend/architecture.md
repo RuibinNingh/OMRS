@@ -206,3 +206,5 @@ main登记problems页面；domain/problems统一读写API和受管附件，domai
 错因控制器与模板为`domain/question/reflections.js`、`reflections-view.js`：默认历史，Markdown读取与分页；页签复用编辑框，序号与卸载守卫隔离迟到响应。`notes.js`仅移除展示中的错因。编辑器带content_hash保存，派发`omrs:question-markdown`刷新历史，卸载解绑。布局、草稿、选区和失败见`tests/e2e/reflection_layout.py`；默认日期与时间区分见`tests/e2e/reflection_dates.py`；旧错因、原位编辑和导出见`tests/e2e/notes_markdown.py`。
 
 跨页面的浏览器验收（MCP 扩展与调度、公式定界符、共享请求 ID、局域网 HTTP 请求编号）见 `AI/frontend/verification.md`。
+
+设置页在主外壳内挂载七个分区，浏览器检查覆盖桌面与窄屏下的全部分区。

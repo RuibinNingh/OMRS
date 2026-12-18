@@ -7,6 +7,7 @@
 - [2026-12-18_ux-pwa-redesign-deploy](2026-12-18_ux-pwa-redesign-deploy.md)：UI 便捷性重设计与 PWA v2.20.0 生产部署
 - [2026-12-18_ai-entry-only-plan](2026-12-18_ai-entry-only-plan.md)：录入收敛为 AI 录入：规划
 - [2026-12-18_ai-entry-only-plan-2](2026-12-18_ai-entry-only-plan-2.md)：录入收敛计划：补充生产图片清理
+- [2026-12-18_ai-entry-only-c3](2026-12-18_ai-entry-only-c3.md)：移除框选服务
 - [2026-12-18_ai-entry-only-c2](2026-12-18_ai-entry-only-c2.md)：收件箱、训练与标注下线
 - [2026-12-18_ai-entry-only-c1](2026-12-18_ai-entry-only-c1.md)：AI 录入引导与阶段 0 复核
 - [2026-12-17_ux-pwa-redesign](2026-12-17_ux-pwa-redesign.md)：UI 便捷性重设计与 PWA 规划

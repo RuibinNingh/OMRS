@@ -25,12 +25,6 @@ base_url支持安全反代前缀，panel_url保留前缀并补尾斜杠；网关
 
 ---
 
-## AI 框选服务与同源面板
-
-`GET/POST /api/boxdetect/service`读取／保存独立连接，`GET /api/boxdetect/status`和`POST /api/boxdetect/service/test`测试已保存Key，`POST /api/boxdetect/control`仅控制明确登记的本机固定unit。`GET /boxdetect`跳转`/boxdetect/`，GET/POST `/boxdetect/`前缀只分派白名单路径；独立管理页、Key、原图历史与模型契约统一见 `AI/boxdetect.md`。
-
-同源页面资产从本仓库加载，服务端仅代理JSON和受限PNG/JPEG/GIF原图，不执行外部服务代码。管理保留OMRS授权并使用独立会话；仅`/boxdetect/healthz`、`/boxdetect/api/v1/status`、`/boxdetect/api/v1/detect`使用框选服务鉴权，后两者要求独立Bearer Key，不授予普通OMRS接口访问权。JSON请求／代理响应各限22MiB，网络不持业务写锁。
-
 ## AI 草稿区端点 `/api/drafts/*`
 
 草稿存 `错题/.omrs/drafts/`；创建、编辑和丢弃不写 Ledger，通过才写题目。存储、来源、revision、一次性入库及完整请求体见 `AI/drafts.md`。GET 保留原包装，新增写接口沿用登录、同源与全局写锁。
@@ -84,3 +78,5 @@ GET `/api/ai-review/items`、`/api/ai-review/detail`、`/api/ai-review/counts` �
 ## 源码包资源闭合
 
 脱敏源码包包含入口降级图片、字体来源清单及MathJax许可／manifest；第三方可核实的来源与许可随对应资产导出。归档仍排除真实题库、凭据、运行数据与任务日志。
+
+脱敏源码导出按登记目录与文件白名单收集，排除 tools 目录和私有运行数据。

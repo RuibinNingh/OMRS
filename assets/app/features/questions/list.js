@@ -65,7 +65,7 @@ const CELLS = {
 
 function emptyState(env) {
   if (!env.total) {
-    return empty({ icon: 'inbox', title: '题库里还没有题目', hint: '在「录入题目」添加第一道题，或把 Obsidian 里的题目文件放进题库后点「重新扫描」。', action: { label: '录入题目', action: 'questions.goCreate' }, compact: true });
+    return empty({ icon: 'tray', title: '题库里还没有题目', hint: '在「录入题目」添加第一道题，或把 Obsidian 里的题目文件放进题库后点「重新扫描」。', action: { label: '录入题目', action: 'questions.goCreate' }, compact: true });
   }
   return empty({ icon: 'search', title: '没有匹配的题目', hint: '当前筛选条件下没有题目，放宽条件或清空筛选再看。', action: { label: '清空筛选', action: 'questions.clearAll', variant: 'default' }, compact: true });
 }

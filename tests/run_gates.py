@@ -2,7 +2,6 @@
 
 运行 python3 tests/run_gates.py --ref <本次改动基线>；每条日志和实际结果写入临时目录。
 --ref 用于文档差异和视觉比较；历史升级夹具由 --upgrade-ref 单独指定。
-真实模型 boxdetect 需要外部冻结数据，用 --dataset 显式加入；不默认碰真实题库。
 """
 import argparse
 import datetime
@@ -19,9 +18,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def gates(ref, dataset=None, *, upgrade_ref='17d6d84', out=None, train_dir=None):
-    if dataset and not train_dir:
-        raise ValueError('真实检测门禁必须显式提供冻结train_dir，不能使用默认训练目录')
+def gates(ref, *, upgrade_ref='17d6d84', out=None):
     py = sys.executable
     result = [
         ('unit','unittest',[py,'-m','unittest','discover','-s','tests','-p','test_*.py','-q']),
@@ -37,12 +34,6 @@ def gates(ref, dataset=None, *, upgrade_ref='17d6d84', out=None, train_dir=None)
         if path.stem in {'board_empty', 'zuoyebang_mobile', 'zuoyebang_paper'}:
             continue  # 由 E2E 脚本调用的辅助模块，没有独立验收入口。
         command = [py,str(path.relative_to(ROOT))]
-        if path.stem == 'boxdetect':
-            if not dataset:
-                continue
-            command.extend(['--dataset',dataset,'--train-dir',str(train_dir)])
-            if out:
-                command.extend(['--shots',str(Path(out)/'e2e-boxdetect')])
         if path.stem == 'zuoyebang_gateway_integration':
             destination = Path(out or tempfile.gettempdir()) / 'integration-direct'
             command.extend(['--out', str(destination)])
@@ -51,7 +42,6 @@ def gates(ref, dataset=None, *, upgrade_ref='17d6d84', out=None, train_dir=None)
         result.append(('e2e','e2e-'+path.stem,command))
     result.extend([
         ('services','gateway-unit',[py,'-m','unittest','discover','-s','tests','-t','.','-q']),
-        ('services','boxdetect-unit',[py,'-m','unittest','discover','-s','tests','-t','.','-q']),
         ('services','gateway-browser',[py,'tests/browser_acceptance.py']),
         ('release','upgrade-compat',[py,'tests/check_upgrade_compat.py','--ref',upgrade_ref]),
         ('visual','visual',[py,'tests/visual/run.py','--ref',ref]),
@@ -74,11 +64,7 @@ def main():
     parser.add_argument('--groups',default='unit,ui,services,e2e,release,visual,docs')
     parser.add_argument('--only',help='只执行逗号分隔的门禁ID，用于失败项重跑')
     parser.add_argument('--out')
-    parser.add_argument('--dataset',help='额外真实模型E2E的外部冻结数据，缺失时明确记录未运行')
-    parser.add_argument('--train-dir',help='检测E2E的显式冻结训练材料副本；有--dataset时必填')
     args = parser.parse_args()
-    if args.dataset and not args.train_dir:
-        parser.error('--dataset必须同时提供--train-dir，不使用本机默认训练目录')
     output = Path(args.out or tempfile.mkdtemp(prefix='omrs-gates-')).expanduser().resolve()
     output.mkdir(parents=True,exist_ok=True)
     wanted = {value.strip() for value in args.groups.split(',') if value.strip()}
@@ -88,7 +74,7 @@ def main():
         parser.error('--groups至少指定一个门禁组')
     if only is not None and not only:
         parser.error('--only至少指定一个门禁ID')
-    all_gates = gates(args.ref,args.dataset,upgrade_ref=args.upgrade_ref,out=output,train_dir=args.train_dir)
+    all_gates = gates(args.ref,upgrade_ref=args.upgrade_ref,out=output)
     if wanted-{'unit','ui','services','e2e','release','visual','docs'} or (only and only-{g[1] for g in all_gates}):
         parser.error('未知门禁组或门禁ID')
     selected = [entry for entry in all_gates if entry[0] in wanted and (only is None or entry[1] in only)]
@@ -104,7 +90,7 @@ def main():
         print(name+': '+shlex.join(command),flush=True)
         if name == 'visual':
             command += ['--out',str(output/'visual')]
-        cwd = ROOT / 'services' / ('boxdetect' if name == 'boxdetect-unit' else 'zuoyebang') if group == 'services' else ROOT
+        cwd = ROOT / 'services' / 'zuoyebang' if group == 'services' else ROOT
         child_env = dict(env)
         evidence = output / name
         evidence.mkdir(exist_ok=True)
@@ -121,8 +107,7 @@ def main():
                         'status':status,'skip_reasons':skips,'cwd':str(cwd),
                         'started_at':started_at,'ended_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),
                         'seconds':round(time.monotonic()-start,3),'log':str(log_path)})
-        report = {'ref':args.ref,'upgrade_ref':args.upgrade_ref,'results':results,'not_run':([] if args.dataset else [
-            {'id':'e2e-boxdetect','reason':'依赖外部冻结模型和数据集；本次未改模型，不访问真实训练材料'}])}
+        report = {'ref':args.ref,'upgrade_ref':args.upgrade_ref,'results':results,'not_run':[]}
         (output/'results.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
         print(name+': '+str(completed.returncode),flush=True)
     print('结果：'+str(output/'results.json'),flush=True)

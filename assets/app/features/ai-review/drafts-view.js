@@ -28,7 +28,7 @@ function listView({ list, listLoaded, listError, filter, selectedId, counts, bus
         data-action="ai-review.draftOpen" data-arg="${draft.id}" aria-current="${draft.id === selectedId ? 'true' : 'false'}">
         <span class="drf-item-top"><strong>${draft.subject || '未填科目'} · ${draft.category || '未填分类'}</strong>${draft.status === 'cropping' ? html`<small>待框选</small>` : ''}</span>
         <span class="drf-item-excerpt">${titleOf(draft)}</span>${draft.source_channel === 'mcp' ? html`<small>来源：MCP</small>` : ''}
-      </button>`)}</div>` : empty({ icon: 'inbox', title: filter === 'pending' ? '没有待审核草稿' : '这里还没有草稿',
+      </button>`)}</div>` : empty({ icon: 'tray', title: filter === 'pending' ? '没有待审核草稿' : '这里还没有草稿',
         hint: filter === 'pending' ? 'AI 助手创建的草稿会出现在这里。' : '切换筛选可查看其他状态。', bordered: true })}
   </aside>`;
 }
@@ -38,7 +38,7 @@ function detailView(state) {
   const error = detailError ? html`<div class="drf-error" role="alert">读取草稿失败：${detailError}${draft && value ? '；当前内容保留。' : ''}${button({ label: '重试', action: 'ai-review.draftRetry' })}</div>` : '';
   if (detailError && (!draft || !value)) return html`<main class="drf-detail">${error}</main>`;
   if (!detailLoaded) return html`<main class="drf-detail"><p role="status">正在读取草稿…</p></main>`;
-  if (!draft || !value) return html`<main class="drf-detail">${empty({ icon: 'inbox', title: '选择一份草稿', hint: '在左侧列表选择，核对后保存或通过。', bordered: true })}</main>`;
+  if (!draft || !value) return html`<main class="drf-detail">${empty({ icon: 'tray', title: '选择一份草稿', hint: '在左侧列表选择，核对后保存或通过。', bordered: true })}</main>`;
   const readonly = draft.status === 'done' || draft.status === 'discarded';
   const position = state.list.findIndex(row => row.id === draft.id);
   const total = state.list.length;

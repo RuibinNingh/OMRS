@@ -164,7 +164,7 @@ test('助手最大输出 Token 默认值、保存和输入校验', async () => {
 });
 
 test('分区名称非法时回到外观，八个分区次序稳定', () => {
-  assert.deepEqual(SECTIONS, ['appearance', 'access', 'ai', 'assistant', 'boxdetect', 'zuoyebang', 'data', 'service']);
+  assert.deepEqual(SECTIONS, ['appearance', 'access', 'ai', 'assistant', 'zuoyebang', 'data', 'service']);
   assert.equal(sectionOf('data'), 'data');
   assert.equal(sectionOf('unknown'), 'appearance');
 });

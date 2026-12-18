@@ -59,7 +59,7 @@ export const SECTIONS_B = [
     cell('真实目标（悬停或 Tab 聚焦）', row(html`<button type="button" class="ui-btn ui-btn--icon ui-btn--ghost" aria-label="复制" data-tooltip="复制 UID（C）">${icon('copy')}</button>`, html`<button type="button" class="ui-btn" data-tooltip="${LONG}">长提示</button>`)),
   ] },
   { id: 'empty', title: '空状态 Empty', desc: '说明为什么是空的、下一步做什么，并给一个主操作（D5）。', cells: [
-    cell('默认（带主操作）', empty({ icon: 'inbox', title: '收件箱是空的', hint: '在手机上拍照上传，或把图片拖到这里。', action: { label: '上传图片', icon: 'upload' } })),
+    cell('默认（带主操作）', empty({ icon: 'tray', title: '暂时没有图片', hint: '在手机上拍照上传，或把图片拖到这里。', action: { label: '上传图片', icon: 'upload' } })),
     cell('紧凑 · 描边', empty({ icon: 'search', title: '没有符合条件的题', hint: '换个关键词，或清除筛选。', compact: true, bordered: true })),
     cell('长文本', empty({ icon: 'calendar', title: LONG, hint: LONG, compact: true })),
   ] },

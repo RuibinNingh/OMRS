@@ -115,14 +115,6 @@ python -m playwright install chromium
 
 设备会话是私有文件，不随源码提供；签名会话失效时需要重新导入更新后的文件。接口与资源边界见 [AI/zuoyebang.md](AI/zuoyebang.md)。
 
-### AI 框选服务
-
-「设置 → AI 框选服务」填写已有服务根地址，在「打开管理面板」用独立管理员密码登录、创建调用Key，再填回设置保存并测试。服务端可由自己或其他用户部署，公网用HTTPS，每个客户端使用独立Key。选择默认框选方式为独立服务后，收件箱和聊天草稿共用连接。
-
-管理面板与API沿用既有检测监听，OMRS入口为主站同端口的 `/boxdetect/`，无需再开面板端口。长图在服务切片，一次上传保留一条可回看的原图历史，测试不自动进入训练集；记录默认保留30天，可在面板调整。服务管理员能查看提交到该服务的图片，连接前请核对服务器。安装、初始管理员密码与旧部署过渡见 [独立框选服务](services/boxdetect/README.md)。
-
-使用 systemd 模板时，框选状态保存在 `/var/lib/omrs-boxdetect`，初始管理员密码为该目录的 `admin-secret.txt`；模板只开放这个私有目录的写权限。部署者应按实际路径修改解释器和模型目录，保持已有检测端口。
-
 ### 运行
 
 ```bat
@@ -202,7 +194,6 @@ pack_for_ai.bat
 ├── omrs_engine.py          ← 后端入口（兼容垫片）
 ├── omrs_dashboard.html     ← 前端 HTML（仅结构）
 ├── services/zuoyebang/     ← 同仓作业帮网关、面板、测试与独立依赖
-├── services/boxdetect/     ← 独立 ONNX 框选检测、模型预检与推理依赖
 ├── omrs/                   ← 后端 Python 包（核心路径仅标准库）
 │   ├── cli.py              ← 命令行入口 + HTTP 服务
 │   ├── server.py / http/   ← HTTP 外壳与领域路由注册表
@@ -378,9 +369,8 @@ Mini-RBN 主机的升级包、发布回滚副本和运维题库快照固定存�
 
 个人项目，未声明开源协议。
 
-Windows的 `pack_for_ai.bat` 会包含同仓服务源码与AI/logs，排除服务私有目录、管理员密码、数据库、虚拟环境和缓存。设置页的脱敏导出另外排除AI/logs，包含指定作业帮／框选服务的公开源码、面板资产及安装清单、明确登记的框选训练工具；不包含模型、数据集与控制状态，也不扫描任意 services／tools 子目录。分享前检查源码中没有手工写入的秘密。
+Windows的 `pack_for_ai.bat` 会包含同仓服务源码与AI/logs，排除服务私有目录、管理员密码、数据库、虚拟环境和缓存。设置页的脱敏导出另外排除AI/logs，包含指定作业帮服务的公开源码、面板资产及安装清单；不包含模型、数据集与控制状态，也不扫描任意 services／tools 子目录。分享前检查源码中没有手工写入的秘密。
 
-框选检测的 systemd 示例见 [deploy/boxdetect.service](deploy/boxdetect.service)。部署时明确使用同仓发布目录与受管 managed/active，保留既有模型、解释器、端口及限额；源码更新不会自动重启或切换生产服务。
 
 ## 维护与脚本约定
 

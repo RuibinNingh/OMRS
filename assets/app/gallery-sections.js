@@ -103,7 +103,7 @@ export const SECTIONS_A = [
   { id: 'badge', title: '徽标 Badge', desc: '计数与提醒点；数字等宽，超过上限显示 99+。', cells: [
     cell('计数 · 上限', row(badge(3), badge(12), badge(128), badge(7, { tone: 'accent' }))),
     cell('色调 · 圆点', row(badge(2, { tone: 'danger' }), badge(5, { tone: 'success' }), badge(1, { tone: 'warning' }), badge(null, { dot: true }))),
-    cell('在按钮里', row(html`<button type="button" class="ui-btn">${icon('inbox')}<span class="ui-btn__label">收件箱</span>${badge(8, { tone: 'accent' })}</button>`)),
+    cell('在按钮里', row(html`<button type="button" class="ui-btn">${icon('tray')}<span class="ui-btn__label">待审核</span>${badge(8, { tone: 'accent' })}</button>`)),
   ] },
   { id: 'card', title: '卡片 Card', desc: '表面 1 + 描边 + 轻阴影；可交互卡片可聚焦、悬停抬升。加载与空状态直接放骨架屏、空状态组件。', cells: [
     cell('默认（标题 · 操作 · 页脚）', card({ title: '今日复习', subtitle: '12 道待复习 · 预计 18 分钟', actions: button({ label: '更多', icon: 'more-h', iconOnly: true, variant: 'ghost', size: 'sm' }), body: '先做逾期最久的 3 道，再做新题。', footer: button({ label: '开始复习', variant: 'primary', size: 'sm' }) })),

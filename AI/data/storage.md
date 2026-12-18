@@ -190,15 +190,6 @@ base_url可带安全反代路径前缀，磁盘字段与原契约兼容。网关
 
 渲染记录含browser/engine与每区formulas数；旧记录缺engine时仍可读取原图，展示为既有记录，不重新生成。commit 保存首次规范化表单/保存方式摘要、操作ID、UID/question_id/路径/日期、产物哈希与回执。创建事实和 op_results 在 Ledger 同事务写入，独立状态可在原记录重试补齐；Ledger 不重放会话、候选与渲染目录。全库备份包含该目录，整库恢复变更世代，旧后台任务和上传引用不能写入恢复后的库。详见 `AI/zuoyebang.md`。
 
-## 12. AI 框选连接与独立服务
-
-OMRS `错题/.omrs/boxdetect/service.json`保存mode/base_url/api_key/allow_private_targets/revision，目录0700、文件0600、原子替换；拒绝符号链接及非普通／多硬链接文件。GET仅投影Key已配置状态和12位SHA256指纹。空Key保留，clear_api_key明确清除。该文件纳入题库备份，恢复世代变化后旧检测不得写回；通用config只保留提供方与旧兼容URL。文件缺失时只读投影旧URL，不隐式建文件或迁移。
-
-独立服务的 `--data-dir` 在仓库／Vault外，默认 `~/.local/share/omrs-boxdetect`，目录0700、文件0600；包含初始admin-secret.txt和boxdetect.sqlite3。SQLite保存settings、sessions、login_failures、api_keys、rate_events、requests、details、operations。Key仅摘要，requests以(key_id,request_id)唯一并记录输入摘要、来源/IP、状态、实际模型和回执；details保存原图BLOB及格式／尺寸／SHA；operations保存模型请求摘要、前后模型和结果。
-
-默认请求保留30天／10000条，原图详情容量256MiB；容量超限仅清较早图片，回执仍按记录期限保留。启动把running请求／模型操作标interrupted。成功模型选择包含current/previous/revision，与操作回执同事务提交；启动从选择加载，不改旧managed/active。SQLite逻辑清理复用空闲页，不承诺立即缩小文件。服务库与模型不随OMRS题库备份，须单独保全完整私有目录和模型。
-
-
 ## 问题中心独立库
 
 `错题/.omrs/problems.db`使用schema 1，问题、附件、entry_ref身份索引与链接、追加审计、幂等和审核原生回执同事务。错因当前正文统一在原题Markdown，entry_ref只保存id/question_id；旧entry仅兼容读取并在serve启动归入原题。普通读使用只读连接，不初始化或恢复。`problem-assets/`保存PA摘要命名的图片与静态SVG，历史引用不自动清理。调度默认在settings，正式Session快照在学习Ledger的session.create payload中；全库备份同时捕获两者和题目文件。完整字段见`AI/problems.md`，Markdown格式见`AI/data.md`。

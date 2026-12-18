@@ -23,7 +23,7 @@ class GateExecutionTests(unittest.TestCase):
             self.assertEqual(Path(direct[direct.index('--out') + 1]), Path(temp) / 'integration-direct')
             self.assertEqual(Path(prefix[prefix.index('--out') + 1]), Path(temp) / 'integration-prefix')
             self.assertIn('--with-prefix', prefix)
-            self.assertTrue({'gateway-unit', 'boxdetect-unit', 'gateway-browser'} <= entries.keys())
+            self.assertTrue({'gateway-unit', 'gateway-browser'} <= entries.keys())
 
     def test_successful_process_with_skipped_dependency_is_not_passed(self):
         self.assertEqual(execution_status(0, 'SKIP 缺少MCP SDK')[0], 'skipped')
@@ -32,13 +32,6 @@ class GateExecutionTests(unittest.TestCase):
         self.assertEqual(execution_status(1, 'SKIP 缺少MCP SDK')[0], 'failed')
         self.assertEqual(execution_status(0, '5 passed, 1 skipped in 1s')[0], 'skipped')
         self.assertEqual(execution_status(0, '# skipped 1')[0], 'skipped')
-
-    def test_dataset_cannot_fall_back_to_local_training_directory(self):
-        with self.assertRaisesRegex(ValueError, '冻结train_dir'):
-            gates('HEAD', dataset='/synthetic/dataset')
-        entries = {name: command for _, name, command in gates('HEAD', dataset='/synthetic/dataset', train_dir='/synthetic/train')}
-        command = entries['e2e-boxdetect']
-        self.assertEqual(command[command.index('--train-dir') + 1], '/synthetic/train')
 
     def test_main_rejects_empty_selections_without_executing_or_reporting_success(self):
         cases = [(['--groups', 'unit', '--only', 'e2e-ai_review'], '没有共同的可执行门禁'),

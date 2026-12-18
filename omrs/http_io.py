@@ -25,8 +25,6 @@ def policy(path, content_type="", legacy_mib=128, json_mib=2):
         return 4096, READ_DEADLINE
     if path.startswith("/api/mcp/"):
         return 16 * 1024, READ_DEADLINE
-    if path.startswith("/boxdetect/"):
-        return 22 * MIB, UPLOAD_DEADLINE
     if path == "/api/uploads/chunk":
         return CHUNK_BYTES, UPLOAD_DEADLINE
     if path == "/api/entry-background":

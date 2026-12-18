@@ -138,3 +138,5 @@
 ## AI 侧栏上下文
 
 题库挂载时经 `domain/ai-context.js::provideAiContext('questions', …)` 登记当前筛选：把筛选芯片文字（搜索、科目、分类、知识点、标记、难度、掌握度、到期等）拼成一条 `filter` 引用（≤200 字），没有筛选时不附带。AI 侧栏的芯片、发送契约与就地动作见 `AI/frontend/assistant.md`「AI 侧栏」。
+
+题库无内容时使用公共空状态与 tray 图标。

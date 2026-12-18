@@ -15,19 +15,19 @@
 | Codex | 完整 | 同上 | 同上 | — |
 | Claude Code Web | 受限（含规划模式） | 用户上传的 `OMRS-source-sanitized-*.zip` | 本地跑全部单测、隔离实例、无头浏览器端到端、截图；写执行说明 | 联网、Git 远端、systemd、生产服务、读取 `错题/` 真实数据和 `AI/logs/` |
 
-生产 Vault 为 `/root/workspace/apps/OMRS`。主站 unit 的 `10-release.conf` 选择源码归档，作业帮网关与框选服务各有独立进程，共用源码别名。用 `systemctl show` 与 `readlink /proc/<PID>/cwd` 核对真实运行目录。
+生产 Vault 为 `/root/workspace/apps/OMRS`。主站 unit 的 `10-release.conf` 选择源码归档，作业帮网关有独立进程，共用源码别名。用 `systemctl show` 与 `readlink /proc/<PID>/cwd` 核对真实运行目录。
 
 主机备份、发布包与回滚资料的 SSD 入口及缺盘拒写见 `AI/environment/artifacts.md`；线上源码根以有效 unit 和进程核验。
 
 当前生产主站为 v2.20.0，提交 `cf2615d0123d122b4ccb866d6ce805fc9f1977be`，运行目录 `/root/workspace/apps/releases/omrs-cf2615d`；上一版 `/root/workspace/apps/releases/omrs-fb29adb` 保留作代码回退。2026-12-18 的完整 Vault 与维护目录快照位于 SSD `/mnt/storage/archives/omrs/releases/OMRS-v220-release-20261218-c83d2e7376bd/vault-before.tar`，SHA-256 见同目录清单；不得用旧快照覆盖上线后的新数据。
 
-主站和网关沿用归档中的 Python 虚拟环境链接，检测解释器为 `/root/omrs-train/.venv/bin/python`。隔离测试使用独立 Chromium，共享 CDP 9222 仅供可信本机隔离上下文。网关私有数据在 `/var/lib/omrs-zuoyebang`，框选私有数据在 `/var/lib/omrs-boxdetect`。
+主站和网关沿用归档中的 Python 虚拟环境链接。隔离测试使用独立 Chromium，共享 CDP 9222 仅供可信本机隔离上下文。网关私有数据在 `/var/lib/omrs-zuoyebang`。
 
-主站 Web 端口 8471，回环 MCP 端口 18472，公网 HTTPS 入口为 `https://home.ruibin-ningh.top:8472`。Nginx 将 `/zuoyebang/` 代理到回环 8745，`/boxdetect/` 由主站连接 18766。业务 API 受鉴权保护，健康端点用于就绪检查。
+主站 Web 端口 8471，回环 MCP 端口 18472，公网 HTTPS 入口为 `https://home.ruibin-ningh.top:8472`。Nginx 将 `/zuoyebang/` 代理到回环 8745。业务 API 受鉴权保护，健康端点用于就绪检查。
 
-生产部署使用 Git 精确归档，沿用当前依赖，不打包未提交的开发改动。功能验证使用临时 Vault 和随机端口；发布前按改动范围从归档执行相关检查。实际切换前检查运行任务与恢复意图，持训练锁停服保全并校验归档，再原子切换源码别名。上线后至少核对三服务真实目录、版本、资源及就绪；完整验收另核对鉴权、原数据库全部业务列及原正文／配置哈希，快速发布按用户指定范围执行。回退保留最新数据。
+生产部署使用 Git 精确归档，沿用当前依赖，不打包未提交的开发改动。功能验证使用临时 Vault 和随机端口；发布前按改动范围从归档执行相关检查。实际切换前检查运行任务与恢复意图，停服保全并校验归档，再原子切换源码别名。上线后至少核对主站与网关真实目录、版本、资源及就绪；完整验收另核对鉴权、原数据库全部业务列及原正文／配置哈希，快速发布按用户指定范围执行。回退保留最新数据。
 
-启动按稳定身份导入只读审核历史并收束旧进程，不能重放业务。发布预检核对有效未终结任务、恢复意图、训练锁及受管操作；已结束的运行记录须结合关联审批的真实状态判断，MCP 与已送审助手提案、待审草稿长期保留，不能因旧期限或调用线程结束而废止。数据库迁移后仍投影全部原列逐表比较；新增列和生命周期变化单独核对，不忽略审批库差异。存在未完成题目／整批标记写入或恢复意图时停止；回退只恢复源码别名和必要的 unit，保留最新 Vault、受管历史、revision及锁。
+启动按稳定身份导入只读审核历史并收束旧进程，不能重放业务。发布预检核对有效未终结任务和恢复意图；已结束的运行记录须结合关联审批的真实状态判断，MCP 与已送审助手提案、待审草稿长期保留，不能因旧期限或调用线程结束而废止。数据库迁移后仍投影全部原列逐表比较；新增列和生命周期变化单独核对，不忽略审批库差异。存在未完成题目／整批标记写入或恢复意图时停止；回退只恢复源码别名和必要的 unit，保留最新 Vault、revision及锁。
 
 A4 字体与打印门禁为 `python3 -m unittest tests.test_export_pdf tests.test_export_fonts tests.smoke_a4_print -q`。用 `tests/e2e/schedule_export.py` 从临时 Vault 验证服务端 PDF 和 HTML 下载，生产控制变量须清除。审核刷新、并排录入、长期待审和审核工作台分别运行 `tests/e2e/ai_review_refresh.py`、`tests/e2e/ai_review_entry.py`、`tests/e2e/ai_review.py`、`tests/e2e/ai_review_workbench.py`，断言见对应前端模块文档。
 
@@ -203,15 +203,11 @@ AI 草稿的开发与浏览器测试使用独立 Git 工作树，服务仍从临
 
 设置页视觉比较可用 `--pages settings --settings-section ai` 定位 AI 识别分区，基线与当前工作区都会先切换到该分区再截图；不传时仍按上次保存的设置分区显示。
 
-## 检测服务运维
-
-本机检测生产服务 `omrs-boxdetect.service` 的资源限制、私有目录与三服务回退，以及受管检测服务的安装登记、候选预检与隔离门禁，见 `AI/environment/boxdetect-service.md`。
-
 ## MCP 隔离验收
 
 `tests/test_mcp_protocol.py` 用官方可选 SDK 启动随机高端口的同进程 Web/MCP，真实读取临时 Vault 并校验原件字节、权限和正式数据不变。`tests/e2e/mcp.py` 先走 `get_question → images[] → get_question_image → ImageContent`，核对 PNG/JPEG/GIF 的 MIME、原始尾数据及学习 Ledger 提交不变，再在同实例打开草稿与 Key 管理页面。SDK 验收不能以 SKIP 代替通过；`tests/test_mcp_http.py` 和 `tests/test_mcp_keys.py` 可在无 SDK 环境验证标准库边界。所有实例移除 `OMRS_SYSTEMD_SERVICE` 与 `OMRS_BOXDETECT_CONTROL`。
 
-视觉脚本的 `--create-stage drafts` 自动注入三份多文字块、公式和合成来源图草稿，基线与当前工作区共用同一份夹具；测试直接访问已授权的本地 `/?unlocked=1` 外壳，避免停在锁屏。
+
 
 草稿 P4 鼠标验收在获取缩放柄坐标前等待来源图片加载，并通过 hover 等平滑滚动稳定与命中检查，随后执行真实拖动；避免布局移动让拖动落到画布外，保存和人工调整断言保持完整。
 
@@ -226,7 +222,7 @@ MCP 扩展闭环由 tests/e2e/mcp_expansion.py 启动真实临时 Web/MCP 服务
 前端审计行为测试为 `tests/app/audit-controllers.test.mjs` 和 `tests/app/audit-identity-uploads.test.mjs`，直接导入当前模块与控制器，覆盖并发裁图、反馈部分失败、旧响应、稳定身份、分块原始字节、业务午夜和历史分页。全部数据合成，浏览器服务只用临时 Vault 和随机高端口，清除 `OMRS_SYSTEMD_SERVICE` 与 `OMRS_BOXDETECT_CONTROL`。
 
 
-统一入口为 `python3 tests/run_gates.py --ref <本次改动基线>`，显式包含 unittest、pytest 风格报告导出、Node、组件浏览器、打印冒烟、全部不依赖外部模型材料的原始 E2E、升级/回退演练、视觉及文档门禁。`--ref` 只用于文档差异与视觉比较；升级用独立的 `--upgrade-ref`（默认 `17d6d84`）保留旧索引和 UID-only Session 语义。结果 JSON 同时记录两种基线。`--only` 按门禁 ID 重跑失败项，结果与每条日志保存在临时目录。真实 ONNX `boxdetect` 需要外部冻结数据与模型，只有传 `--dataset` 才加入，并明确记录缺失原因。
+统一入口为 `python3 tests/run_gates.py --ref <本次改动基线>`，显式包含 unittest、pytest 风格报告导出、Node、组件浏览器、打印冒烟、全部不依赖外部模型材料的原始 E2E、升级/回退演练、视觉及文档门禁。`--ref` 只用于文档差异与视觉比较；升级用独立的 `--upgrade-ref`（默认 `17d6d84`）保留旧索引和 UID-only Session 语义。结果 JSON 同时记录两种基线。`--only` 按门禁 ID 重跑失败项，结果与每条日志保存在临时目录。
 
 助手浏览器实例经 `tests/fixtures/serve_diagnostics.py` 启动同一 CLI，只在临时服务日志记录审核计数异常的 SQLite 类型和消息，不记录请求、正文或凭据，不改变 HTTP 错误响应。`tests/e2e/assistant.py` 的服务日志保留在临时目录 `omrs-ast-server-*.log`，失败时输出对应路径，便于定位首次建库并发错误。
 
@@ -246,7 +242,7 @@ MCP 扩展闭环由 tests/e2e/mcp_expansion.py 启动真实临时 Web/MCP 服务
 
 `env -u OMRS_SYSTEMD_SERVICE -u OMRS_BOXDETECT_CONTROL python3 -m unittest tests.test_question_update tests.test_backup_recovery` 全部使用临时 Vault。题目专项以真实独立 Python 进程在文件替换与 Ledger 提交窗口调用 `os._exit`，验证链头、稳定身份、精确 inode 所有权和同事务回执；没有生产服务或真实数据替身。无法证明无后续事实时正常启动拒绝继续，保留 `.omrs-maintenance/question-updates/`；只读 `content-audit` / `content-recover` 也不抢先执行恢复。
 
-正常 CLI 顺序为目录交换恢复、正式题目写入恢复、配置和逐卡回执、扫描与正文回填、统一审核初始化、助手中断恢复，最后启动工作区扫描及 HTTP 监听。全库备份在捕获前复用同一题目 journal 收束；整库恢复使当前库和备份中的未终结审核许可失效。备份清单不含 `.omrs/sessions.json`，隔离实例里登录过的「记住此设备」会话不会随备份带到别处；`tests/e2e/pwa_login.py` 改写该文件模拟二次验证过期后重启同一端口。具体文件、事实和旧世代规则见 `AI/ledger.md` 与 `AI/backup.md`。
+正常 CLI 顺序为目录交换恢复、正式题目写入恢复、配置、扫描与正文回填、统一审核初始化、助手中断恢复，最后启动工作区扫描及 HTTP 监听。全库备份在捕获前复用同一题目 journal 收束；整库恢复使当前库和备份中的未终结审核许可失效。备份清单不含 `.omrs/sessions.json`，隔离实例里登录过的「记住此设备」会话不会随备份带到别处；`tests/e2e/pwa_login.py` 改写该文件模拟二次验证过期后重启同一端口。具体文件、事实和旧世代规则见 `AI/ledger.md` 与 `AI/backup.md`。
 
 ## 标记整理批次
 
@@ -264,13 +260,9 @@ MCP 扩展闭环由 tests/e2e/mcp_expansion.py 启动真实临时 Web/MCP 服务
 
 ## 门禁入口与隔离
 
-tests/run_gates.py显式包含services组（两服务单测和网关浏览器），E2E 跳过由主脚本调用的纸面、手机录题与空展示板辅助模块，网关联调分别传独立--out并执行直连／前缀。有跳过用例时记为 skipped。空筛选退出 2。摄像头专项独起 Chromium，其余子进程沿用浏览器配置。安装包真实推理和冻结检测材料仍需显式提供；--dataset必须同时传--train-dir，检测入口也拒绝默认训练目录。
+tests/run_gates.py显式包含services组（网关单测和网关浏览器），E2E 跳过由主脚本调用的纸面、手机录题与空展示板辅助模块，网关联调分别传独立--out并执行直连／前缀。有跳过用例时记为 skipped。空筛选退出 2。摄像头专项独起 Chromium，其余子进程沿用浏览器配置。
 
-合成／视觉夹具设置空train_dir与检测地址，只用随机端口。截图由OMRS_E2E_SHOTS分项保存；文档门禁递归检查分册和file::symbol路径。
-
-## AI 框选服务面板隔离验证
-
-同端口接入、迁移和门禁见 `AI/boxdetect.md`；测试用临时数据，去掉生产控制环境变量。
+合成／视觉夹具仅使用临时 Vault 与随机高端口。截图由OMRS_E2E_SHOTS分项保存；文档门禁递归检查分册和file::symbol路径。
 
 ## SVG 派生与隔离验收
 

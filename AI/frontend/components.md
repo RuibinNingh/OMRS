@@ -97,3 +97,5 @@ assets/app/
 ## 掌握度与价值口径
 
 共享浏览器测试新增题目详情的零掌握、独立100%记忆预测、合法零价值以及旧反馈无标记的显示兼容；页面统一使用core/format.js的formatMastery与domain/question/next-review.js的masteryChangeText，不从取整文本反推颜色或阈值。
+
+空状态的默认图标为 tray。图标与组件示例均可独立于业务页面使用。

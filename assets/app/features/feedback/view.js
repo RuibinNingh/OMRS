@@ -118,7 +118,7 @@ function railItem(entry, at, s, env) {
 function rail(s, env) {
   const entries = env.entries;
   if (!entries.length) {
-    return html`<aside class="fbw-rail" data-key="rail" aria-label="题目列表">${empty({ icon: 'inbox', title: env.activeId ? '没有可显示的计划条目' : '还没有待录入的题', hint: env.activeId ? '刷新或选择另一个计划。' : '选择一个 Session，或点「添加行」手动录入。', compact: true })}</aside>`;
+    return html`<aside class="fbw-rail" data-key="rail" aria-label="题目列表">${empty({ icon: 'tray', title: env.activeId ? '没有可显示的计划条目' : '还没有待录入的题', hint: env.activeId ? '刷新或选择另一个计划。' : '选择一个 Session，或点「添加行」手动录入。', compact: true })}</aside>`;
   }
   return html`<aside class="fbw-rail" data-key="rail" aria-label="题目列表"><ol class="fbw-rail__list">${each(entries, railKey, (entry, i) => railItem(entry, i, s, env))}</ol></aside>`;
 }
