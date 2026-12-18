@@ -155,6 +155,21 @@ def main():
                 check('附图完成后删除分享暂存', left == 0)
                 page.screenshot(path=os.path.join(os.environ.get('OMRS_PREVIEW_DIR', work), 'pwa-share-m.png'))
 
+                # 混合批次仅一张可用，不能因部分成功而清空分享暂存。
+                page.evaluate("""() => {
+                  const form = Object.assign(document.createElement('form'), { method: 'POST', action: '/share-target', enctype: 'multipart/form-data' });
+                  const input = Object.assign(document.createElement('input'), { type: 'file', name: 'files', multiple: true });
+                  const files = new DataTransfer();
+                  const url = document.createElement('canvas').toDataURL();
+                  const png = Uint8Array.from(atob(url.split(',')[1]), c => c.charCodeAt(0));
+                  files.items.add(new File([png], '可用.png', { type: 'image/png' }));
+                  files.items.add(new File(['broken'], '损坏.png', { type: 'image/png' }));
+                  input.files = files.files; form.append(input); document.body.append(form); form.submit();
+                }""")
+                partial = wait(page, "() => document.querySelector('#entry-notice')?.textContent.includes('分享图片未全部附上') && document.querySelectorAll('.ast-attachment').length === 1")
+                left = page.evaluate("async () => (await (await caches.open('omrs-share')).keys()).length")
+                check('部分附图时保留本批分享暂存并提示补选', partial and left == 2)
+
                 # 离线：导航回退到离线页
                 local.set_offline(True)
                 try:

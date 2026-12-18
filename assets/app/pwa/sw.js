@@ -4,7 +4,7 @@
  * - /assets/_v/<版本>/ 内容寻址地址缓存优先，只存同源 ok 响应；出现新版本时清掉旧版本条目。
  * - 系统分享（POST /share-target）在这里拦截：图片暂存 Cache Storage，303 跳 /?unlocked=1#/create?shared=<id> 由页面附到 AI 侧栏。
  */
-const VERSION = '2.20.0-1';
+const VERSION = '3.0.0-1';
 const SHELL = `omrs-shell-${VERSION}`;
 const ASSETS = 'omrs-assets';
 const SHARE = 'omrs-share';

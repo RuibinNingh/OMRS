@@ -14,6 +14,6 @@ export async function receiveShare(attach, notice) {
     }));
     if (!files.length) throw new Error();
     if (await attach(files)) await Promise.all(keys.map(key => cache.delete(key)));
-    else notice.textContent = '未能附上分享的图片，请检查设置后重新选图。';
+    else notice.textContent = '分享图片未全部附上，请检查设置和附件后补选。';
   } catch { notice.textContent = '未收到可用的分享图片，请重新选图。'; }
 }

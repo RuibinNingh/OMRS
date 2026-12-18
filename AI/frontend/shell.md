@@ -36,7 +36,7 @@ assets/
 
 **加载约定：**
 - 锁屏入口内联既有 OMRS SVG favicon，避免浏览器额外请求不存在的默认图标；工作台继续复用原图标文件。
-- PWA：入口与工作台 的 `<head>` 链接公开的 `/manifest.webmanifest`（名称「OMRS 错题重构系统」、`start_url /?source=pwa`、`display standalone`、深色 `#141311` 底与 192／512／maskable 图标，另有「今日复习」「拍照上传」「作业帮搜题」三个快捷方式，对应手机的三条主路径）。只在安全上下文（HTTPS 或 localhost）注册 `/sw.js`，HTTP 局域网访问没有 SW 和安装能力，其余照常。SW 导航只走网络、断网回退 `/offline`；只缓存 `/assets/_v/` 内容寻址资产，HTML 与 `/api/` 不缓存；系统分享经 SW 暂存后跳转录入页，附图到 AI 侧栏后清除暂存。桌面图标启动且会话有效时由服务端直接交接进工作台。
+- PWA：入口与工作台 的 `<head>` 链接公开的 `/manifest.webmanifest`（名称「OMRS 错题重构系统」、`start_url /?source=pwa`、`display standalone`、深色 `#141311` 底与 192／512／maskable 图标，另有「今日复习」「拍照上传」「作业帮搜题」三个快捷方式，对应手机的三条主路径）。只在安全上下文（HTTPS 或 localhost）注册 `/sw.js`，HTTP 局域网访问没有 SW 和安装能力，其余照常。SW 导航只走网络、断网回退 `/offline`；预缓存离线页和 192 像素图标，按需缓存 `/assets/_v/` 内容寻址资产，工作台 HTML 与 `/api/` 不缓存；系统分享经 SW 暂存后跳转录入页，全部附到 AI 侧栏后清除暂存，未全部附上时提示补选。桌面图标启动且会话有效时由服务端直接交接进工作台。
 - `<head>` 先运行 `assets/app/theme-boot.js` 读取主题、密度、侧栏与图片反色偏好；随后加载本地字体、`tokens.css`、`index.css` 和 KaTeX 脚本。`index.css` 用 `@layer` 引入 KaTeX 样式、基础样式、组件、领域与页面样式。
 - 页面底部仅以 `<script type="module">` 加载 `assets/app/main.js`。它安装共享组件，创建外壳和页面路由，连接领域服务，先进入当前 hash 页面，再并行读取初始标签、统计与 Session；详见 `AI/frontend/architecture.md` §2。
 - 题目 Markdown 的 HTML 由 `domain/question/markdown.js` 统一生成，`domain/question/qview.css` 提供题面块与换行样式；普通换行默认逐行显示，空行仍分段。题库显示设置可显式切回简略模式，测试见 `tests/app/question.test.mjs`。
@@ -100,10 +100,10 @@ assets/
 
 ## 整屏工作台布局（`.is-workbench`）
 
-多栏工作台按页面契约启用整屏布局：
+录入页的 AI 录入与快速录入共用文档滚动，附件交给侧栏。多栏工作台按页面契约启用整屏布局。
 
 1. 外壳（`assets/app/shell.js`）按页面登记表的 `workbench` 字段给 `.content` 切 `.is-workbench` 类，由各页契约登记：
-   `questions` / `feedback` / `create` / `board` / `instant` / `assistant` / `ai-review`。
+   `questions` / `feedback` / `zuoyebang` / `board` / `instant` / `assistant` / `ai-review` / `problems`。
 2. `assets/app/styles/shell.css` 在大于 1160px 时让 `.content.is-workbench` 变成
    `height:100dvh; overflow:hidden` 的 flex 列（保留 `100vh` 回退），`.topbar` 不收缩，`.panel.active` 拿走剩余高度。
 3. 各页把自己的滚动容器标成 `flex:1; min-height:0; overflow-y:auto`。
@@ -114,7 +114,6 @@ assets/
 |---|---|---|
 | 题目库 | `.qlb` → `.qlb-card` → `.qlb-body`（`features/questions/questions.css`） | `.qlb-main` 里的表格 / 画廊、`.qlb-drawer` |
 | 反馈录入 | `.fb-work`（`grid-template-rows:minmax(0,1fr)`） | `.fb-rail` / `.fb-stage` / `.fb-panel` 三栏独立 |
-| 录入题目 | `#create-app` | AI 录入和快速录入在同一页面滚动，侧栏接收附件 |
 | 展示板 | `.brd` → `.brd-main` → `.brd-work` | 板列表、纸面桌面、题目面板各自滚动 |
 | 即时练习 | `.inst-work`（`features/instant/instant.css`） | `.inst-main` / `.inst-queue__list` |
 | 作业帮 | `.zyb-workspace`（`features/zuoyebang/zyb.css`） | 大于1160px时整卷工作区统一纵向滚动；窄屏使用文档滚动 |

@@ -62,15 +62,17 @@ export function createDock({ doc, router, bus, attach }) {
     if (!ctrl || !D.open) return false;
     if (fresh && text && send && (ctrl.S.msgs || ctrl.S.liveRun)) await ctrl.newConv();
     if (text && send) { const sent = await ctrl.send(text); if (D.open) ctrl.focusInput(); return sent; }
+    let complete = true;
     if (files) {
-      await ctrl.addFiles(files);
-      if (D.ctrl !== ctrl || !ctrl.S.attachments.length) return false;
+      const added = await ctrl.addFiles(files);
+      if (D.ctrl !== ctrl || !added) return false;
+      complete = added === files.length;
     }
     const input = body.querySelector('#ast-input');
     if (files) ctrl.prefill(text); // 首次绘制可能还没创建输入框。
     else if (input && text) { input.value = text; input.dispatchEvent(new Event('input', { bubbles: true })); }
     ctrl.focusInput();
-    return true;
+    return complete;
   }
   function close() {
     if (!D.open) return;

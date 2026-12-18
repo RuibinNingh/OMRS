@@ -307,7 +307,7 @@ Windows 路径分支以独立 `lstat` 的真实文件身份与打开后的 `fsta
 | `ai_restrict_tags` | bool | 「AI 自动识别」是否把相关知识点限定在「已有分类 ∪ 已有知识点」内（默认 `true`，见设置页开关） |
 | `entry_background` | object | 入口锁屏背景的脱敏配置：`mode` 为 `black-hole` 或 `custom`，`style` 当前为 `gaussian-blur`，`blur_px` 为 0–32，`asset` 只含当前媒体的 opaque id、kind、mime、bytes；不返回服务器路径 |
 
-配置持久化在 `错题/.omrs/config.json`。`ai_*` 键供 AI 识别使用，按用途模型为空时回退到 `ai_model`；`ai_restrict_tags` 缺失按 `true` 处理，`ai_thinking` 缺失按 `false` 处理，提交非布尔值返回 400。旧录入配置键在读取时过滤。AI 与收件箱配置保存即生效；`allow_external` 仍需重启服务才改变监听地址。
+配置持久化在 `错题/.omrs/config.json`。`ai_*` 键供 AI 识别使用，按用途模型为空时回退到 `ai_model`；`ai_restrict_tags` 缺失按 `true` 处理，`ai_thinking` 缺失按 `false` 处理，提交非布尔值返回 400。旧录入配置键在读取时过滤。AI 配置保存即生效；`allow_external` 仍需重启服务才改变监听地址。
 
 `agent_*` 键（AI 助手）的含义见 `AI/agent.md` §2：GET 不回显 `agent_api_key`，只返回 `agent_api_key_configured`；POST 可带 `clear_agent_api_key:true`；`agent_max_output_tokens` 缺省为 10240，只接受 1–65536 的整数，越界或类型不符返回 400；`agent_compat` 取值、开关类型不合法或模型名填 `faux` 时返回 400。
 
@@ -333,7 +333,7 @@ Windows 路径分支以独立 `lstat` 的真实文件身份与打开后的 `fsta
 服务端是白名单静态路由：除 `/`、`/index.html`、`/assets/` 和明确 API 端点外，其余路径返回 404，不透传仓库文件；API 响应不主动设置跨域读取头。
 
 ### `/manifest.webmanifest`、`/sw.js`、`/offline`、`/pwa/icon-*.png`、`POST /share-target`
-PWA 公开资源，未登录可读，内容取自 `assets/app/pwa/` 固定文件：manifest（`start_url /?source=pwa`、`display standalone`、`share_target` 以 multipart 把 `files` 发到 `/share-target`）、Service Worker（`no-cache`，`Service-Worker-Allowed: /`）、离线提示页与 192/512/maskable 512 图标。`POST /share-target` 正常由 SW 在浏览器内拦截；SW 未接管时服务端不读正文，303 到 `/m?shared=unavailable`。缓存策略见 `AI/frontend/shell.md`。
+PWA 公开资源，未登录可读，内容取自 `assets/app/pwa/` 固定文件：manifest（`start_url /?source=pwa`、`display standalone`、`share_target` 以 multipart 把 `files` 发到 `/share-target`）、Service Worker（`no-cache`，`Service-Worker-Allowed: /`）、离线提示页与 192/512/maskable 512 图标。`POST /share-target` 正常由 SW 在浏览器内拦截；SW 未接管时服务端不读正文，303 到 `/?unlocked=1#/create?shared=unavailable`。缓存策略见 `AI/frontend/shell.md`。
 
 ---
 

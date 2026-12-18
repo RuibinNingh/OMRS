@@ -23,7 +23,7 @@ export const page = {
       if (!alive || !ready || !files.length) return false;
       notice.textContent = '';
       const ok = await askAi('请把这些题录成草稿', { files, send: false });
-      if (!ok) notice.textContent = '未能附图，请检查图片或助手设置。';
+      if (!ok) notice.textContent = '图片未全部附上，请检查图片或助手设置。';
       return ok;
     }
     function paste(event) {

@@ -33,7 +33,7 @@ def launch_browser(p):
 
 PAGES = {"dashboard": ("仪表盘", False), "data": ("数据复盘", False), "questions": ("题目库", True),
          "board": ("展示板", True), "catalog": ("目录", False), "schedule": ("复习调度", False),
-         "instant": ("即时练习", True), "feedback": ("反馈录入", True), "create": ("录入题目", True),
+         "instant": ("即时练习", True), "feedback": ("反馈录入", True), "create": ("录入题目", False),
          "ai-review": ("审核中心", True), "history": ("历史记录", False), "reports": ("报告", False), "settings": ("设置", False)}
 STATE = """() => ({ hash: location.hash, title: document.getElementById('topbar-title').textContent,
   docTitle: document.title, panel: document.querySelector('.content > .panel.active')?.id,
@@ -196,8 +196,8 @@ def run_mobile(browser, base, results):
     page.wait_for_selector('.capture-sheet [data-go="zuoyebang"]')
     options = page.locator('.capture-sheet [data-go]').evaluate_all("els => els.map(e => e.dataset.go)")
     page.tap('.capture-sheet [data-go="zuoyebang"]')
-    results.append(("手机：「拍照」给出收件箱上传、作业帮、完整录入，选作业帮进入搜题页",
-                    options == ["/m", "zuoyebang", "create"] and settle(page, "location.hash === '#/zuoyebang'"), str(options)))
+    results.append(("手机：「拍照」给出录入题目与作业帮，选作业帮进入搜题页",
+                    options == ["create", "zuoyebang"] and settle(page, "location.hash === '#/zuoyebang'"), str(options)))
     page.evaluate("window.__omrs.router.go('board')")
     hint = page.evaluate("[document.getElementById('mobile-hint').hidden, document.getElementById('mobile-hint').textContent]")
     page.evaluate("window.__omrs.router.go('dashboard')")

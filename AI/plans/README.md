@@ -128,7 +128,7 @@ AI/plans/<计划名>/
 
 | 计划 | 状态 | 说明 |
 |---|---|---|
-| `ai-entry-only/` | 实现中 | 录入只留AI录入与快速录入；下线收件箱、训练、标注与框选服务；作业帮只连官方服务、网关移出仓库；生产无用图片清理；执行者Codex／Hermes完整模式，见progress.md |
+| `ai-entry-only/` | v3.0.0 仓库完成，生产 H1–H4 待授权 | 录入只留AI录入与快速录入；下线收件箱、训练、标注与框选服务；作业帮只连官方服务、网关移出仓库；生产无用图片清理；执行者Codex／Hermes完整模式，见progress.md |
 | `ux-pwa-redesign/` | P1–P4 已部署 v2.20.0，Android 真机验收待用户 | 长期登录、PWA、作业帮原生搜题、AI 侧栏与导航重组、手机底部导航；见 progress.md |
 | `mastery-value/` | 已交付并推送，生产已升级v2.18.1 | 恢复掌握度、池内基础价值与三页改版；原验收及后续发布事实见 progress.md |
 | `adaptive-schedule/` | 已发布 v2.17.0 并推送 GitHub | 双层调度：记忆层与执行层、今日推荐页面与全站回忆口径；执行者Codex完整模式，见progress.md |
@@ -147,7 +147,7 @@ AI/plans/<计划名>/
 | `frontend-rearch/` | P0–P8、终检及部署已完成 | 前端架构、设计系统与 UI；后续清理已在 v1.28.1 完成，详见 `frontend-rearch/progress.md` |
 | `ai-draft/` | P1–P4 已完成并部署 v1.30.0 | 主 AI 聊天录题、草稿审核入库、框选与独立训练任务；执行结果与发布状态见 `ai-draft/progress.md` |
 | `box-detect/` | 已完成并部署v1.32.0 | 训练、内容评测、复核面板及服务启停／模型显式应用与回退已交付，见progress.md |
-| `boxdetect-service/` | 已完成并部署 v2.7.0 | 源码 00b44d8、4cef0fe，发布 6f38c87 已推main；三服务同仓、原模型保持，18组隔离和49项生产检查通过 |
+| `boxdetect-service/` | 已完成并部署 v2.7.0，v3.0.0 移除 | 源码 00b44d8、4cef0fe，发布 6f38c87 已推main；三服务同仓、原模型保持，18组隔离和49项生产检查通过 |
 | `v2.0.0/` | P0–P7 本地实现与隔离门禁完成，已部署 | 审核、录入、助手、练习与用量；真机、真实供应商及人工计时仍待验收，见 `v2.0.0/progress.md` |
 | `mcp-integration/` | 扩展及后续维护已部署至 v2.3.6 | 工具说明与录题规范、网页确认及安全导出；当前状态与外部验收限制见 `mcp-integration/progress.md` |
 | `history-redesign/` | 已部署 v2.1.0，随 ba6501b 发布 | 学习与变更 / 系统运行分区时间线、真实 MCP 调用与草稿入库双向关联，见 `history-redesign/progress.md` |
@@ -155,7 +155,7 @@ AI/plans/<计划名>/
 | `mcp-review-sessions/` | 已部署v2.2.1并推送GitHub | 正式调度创建、查询增强及v2.2.1；执行者Codex完整模式，见progress.md |
 | `ai-review-center/` | 已部署v2.3.0并推送GitHub | 统一 MCP/助手业务写审核、草稿迁入和安全正式改题；执行者Codex完整模式，见progress.md |
 | `zuoyebang/` | 已完成v2.4.1并部署 | 作业帮账号、实时摄像头、图片搜题、1080完整后端渲染与核对入库；执行者Codex完整模式，见progress.md |
-| `zuoyebang-service/` | 已同仓部署v2.5.0并推GitHub | 同仓网关、Key与来源IP审计及OMRS本地／外部连接；执行者Codex完整模式，见progress.md |
+| `zuoyebang-service/` | 已同仓部署v2.5.0，v3.0.0 仅保留客户端 | 同仓网关、Key与来源IP审计及OMRS本地／外部连接；执行者Codex完整模式，见progress.md |
 | `zuoyebang-search-ui/` | 已合入main、部署v2.6.0并推GitHub | 取图搜题／候选自动预览与状态服务面板合并；14组隔离及43项生产检查通过，执行者Codex完整模式，见progress.md |
 | `omrs-full-review/` | 检查完成，17项发现已登记 | 文档、仓库卫生、适度安全与全功能链路；原始失败及补验均保留，见 `omrs-full-review/progress.md` |
 | `omrs-maintenance/` | 本地维护完成，来源限制保留 | 承接全面检查R01–R17；Codex主代理及三个子代理，完整模式；见 `omrs-maintenance/progress.md` |

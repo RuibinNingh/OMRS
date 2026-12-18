@@ -101,12 +101,12 @@
 | 项 | 值 |
 |---|---|
 | 项目名 | OMRS（Obsidian Mistake Reconstruction System）|
-| 当前版本 | v2.20.0 |
+| 当前版本 | v3.0.0 |
 | 类型 | 个人错题本，Markdown + 本地 HTTP 服务 |
 | 后端入口 | `omrs_engine.py` |
 | 前端文件 | `omrs_dashboard.html`（结构）+ `assets/app/`（原生 ES Module：设计 token、UI 组件、domain 层及各页面 `features/`）+ `assets/vendor/`（本地字体与 KaTeX）|
 | 数据目录 | 结构化数据在 `错题/.omrs/`；生成的 AI 报告在 `错题/report/` |
-| 依赖边界 | 核心 Python 运行路径无强制第三方库；图片优化可选 Pillow 或 `jpegtran`。作业帮按 `requirements-zuoyebang.txt` 可选安装 Pillow、Segno、Playwright 和 Chromium。前端无构建依赖，字体、KaTeX与作业帮后端MathJax3在 `assets/vendor/`；AI 识别与外部材料按配置使用网络。|
+| 依赖边界 | 核心 Python 运行路径无强制第三方库；图片优化可选 Pillow 或 `jpegtran`。作业帮按 `requirements-zuoyebang.txt` 可选安装 Pillow、Playwright 和 Chromium。前端无构建依赖，字体、KaTeX与作业帮后端MathJax3在 `assets/vendor/`；AI 识别与外部材料按配置使用网络。|
 
 ---
 
@@ -131,7 +131,7 @@
 | `question-svg.md` | 题目静态 SVG、双栏规范、不可覆盖附件、审核与 AI 派生图 |
 | `ledger.md` | 不可变提交链、投影缓存、历史修正与迁移边界 |
 | `board.md` | 展示板引用模型、版面设置、打印与纸面记录 |
-| `zuoyebang.md` | 作业帮网关搜题、原图题框、1080完整后端渲染／原像素裁图、保真提取与幂等入库 |
+| `zuoyebang.md` | 作业帮官方服务搜题、原图题框、1080完整后端渲染／原像素裁图、保真提取与幂等入库 |
 | `zuoyebang-service.md` | 官方服务、密钥配置、目标校验与请求预算 |
 | `frontend/zuoyebang.md` | 独立整卷工作台：原图、题框、逐题候选、预览、刷新与核对入库 |
 | `labels.md` | 用户标记定义、YAML、投影与可选调度加成 |

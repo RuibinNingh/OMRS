@@ -178,7 +178,8 @@ export function createController(root, opts = {}) {
   function notifyAttachment(message) { toast(message, { kind: 'error' }); }
   async function addFiles(files) {
     const list = [...(files || [])];
-    if (!list.length) return;
+    if (!list.length) return 0;
+    const added = [];
     const generation = S.attachmentGeneration;
     const accepted = list.slice(0, Math.max(0, MAX_ATTACHMENTS - S.attachments.length - S.pendingFiles));
     if (accepted.length !== list.length) notifyAttachment('一次最多 6 张');
@@ -187,7 +188,10 @@ export function createController(root, opts = {}) {
     for (const file of accepted) {
       try {
         const image = await prepareImageFile(file);
-        if (S.alive && generation === S.attachmentGeneration) S.attachments.push(image);
+        if (S.alive && generation === S.attachmentGeneration) {
+          S.attachments.push(image);
+          added.push(image);
+        }
       } catch (error) {
         if (S.alive && generation === S.attachmentGeneration) notifyAttachment(error.message || '图片读取失败');
       } finally {
@@ -195,6 +199,8 @@ export function createController(root, opts = {}) {
       }
     }
     schedule();
+    // 只计算本批仍在输入框中的图片，已有附件不能代表新分享已成功。
+    return added.filter(image => S.attachments.includes(image)).length;
   }
   async function send(text) {
     if (S.permissionBusy) return false;

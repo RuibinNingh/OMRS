@@ -67,7 +67,7 @@ assets/app/
 - 助手用量归约仍是页面自身的纯逻辑，`tests/app/assistant.test.mjs` 验证请求去重、重放与缺失字段；`tests/e2e/assistant_usage.py` 用隔离 Vault 和假模型验证圆环切换、持久偏好与检查器。
 - 助手历史的单次展开由 `tests/app/assistant-history.test.mjs` 验证跨页自动续读、重复点击、失败断点重试及切换/卸载失效；`tests/e2e/audit_identity.py` 在临时 Vault、随机端口与真实浏览器上一次点击读完 1212 条事件，并覆盖浅/深色、1440/390px 的入口遮挡与横溢。可设 `OMRS_ASSISTANT_HISTORY_SHOTS` 保存展开前后截图；该路径不接真实模型或生产题库。
 - `tests/e2e/assistant_responses.py` 用临时 Vault、随机端口和真实合成 HTTP 模型服务，从设置保存 OpenAI（Responses），验证连接测试、图片输入、摘要 opt-in、空终态工具续轮、终态清空摘要时保留完成项、分段补齐与去重、Markdown 标题、刷新重放、稳定缓存键与原生输入前缀。检查器 TPS 按真实输出回执及生成区间核对，新增诊断每轮仅一条且不含正文、密钥或加密内容。合成供应商按前缀回报缓存，断言界面统计；此结果不代表生产模型缓存命中。不使用 FauxClient 或真实模型密钥；设 `OMRS_RESPONSES_SCREENSHOTS` 可输出双主题、桌面/手机截图。
-- 录入页的可搜索建议由 `ui/combobox` 绑定到原生输入框，卸载时释放 body 浮层和窗口监听；`tests/e2e/create.py` 验证建议框键盘退出、AI 结果与人工编辑及图片版本之间的隔离。
+- 录入页的可搜索建议由 `ui/combobox` 绑定到原生输入框，卸载时释放 body 浮层和窗口监听；`tests/e2e/create.py` 验证桌面和手机的助手启用提示、选图预填、发送、审核跳转与快速录入保存。`tests/e2e/shell_router.py` 核对手机拍照菜单的录入、作业帮两项及搜题跳转。
 - 历史页通过 `domain/history.js` 分批读取 Ledger 摘要与独立 MCP 运行记录，按需读取各区详情；`tests/e2e/history.py` 覆盖 240 条以上跨页加载、撤销状态与读取失败保留列表，`tests/e2e/runtime_history.py` 在临时 Web + MCP 服务上覆盖真实调用、筛选竞争、人工入库双向关联、轮询与手机返回。调用详情通过 `domain/drafts.js` 的 `openDraft` 复用草稿导航，页面之间不直接依赖。
 - 跨页共用的按钮走外壳登记的全局动作 `app.*`（创建、侧栏折叠、手机抽屉、重新扫描，见 `AI/frontend/shell.md`）；页面自己的动作用页面 id 作命名空间。
 - 外壳在每次进入页面时统一处理：顶栏标题、`document.title`（「页面名 · OMRS」）、侧栏 `.active` 与 `aria-current="page"`、`.panel.active`、`.content.is-workbench`、快捷键作用域、关闭手机抽屉，并在 bus 上发 `page:change`。
@@ -78,7 +78,7 @@ assets/app/
 
 `tests/e2e/schedule.py` 按新计划编号和题目行数验证生成后的跳转，核对暂停后提交入口和 A4 HTML 离线打印。模板单双栏、打印媒体与缩放由 `tests/smoke_a4_print.py` 验证，契约见 `AI/export.md`。
 
-`tests/e2e/zuoyebang_service.py` 验证服务切换后不沿用旧账号观察。摄像头及上传取图独立于网关连接；失败时仍可保留本地原图，但搜题按钮保持禁用，不向旧服务发送搜题请求。
+`tests/e2e/zuoyebang_service.py` 验证官方地址只读、调用 Key 保存与清除、连接测试和状态反馈。摄像头及上传取图独立于服务连接。
 
 ## 4. core 模块
 
@@ -141,7 +141,7 @@ assets/app/
 
 WebGL场景、公式atlas、原参考图与压缩静态图放在 `assets/vendor/entry-*`，按需加载；第三方Three.js代码不进入应用分层门禁。匿名仅允许四份确切vendor资源及上述两份入口JS，其他应用模块仍鉴权。锁屏HTML与文本可协商gzip。`tests/bench_web_load.py` 测工作台，`tests/bench_entry_load.py` 单独测入口；两者均用临时Vault和真实Chromium模拟网络，耗时不设固定门禁。入口专项同时记录真实PIN输入、浏览器进程CPU、实际绘制帧、像素和贴图预算；软件WebGL不能推导实体设备耗电。
 
-PWA 的 `assets/app/pwa/sw.js` 只缓存 `/offline` 与 `/assets/_v/` 内容寻址资产，见新版本即清旧版本条目；导航只走网络，HTML 与 `/api/` 不进缓存。`tests/e2e/pwa_login.py` 验证缓存边界、离线页、可安装性、分享目标与长期登录。
+PWA 的 `assets/app/pwa/sw.js` 预缓存 `/offline` 与 192 像素图标，按需缓存 `/assets/_v/` 内容寻址资产，系统分享图片单独暂存至成功附图或过期清理，见新版本即清旧版本条目；导航只走网络，HTML 与 `/api/` 不进缓存。`tests/e2e/pwa_login.py` 验证缓存边界、离线页、可安装性、分享目标与长期登录，覆盖混合好图与坏图时保留分享暂存。
 
 ## 8. 审核中心、草稿与录入页状态
 

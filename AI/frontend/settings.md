@@ -1,7 +1,7 @@
 # 前端：设置页
 
 > **速查**
-> - 职责：外观、访问与安全、AI 识别、AI 助手、作业帮服务、数据与存储、服务与运行八分区
+> - 职责：外观、访问与安全、AI 识别、AI 助手、作业帮服务、数据与存储、服务与运行七分区
 > - 入口：`assets/app/features/settings/index.js`，挂载根 `omrs_dashboard.html` 的 `#st-app`
 > - 不变量：重启只认新的 `instance_id`；只改免 PIN 网段不重启；AI Key 不回显；外观键名保持兼容
 > - 必跑测试：`tests/app/settings.test.mjs`、`tests/app/reauth.test.mjs`、`tests/app/entry-quality.test.mjs`、`tests/app/settings-logs.test.mjs`、`tests/e2e/settings.py`、`tests/e2e/entry_quality.py`、`tests/e2e/settings_logs.py`、`tests/e2e/mcp.py`、`tests/e2e/pwa_login.py`、`tests/test_source_export.py`、`tests/test_log_export.py`

@@ -39,7 +39,7 @@
 | 题目、反馈、配置、认证与备份写入 | `AI/api/mutations.md` |
 | 调度、导出与展示板 | `AI/api/boards.md` |
 | 作业帮、草稿与 MCP | `AI/api/extensions.md` |
-| 作业帮网关配置、原图／题框、搜题、完整长图与录入 | `AI/zuoyebang.md`、`AI/zuoyebang-service.md` |
+| 作业帮官方服务 Key、原图／题框、搜题、完整长图与录入 | `AI/zuoyebang.md`、`AI/zuoyebang-service.md` |
 | 全库备份、恢复协议与回退 | `AI/backup.md` |
 | 运行／AI 请求日志清单与选中文件 ZIP | `AI/api/queries.md`、`AI/api/mutations.md` |
 | 内置助手、持久事件与分页 | `AI/agent.md` |

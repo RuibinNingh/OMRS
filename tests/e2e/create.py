@@ -44,6 +44,12 @@ def run(browser, width):
         assert page.input_value('#ast-input') == '请把这些题录成草稿'
         assert not page.locator('.ast-user').count()
         shot(page, f'create-attach-{width}.png')
+        # 已有附件时拒绝损坏的新图，不能把旧附件当作本批成功。
+        page.click('[data-action="assistant.dockClose"]')
+        page.set_input_files('#entry-images', {'name': '坏图.png', 'mimeType': 'image/png', 'buffer': b'broken'})
+        page.wait_for_function("document.querySelector('#entry-notice').textContent.includes('未全部附上')")
+        assert page.locator('#ai-dock .ast-attachment').count() == 1
+        assert page.input_value('#ast-input') == '请把这些题录成草稿'
         page.click('[data-action="assistant.send"]')
         page.wait_for_selector('#entry-pending .entry-item', state='attached')
         assert '待审核草稿 · 1' in page.inner_text('#entry-pending')
@@ -52,6 +58,13 @@ def run(browser, width):
         page.wait_for_url('**#/ai-review?draft=*')
         page.wait_for_selector('.drf-review-workspace')
         open_app(page, base, 'create')
+        page.locator('#cr-question').evaluate("""(el, bytes) => {
+          const data = new DataTransfer();
+          data.items.add(new File([new Uint8Array(bytes)], '题目.png', {type: 'image/png'}));
+          el.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+        }""", list(png()))
+        page.wait_for_selector('#cr-q-images .crw-thumb')
+        assert not page.locator('#ai-dock').is_visible()
         page.fill('#cr-subject', '数学')
         page.fill('#cr-category', '函数')
         page.fill('#cr-question', '求函数的定义域')
