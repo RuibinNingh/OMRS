@@ -5,6 +5,8 @@
 - [2026-12-18_ux-pwa-redesign-p3p4](2026-12-18_ux-pwa-redesign-p3p4.md)：两级导航、命令面板、AI 侧栏与手机底栏（v2.20.0）
 - [2026-12-18_ux-pwa-redesign-p1](2026-12-18_ux-pwa-redesign-p1.md)：长期登录、设备管理、二次验证与 PWA（v2.20.0）
 - [2026-12-18_ux-pwa-redesign-deploy](2026-12-18_ux-pwa-redesign-deploy.md)：UI 便捷性重设计与 PWA v2.20.0 生产部署
+- [2026-12-18_ai-entry-only-plan](2026-12-18_ai-entry-only-plan.md)：录入收敛为 AI 录入：规划
+- [2026-12-18_ai-entry-only-plan-2](2026-12-18_ai-entry-only-plan-2.md)：录入收敛计划：补充生产图片清理
 - [2026-12-17_ux-pwa-redesign](2026-12-17_ux-pwa-redesign.md)：UI 便捷性重设计与 PWA 规划
 - [2026-12-17_ux-pwa-redesign-p2](2026-12-17_ux-pwa-redesign-p2.md)：作业帮原生搜题体验与 AI 结果确认（v2.20.0）
 - [2026-12-17_ai-review-workbench](2026-12-17_ai-review-workbench.md)：审核中心工作台重设计
