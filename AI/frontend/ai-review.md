@@ -4,8 +4,8 @@
 > - 职责：统一 MCP 与内置助手业务写入审核、操作记录、人工修订与完整 AI 草稿编辑
 > - 入口：`assets/app/features/ai-review/`；导航与当前状态服务 `assets/app/domain/ai-review.js`
 > - 不变量：状态由服务端拥有；只审批当前 revision；未保存输入不被刷新覆盖；只显示业务写；历史项只读
-> - 必跑测试：`tests/app/ai-review.test.mjs`、`tests/app/ai-review-workbench.test.mjs`、`tests/e2e/ai_review_workbench.py`、`tests/e2e/ai_review.py`、`tests/e2e/assistant_review.py`、`tests/e2e/drafts.py`、`tests/e2e/drafts_blocks.py`、`tests/e2e/drafts_p4.py`、`tests/e2e/ai_review_entry.py`、前端纪律与浏览器门禁
-> - 相关：`AI/ai-review.md`、`AI/drafts.md`、`AI/frontend/assistant.md`、`AI/frontend/records.md`
+> - 必跑测试：`tests/e2e/entry_jobs.py`（自动录入面板）、`tests/app/ai-review.test.mjs`、`tests/app/ai-review-workbench.test.mjs`、`tests/e2e/ai_review_workbench.py`、`tests/e2e/ai_review.py`、`tests/e2e/assistant_review.py`、`tests/e2e/drafts.py`、`tests/e2e/drafts_blocks.py`、`tests/e2e/drafts_p4.py`、`tests/e2e/ai_review_entry.py`、前端纪律与浏览器门禁
+> - 相关：`AI/ai-review.md`、`AI/drafts.md`、`AI/entry.md`、`AI/frontend/assistant.md`、`AI/frontend/records.md`
 
 ## 页面与公共队列
 
@@ -14,6 +14,12 @@
 队列待审项提供独立复选框，队列头部提供选择已加载项，批量工具栏提供当前筛选全选。全选一次读取服务端身份与revision快照；跨页及自动刷新保留已选版本，新提交不会自动加入，切换筛选会清空选择。待框选草稿不能勾选；全选默认排除待审展示板操作，这些操作可手动加入并核对后果。队列操作摘要仅显示目标、分类、影响数量与字段名，不返回完整私人正文。
 
 `operation-meta.js`按服务端工具定义同意按钮和核对提示：新题入库、正文／知识点／标记修改、移动／停用／恢复、问题／错因／附件、整批标记、复习计划、反馈、展示板和分类。标记预览列出添加与移除；问题状态使用中文，错因展示发生日期及来源说明。操作编号、请求身份和完整追溯信息收在可展开区域，展开状态在刷新期间保持。
+
+## 自动录入
+
+来源筛选含「自动录入」，草稿来源标签与列表、详情页眉都显示「自动录入」。待审核视图的队列顶部由 `entry-view.js::entryTasksView` 显示录入任务：只列排队、处理中与失败项，标出当前步骤（截取原图、渲染题目、识别文字、生成草稿）或错误原因；失败项提供「重试」「忽略」，调用 `/api/entry/retry|dismiss`。完成的项直接以草稿出现在「新题录入」组。任务随队列每 2.5 秒刷新，读取失败不影响审核队列。
+
+自动录入草稿的详情顶部是 `entryPanel`：左侧为作业帮题框截取的原图截图（可放大），右侧列出该题全部候选并标出当前，标题经 `domain/zuoyebang-title.js` 渲染公式且不加载图片；画框题只说明按原图截取、需补答案。点其它候选调用 `/api/entry/switch`（带当前 revision，有未保存修改时先提示保存），后台进行中按钮锁定并显示步骤，完成后自动重读草稿；人工改过的节被保留时提示「题目有人工修改，保留原内容」。失败原位显示并可重试。规则见 `AI/entry.md`。
 
 ## 批量同意
 

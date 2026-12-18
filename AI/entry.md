@@ -4,8 +4,8 @@
 > - 职责：作业帮选题后按固定步骤生成待审核草稿；审核时换候选
 > - 入口：`omrs/entry_jobs.py`（任务与执行器）、`omrs/http/entry.py`（`/api/entry/*`）、`omrs/cli.py`（启动恢复）
 > - 不变量：只建草稿不写题库；同一搜题位置或同一画框只录一次；任务完成与草稿创建同一事务
-> - 必跑测试：`tests/test_entry_jobs.py`
-> - 相关：`AI/drafts.md`、`AI/zuoyebang.md`、`AI/api/extensions.md`、`AI/data/storage.md`
+> - 必跑测试：`tests/test_entry_jobs.py`、`tests/e2e/entry_jobs.py`
+> - 相关：`AI/drafts.md`、`AI/zuoyebang.md`、`AI/frontend/zuoyebang.md`、`AI/frontend/ai-review.md`、`AI/api/extensions.md`、`AI/data/storage.md`
 
 ## 1. 流程
 
@@ -30,7 +30,7 @@
 
 ## 3. 换候选
 
-`/api/entry/switch` 需带草稿当前 revision，候选必须属于同一位置。后台重新渲染、提取后按题目、答案两节替换：某节有块被人工改过（`draft_manual_edits` 的 `block:<id>`），整节保留原块；否则整节换成新内容。完成后 revision 加 1，录入项结果的 `kept_sections` 列出被保留的节。草稿已入库或丢弃时，换候选项失败并说明原因。
+`/api/entry/switch` 需带草稿当前 revision，候选必须属于同一位置。后台重新渲染、提取后按题目、答案两节替换：某节有块被人工改过（`draft_manual_edits` 的 `block:<id>`），整节保留原块；否则整节换成新内容。完成后 revision 加 1，录入项结果的 `kept_sections` 列出被保留的节。来源图换成原图截图、新候选渲染图，以及保留的块仍引用的旧图；旧候选其余渲染图解除关联（文件按草稿清理规则处理）。草稿已入库或丢弃时，换候选项失败并说明原因。
 
 ## 4. 状态、幂等与恢复
 

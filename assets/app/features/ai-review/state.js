@@ -6,7 +6,7 @@ export const STATUS_LABELS = Object.freeze({ pending_confirmation: '待审核', 
   expired: '已过期', conflict: '有冲突', failure: '失败', failed: '失败', interrupted: '已中断',
   invalidated: '已失效', approved: '已批准，等待执行', cancelled: '已中止', partial: '部分成功', recorded: '已记录', unchanged: '无实际变更' });
 export const reviewStatus = item => STATUS_LABELS[item?.status] || item?.status || '未知状态';
-export const sourceLabel = item => ({ mcp: 'MCP', agent: 'AI 助手', legacy: '旧草稿' })[item?.source || item?.source_channel] || '来源未确认';
+export const sourceLabel = item => ({ mcp: 'MCP', agent: 'AI 助手', entry: '自动录入', legacy: '旧草稿' })[item?.source || item?.source_channel] || '来源未确认';
 export const isPending = item => item?.kind === 'operation' && !item.history_readonly && ['pending_confirmation', 'pending'].includes(item.status);
 export const itemLabel = item => item?.label || (item?.kind === 'draft' ? '新题草稿' : item?.tool) || 'AI 写操作';
 export const itemSummary = item => item?.summary || item?.preview?.summary || '';

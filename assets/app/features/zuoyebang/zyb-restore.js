@@ -1,4 +1,4 @@
-/** 刷新恢复原图、题框、逐候选人工内容与在途作业；每次读取都校验挂载代次。 */
+/** 刷新恢复原图、题框、勾选与画框、已加入录入的题与在途作业；每次读取都校验挂载代次。 */
 import { bindCard, searchRegions } from './zyb-state.js';
 export const WORKSPACE_KEY = 'omrs-zuoyebang-workspace';
 
@@ -13,7 +13,8 @@ export async function restoreWorkspace(state, { read, current }) {
   Object.assign(state, { search, selected: Number.isInteger(saved.selected) ? saved.selected : null,
     sourceMode: saved.sourceMode === 'camera' ? 'camera' : 'upload',
     region: Number.isInteger(saved.region) ? saved.region : null, boxes: saved.boxes || {},
-    drafts: saved.drafts || {}, renderIds: saved.renderIds || {}, savedLocations: saved.savedLocations || {} });
+    drafts: saved.drafts || {}, renderIds: saved.renderIds || {}, savedLocations: saved.savedLocations || {},
+    picked: saved.picked || {}, drawn: Array.isArray(saved.drawn) ? saved.drawn : [], choices: saved.choices || {}, entered: saved.entered || {} });
   if (!searchRegions(state).some(row => row.index === state.region)) state.region = searchRegions(state)[0]?.index ?? null;
   if (record) {
     bindCard(state, record);

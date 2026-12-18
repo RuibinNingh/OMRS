@@ -1,4 +1,4 @@
-/** 独立作业帮页面：取图搜题、逐题选结果、加入错题本前确认 AI 识别结果。 */
+/** 独立作业帮页面：取图搜题、逐题看结果、勾选或画框后加入录入，草稿在审核中心确认。 */
 const onControl = event => !!event?.target?.closest?.('button, a[href], [role="button"], summary, input, textarea, select');
 import { createZuoyebang } from './zyb.js';
 import { provideAiContext } from '../../domain/ai-context.js';
@@ -18,7 +18,12 @@ export const page = {
     zybPrev: () => workspace?.prev(),
     zybPick: () => workspace?.pick(),
     zybRetake: () => workspace?.retake(),
-    zybKeep: () => workspace?.keep(),
+    zybCheck: ({ el }) => workspace?.check(el.dataset.arg, el.checked),
+    zybPickAll: () => workspace?.pickAll(),
+    zybPickCurrent: () => workspace?.pickCurrent(),
+    zybDraw: () => workspace?.draw(),
+    zybUndraw: ({ arg }) => workspace?.undraw(arg),
+    zybSubmit: () => workspace?.submit(),
     zybBoxes: ({ el }) => workspace?.boxes(el.checked),
     zybAdjust: () => workspace?.adjust(),
     zybCamera: () => workspace?.camera(),
@@ -33,26 +38,18 @@ export const page = {
     zybSelect: ({ arg }) => workspace?.select(arg),
     zybRender: () => workspace?.render(),
     zybRegenerate: () => workspace?.regenerate(),
-    zybExtract: () => workspace?.extract(),
     zybReview: () => workspace?.review(),
-    zybCloseReview: () => workspace?.closeReview(),
     zybRole: ({ arg }) => workspace?.role(arg),
     zybZoom: ({ arg }) => workspace?.zoom(arg),
     zybHtml: ({ arg }) => workspace?.html(arg),
     zybExpand: ({ arg }) => workspace?.expand(arg),
-    zybMode: ({ arg }) => workspace?.mode(arg),
-    zybTextView: ({ arg }) => workspace?.textView(arg),
-    zybLabels: ({ el }) => workspace?.labels(el),
-    zybCommit: () => workspace?.commit(),
     zybHistory: ({ arg }) => workspace?.history(arg),
-    zybBoard: ({ el, event }) => workspace?.board(el, event?.shiftKey),
-    zybOpen: () => workspace?.open(),
   },
-  // 桌面快捷键：←/→ 切题，1–9 选第几个结果，Enter 加入错题本（焦点在按钮上时让按钮自己处理）。
+  // 桌面快捷键：←/→ 切题，1–9 选第几个结果，Enter 加入录入（焦点在按钮上时让按钮自己处理）。
   keys: {
     arrowleft: () => (workspace ? workspace.prev() : false),
     arrowright: () => (workspace ? workspace.next() : false),
     ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => [String(n), () => (workspace ? workspace.nth(n - 1) : false)])),
-    enter: event => (workspace?.canReview() && !onControl(event) ? workspace.review() : false),
+    enter: event => (workspace?.canSubmit() && !onControl(event) ? workspace.submit() : false),
   },
 };

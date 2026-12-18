@@ -1,11 +1,11 @@
 # 作业帮搜题与保真录入
 
 > **速查**
-> - 职责：独立网关搜题、候选、后端完整长图、AI 保真提取与幂等创建
+> - 职责：官方服务搜题、候选、后端完整长图、AI 保真提取；自动录入的作业函数
 > - 入口：`omrs/zuoyebang/`、`omrs/http/zuoyebang.py`；页面见 `AI/frontend/zuoyebang.md`
 > - 不变量：题干答案按候选绑定；候选题目/答案各一张1080像素完整图，原图裁切保持实际像素；失败保留来源；凭据不进入响应或日志
 > - 必跑测试：`tests/test_zuoyebang.py`、`tests/test_zuoyebang_render.py`、`tests/test_zuoyebang_svg.py`、`tests/test_zuoyebang_geometry.py`、`tests/app/create-zyb.test.mjs`、`tests/e2e/zuoyebang.py`
-> - 相关：`AI/api.md`、`AI/security.md`、`AI/data/storage.md`、`AI/ledger.md`
+> - 相关：`AI/entry.md`、`AI/api.md`、`AI/security.md`、`AI/data/storage.md`、`AI/ledger.md`
 
 ## 1. 服务与账号
 
@@ -53,9 +53,9 @@ AI 复用 extract_region、judge=True 和现有识别配置；每个角色一次
 
 ## 4. 创建与恢复
 
-用户点「加入错题本」后在「确认 AI 识别结果」窗核对并主动创建；首次打开尚无识别结果的题卡会启动既有提取任务，暂存关闭保留草稿并允许后台识别继续。在途识别以窗口中央「识别中」提示，完成或失败后移除，不阻挡人工表单。客户端提交 render_id、人工表单和两区 mode/text，服务端契约不随窗口布局改变。图片由后端读取不可变 PNG，不接受外部 HTML/路径。空答案使用 none，非空答案不可隐式丢弃，文本要求非空。
+作业帮页不再直接入库：用户勾选题目后提交录入任务，后台依次调用本模块的 `render_source`、`render`、`extract` 生成草稿，审核中心确认后才写题库，流程见 `AI/entry.md`。`/api/zuoyebang/commit` 路由已移除；`omrs/zuoyebang/commit.py` 只为旧版本留下的创建预留保留恢复与回执读取，下一版本删除（见 `AI/optimization.md`）。
 
-核对正文支持各区独立的预览／源码切换，预览复用现有Markdown与KaTeX。两种显示将正文中的图片引用缩写为编号占位符，编辑时保留占位符会还原真实原文；切换显示不改变mode或编辑版本。前端草稿只持久化真实text和显示偏好view，提交仍只含mode/text，服务器契约不增加字段。正式内容不从显示占位符生成，已入库源码只读；交互与恢复规则见 `AI/frontend/zuoyebang.md`。
+以下为旧版页内入库的存量行为，仅用于读取和恢复已有记录：
 
 首次提交冻结内容摘要、UID/question_id/路径和日期，复用 CreationOperation 产物校验与 Ledger op_results 回执；其它录入入口跳过作业帮预留 UID。中断重试用同一身份，已有回执直接复用；不同内容重试返回409并保留首次内容，浏览器可从记录恢复。正式提交为 question.create，actor=zuoyebang，内部来源 _inbox.zuoyebang_render_id 关联渲染。
 
@@ -77,7 +77,6 @@ AI 复用 extract_region、judge=True 和现有识别配置；每个角色一次
 | `GET /api/zuoyebang/record` | `?id=search-…或render-…`；候选摘要、image/regions/rotation或渲染/images/extraction/创建预留和回执，不返回 source |
 | `GET /api/zuoyebang/history` | 最近30份搜索及渲染的状态、尺寸、摘要与时间 |
 | `GET /api/zuoyebang/image` | `?id=render-…&role=question或answer` 返回PNG；`?id=search-…&role=source`返回原图或无EXIF方向预览，实际MIME；均核对SHA、private/no-store |
-| `POST /api/zuoyebang/commit` | `{render_id,form:{subject,category,difficulty,related_tags,labels,cause},sections:{question:{mode,text},answer:{mode,text}}}`；返回身份、图片名、commit_id、reused |
 
 source的region_index须存在于搜索记录，null允许显式整图范围；省略bounds时使用该位置的有效bounds，未取得有效范围返回400。坐标字段必须有限数值且在原图内。
 

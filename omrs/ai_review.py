@@ -507,7 +507,7 @@ def _options(options):
         raise ReviewError('invalid_request', 'limit 必须为 1–100，offset 必须非负') from None
     if options.get('view', 'pending') not in ('pending', 'records'):
         raise ReviewError('invalid_request', '审核视图不正确')
-    if options.get('source', '') not in ('', 'agent', 'mcp', 'legacy') or options.get('type', '') not in ('', *set(TYPES.values())):
+    if options.get('source', '') not in ('', 'agent', 'mcp', 'legacy', 'entry') or options.get('type', '') not in ('', *set(TYPES.values())):
         raise ReviewError('invalid_request', '来源或操作类型不正确')
     status = options.get('status', '')
     if status and status not in (*ACTIVE, *TERMINAL, 'failure', 'done', 'discarded', 'review', 'cropping'):

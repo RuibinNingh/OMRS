@@ -22,7 +22,6 @@ ROUTES = {
     ('GET', '/api/zuoyebang/history'): '_zuoyebang_get',
     ('GET', '/api/zuoyebang/image'): '_zuoyebang_get',
     ('POST', '/api/zuoyebang/jobs'): '_zuoyebang_post',
-    ('POST', '/api/zuoyebang/commit'): '_zuoyebang_post',
     ('GET', '/api/entry/items'): '_entry_get',
     ('GET', '/api/entry/candidates'): '_entry_get',
     ('POST', '/api/entry/submit'): '_entry_post',

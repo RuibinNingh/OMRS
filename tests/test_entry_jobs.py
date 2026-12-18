@@ -226,6 +226,12 @@ class EntryJobsTest(unittest.TestCase):
         self.assertEqual(after["blocks"][1]["text"], "答案文字")
         item = entry_jobs.list_items(self.vault, draft_id=draft_id)[0]
         self.assertEqual(item["result"]["kept_sections"], ["题目"])
+        # 来源图：原图截图 + 保留的旧题图 + 新候选的答案渲染；旧候选的答案图不再关联。
+        old_answer = draft["blocks"][1]["image_sha"]
+        shas = [image["sha256"] for image in after["source_images"]]
+        self.assertEqual(shas[0], draft["entry"]["crop_sha"])
+        self.assertIn(question["image_sha"] if question.get("image_sha") else shas[0], shas)
+        self.assertNotIn(old_answer, shas)
         with self.assertRaisesRegex(ValueError, "已经在使用"):
             entry_jobs.switch(self.vault, draft_id, after["revision"], 2)
 

@@ -31,7 +31,7 @@ def gates(ref, *, upgrade_ref='17d6d84', out=None):
         ('ui','contrast',[py,'tests/check_contrast.py']),
     ]
     for path in sorted((ROOT/'tests/e2e').glob('*.py')):
-        if path.stem in {'board_empty', 'zuoyebang_mobile', 'zuoyebang_paper'}:
+        if path.stem in {'board_empty', 'entry_review', 'zuoyebang_mobile', 'zuoyebang_paper'}:
             continue  # 由 E2E 脚本调用的辅助模块，没有独立验收入口。
         command = [py,str(path.relative_to(ROOT))]
         result.append(('e2e','e2e-'+path.stem,command))

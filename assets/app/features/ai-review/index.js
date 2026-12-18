@@ -1,5 +1,7 @@
 /** 审核中心控制器：服务器拥有操作状态，本地表单独立保存并保护未提交修改。 */
 import { morph } from '../../core/dom.js';
+import { get, post } from '../../core/api.js';
+import { activeEntry } from './entry-view.js';
 import { requestId } from '../../core/request-id.js';
 import { confirm, dialog } from '../../ui/dialog.js';
 import { openMenu } from '../../ui/menu.js';
@@ -100,6 +102,12 @@ export function createReviewController(root, ctx, options = {}) {
       rows = mergePage(rows, out.items || []); offset = out.next_offset || 0;
     } while (!more && out.has_more && rows.length < target && offset > 0);
     if (!alive || mine !== listRequest) return false;
+    if (!more) {
+      // 录入任务读取失败不影响审核队列；保留上次结果。
+      const tasks = await get('/api/entry/items');
+      if (!alive || mine !== listRequest) return false;
+      if (tasks.ok) s.entryTasks = activeEntry(tasks.data?.items);
+    }
     s.loaded = true; s.loadingMore = false;
     if (out.ok) { s.items = more ? mergePage(s.items, rows) : rows; s.hasMore = Boolean(out.has_more); s.nextOffset = out.next_offset || 0; s.listError = ''; }
     else s.listError = out.error;
@@ -276,6 +284,12 @@ export function createReviewController(root, ctx, options = {}) {
     labelField, labelCross, labelRevert, labelRevertConfirm, labelPage(page) { s.labelPage = Math.max(0, Number(page) || 0); paint(); },
     refresh: async () => { if (batchBusy(s.batch)) return; await load(); await refreshReviewCounts(); if (draft) await draft.reload(); else if (s.selectedId && !s.dirty) await readDetail(s.selectedId, { refresh: true }); },
     retry: () => { if (!s.dirty) void readDetail(s.selectedId, { refresh: Boolean(s.item) }); }, more: () => load(true),
+    async entryTask(kind, id) {
+      const out = await post(`/api/entry/${kind}`, { id });
+      if (!alive) return;
+      if (!out.ok) toast(`${kind === 'retry' ? '重试' : '忽略'}失败：${out.error?.message || '请求失败'}`, { kind: 'danger' });
+      await load(); draft?.entryRefresh?.();
+    },
     back() { s.mobileDetail = false; paint(); root.querySelector(`.arv-row[data-arg="${CSS.escape(s.selectedId || '')}"]`)?.focus(); },
     edit() { s.editing = !s.editing; paint(); },
     step, fieldEdit(key) { s.fieldEditing = s.fieldEditing === key ? null : key; paint(); root.querySelector(`.arv-change[data-field="${CSS.escape(key)}"] .arv-change-edit :is(textarea, input, select)`)?.focus(); },
@@ -296,6 +310,7 @@ export function reviewActions(current) {
     batchRun: () => current()?.batch.run(), batchCancel: () => current()?.batch.cancel(), batchAcknowledge: ({ el }) => current()?.batch.acknowledge(el.checked),
     draftQueueMenu: ({ el }) => current()?.maintenance(el),
     refresh: () => current()?.refresh(), retry: () => current()?.retry(), open: ({ arg }) => current()?.select(arg),
+    entryRetry: ({ arg }) => current()?.entryTask('retry', arg), entryDismiss: ({ arg }) => current()?.entryTask('dismiss', arg),
     choose: async ({ el }) => { await current()?.select(el.value); if (current()) el.value = current().state.selectedId || ''; }, toggleQueue: () => current()?.toggleQueue(),
     view: ({ arg }) => current()?.filter('view', arg), source: ({ value }) => current()?.filter('source', value),
     type: ({ value }) => current()?.filter('type', value), status: ({ value }) => current()?.filter('status', value), range: ({ value }) => current()?.filter('range', value),

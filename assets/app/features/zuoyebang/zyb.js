@@ -1,30 +1,19 @@
-/** 作业帮工作区控制器：取图即搜、自动显示首题结果；异步操作绑定来源，后台任务离页后仍可恢复。 */
+/** 作业帮工作区控制器：取图即搜、自动显示首题结果；勾选或画框后提交录入任务，后台生成草稿在审核中心确认。 */
 import { get, post } from '../../core/api.js';
 import { uploadImage } from '../../core/uploads.js';
 import { render, morph } from '../../core/dom.js';
 
 import { bindFileDrop } from '../../ui/filedrop.js';
-import { createCombobox } from '../../ui/combobox.js';
 import { confirm } from '../../ui/dialog.js';
 import { openImageViewer } from '../../ui/image-viewer.js';
-import { openCreateLabelPicker } from '../../domain/labels/index.js';
-import { boardQuickAdd } from '../../domain/board/index.js';
-import { reloadData } from '../../domain/data.js';
-import { notifyHistoryChanged } from '../../domain/history.js';
-import { viewQ } from '../../domain/question/index.js';
-import { loadTaxonomy, mergeTaxonomy } from '../../domain/taxonomy.js';
-import { itemsOf } from '../../domain/items.js';
-import { suggestions, mergeClassification } from '../../domain/create-form.js';
 import { createCamera } from './zyb-camera.js';
 import { createAccountMenu } from './zyb-account.js';
 import { sameService } from '../../domain/zuoyebang-service.js';
-import { newZybState, bindCard, bindSearch, stashCard, canRegenerate, bindRegeneratedCard, searchRegions, regionBounds, candidateKey, extractionSnapshot, mergeExtraction, commitPayload } from './zyb-state.js';
+import { newZybState, bindCard, bindSearch, stashCard, canRegenerate, bindRegeneratedCard, searchRegions, regionBounds, candidateKey, regionKey, drawnKey, pickable, entryItems } from './zyb-state.js';
 import * as view from './zyb-view.js';
 
 import { createPaper } from './zyb-paper.js';
 import { restoreWorkspace, WORKSPACE_KEY as KEY } from './zyb-restore.js';
-import { editSource, toggleTextView } from './zyb-text.js';
-import { createRecognitionDialog } from './zyb-dialog.js';
 const S = newZybState();
 let jobContext = null;
 let revision = 0, resumeActive = null;
@@ -49,7 +38,8 @@ export function createZuoyebang(root, ctx) {
   function remember() {
     stashCard(S);
     try { sessionStorage.setItem(KEY, JSON.stringify({ render_id: S.render?.id, search_id: S.search?.id, selected: S.selected, sourceMode: S.sourceMode,
-      region: S.region, boxes: S.boxes, drafts: S.drafts, renderIds: S.renderIds, savedLocations: S.savedLocations, form: S.form, labels: S.labels, sections: S.sections, versions: S.versions, dirty: S.dirty, job: S.job, jobContext })); }
+      region: S.region, boxes: S.boxes, drafts: S.drafts, renderIds: S.renderIds, savedLocations: S.savedLocations,
+      picked: S.picked, drawn: S.drawn, choices: S.choices, entered: S.entered, job: S.job, jobContext })); }
     catch (_error) { /* 存储不可用时仍保留当前会话的工作区。 */ }
   }
   function status(message, error = false) { S.message = message; S.error = error; paint(); }
@@ -60,7 +50,7 @@ export function createZuoyebang(root, ctx) {
     workspace.classList.toggle('is-camera', cameraActive);
     for (const [id, renderView] of [['account', view.accountView], ['toolbar', view.toolbarView], ['camera-controls', view.cameraView], ['upload', view.uploadView],
       ['source-modes', view.sourceModesView], ['source-preview', view.sourcePreviewView], ['paste', view.pasteView],
-      ['paper-tools', view.paperToolsView], ['queue', view.queueView], ['candidates', view.candidatesView], ['preview', view.previewView], ['confirm', view.confirmView], ['history', view.historyView], ['result', view.resultView]]) {
+      ['paper-tools', view.paperToolsView], ['queue', view.queueView], ['candidates', view.candidatesView], ['preview', view.previewView], ['confirm', view.confirmView], ['history', view.historyView]]) {
       morph(host.querySelector(`#zyb-${id}`), renderView(S));
     }
     const node = host.querySelector('#zyb-status');
@@ -73,7 +63,6 @@ export function createZuoyebang(root, ctx) {
     host.querySelector('.zyb-input').classList.toggle('has-image', !!S.file || !!S.search?.image);
     host.querySelector('#zyb-paper').hidden = !S.search?.image || cameraActive;
     paper.paint();
-    recognition.paint();
     const zone = host.querySelector('#zyb-upload [data-filedrop]');
     if (zone && !drops.has(zone)) { drops.add(zone); bindFileDrop(zone, files => pick(files[0]), () => status('请选择 JPG、PNG 或 WebP 图片', true)); }
   }
@@ -160,7 +149,7 @@ export function createZuoyebang(root, ctx) {
   const renderChanged = () => jobContext?.render && (jobContext.render.search_id !== S.search?.id || jobContext.render.candidate_index !== S.selected);
   async function startJob(type, payload) {
     const token = revision;
-    S.busy = type; remember(); status({ search: '作业帮正在搜题…', render: '正在生成题目与完整答案预览…', extract: 'AI 正在识别题目与完整答案…', source: '正在保留原题图片…' }[type]);
+    S.busy = type; remember(); status({ search: '作业帮正在搜题…', render: '正在生成题目与完整答案预览…', source: '正在保留原题图片…' }[type]);
     try {
       const result = need(await post('/api/zuoyebang/jobs', { type, ...payload }));
       if (token !== revision) return;
@@ -186,22 +175,18 @@ export function createZuoyebang(root, ctx) {
     if (job.type === 'render' && renderChanged()) { jobContext = null; await renderSelected(); return; }
     if (job.status === 'failed') { jobContext = null; remember(); status(job.error, true); void refresh(); return; }
     const record = job.result;
-    if (job.type === 'search') { bindSearch(S, record); status(record.candidates.length ? `找到 ${searchRegions(S).length} 道题，已打开第 1 题的搜索结果` : '没有找到匹配题目，可按试卷原图加入错题本'); }
+    if (job.type === 'search') {
+      bindSearch(S, record);
+      if (!record.candidates.length && !searchRegions(S).some(row => row.bounds)) S.drawing = !!record.image;
+      status(record.candidates.length ? `找到 ${searchRegions(S).length} 道题，勾选要录入的题后点「加入录入」` : '没有找到匹配题目，请在原图上画框选出要录入的题');
+    }
     else if (job.type === 'render' || job.type === 'source') {
       if (jobContext?.regenerate) {
         if (bindRegeneratedCard(S, record, jobContext.regenerate)) status('手机预览已生成，人工编辑已保留，请核对题目与答案');
-      } else { bindCard(S, record); status(S.result ? '这道题已在错题本中' : '与原题一致就点「加入错题本」，不一致可换一个结果'); }
-    }
-    else if (job.type === 'extract') {
-      const snapshot = jobContext?.extraction || extractionSnapshot(S);
-      if (mergeExtraction(S, record, snapshot)) {
-        if (record.classification && jobContext?.form) S.form = mergeClassification(S.form, record.classification, { baseline: jobContext.form });
-        const failures = Object.values(record.extraction).filter(part => part.status === 'failed').length;
-        status(failures ? `${failures} 项提取失败，完整图片已保留；可重试或人工核对后按图片录入` : '识别完成，请核对保存方式、正文与科目分类', failures > 0);
-      }
+      } else { bindCard(S, record); status(S.result ? '这道题已在错题本中' : S.entered[regionKey(S.region)] ? '这道题已加入录入，可在审核中心确认' : '与原题一致就勾选并加入录入，不一致可换一个结果'); }
     }
     jobContext = null; remember(); void refresh();
-    if (job.type === 'search') void autoPick();
+    if (job.type === 'search') { if (!await autoSubmit()) void autoPick(); }
   }
   /** 搜题完成后像原生搜题一样直接展示第一道有结果的题，不必先点题框和候选。 */
   async function autoPick() {
@@ -209,6 +194,61 @@ export function createZuoyebang(root, ctx) {
     const rows = searchRegions(S), first = rows.find(row => row.candidate_indices?.length) || rows[0];
     if (first) await region(first.index);
   }
+  /** 只有一道题且有结果时跳过选择，直接加入录入。 */
+  async function autoSubmit() {
+    const rows = searchRegions(S);
+    if (rows.length !== 1 || !rows[0].candidate_indices?.length || S.drawn.length) return false;
+    S.picked = { [regionKey(rows[0].index)]: true };
+    await submit({ single: true });
+    void autoPick();
+    return true;
+  }
+  function check(key, checked) {
+    if (S.busy || S.job || S.submitting || S.entered[key]) return;
+    const [kind, value] = String(key).split(':');
+    if (kind === 'loc' && !pickable(S, Number(value))) return;
+    if (kind === 'box' && !S.drawn.some(box => box.id === value)) return;
+    S.picked = { ...S.picked, [key]: checked ?? !S.picked[key] };
+    remember(); paint();
+  }
+  function pickAll() {
+    if (S.busy || S.job || S.submitting) return;
+    const rows = searchRegions(S).filter(row => pickable(S, row.index) && !S.entered[regionKey(row.index)]);
+    const all = rows.every(row => S.picked[regionKey(row.index)]);
+    const picked = { ...S.picked };
+    rows.forEach(row => { picked[regionKey(row.index)] = !all; });
+    S.picked = picked; remember(); paint();
+  }
+  function draw() {
+    if (S.busy || S.job || !S.search?.image) return;
+    S.drawing = !S.drawing; S.adjusting = false; if (S.drawing) S.showBoxes = true;
+    remember(); paint();
+  }
+  function undraw(id) {
+    if (S.busy || S.job || S.submitting || S.entered[drawnKey(id)]) return;
+    S.drawn = S.drawn.filter(box => box.id !== id);
+    const picked = { ...S.picked }; delete picked[drawnKey(id)]; S.picked = picked;
+    remember(); paint();
+  }
+  async function submit({ single = false } = {}) {
+    if (S.busy || S.job || S.submitting || !S.search) return;
+    const rows = entryItems(S).filter(row => !S.entered[row.key]);
+    if (!rows.length) { status('请先勾选要录入的题', true); return; }
+    const token = revision, search = S.search.id;
+    S.submitting = true; paint();
+    try {
+      const result = need(await post('/api/entry/submit', { search_id: search, items: rows.map(row => row.item) }));
+      if (token !== revision || S.search?.id !== search) return;
+      const entered = { ...S.entered }, picked = { ...S.picked };
+      rows.forEach((row, i) => { entered[row.key] = result.items[i]?.id || true; delete picked[row.key]; });
+      S.entered = entered; S.picked = picked; S.drawing = false;
+      ctx.bus?.emit?.('entry:submitted', result);
+      remember();
+      status(single ? '只有一道题，已直接加入录入；草稿生成后在审核中心确认' : `已加入录入 ${rows.length} 道，草稿生成后在审核中心确认${result.created < rows.length ? `（${rows.length - result.created} 道此前已加入）` : ''}`);
+    } catch (error) { if (token === revision) status(`${error.message}；勾选已保留，可重试`, true); }
+    finally { S.submitting = false; paint(); }
+  }
+  function openReview() { ctx.router.go('ai-review?type=draft'); }
   function step(delta) {
     const rows = searchRegions(S), at = rows.findIndex(row => row.index === S.region);
     if (rows.length) void region(rows[(at + delta + rows.length) % rows.length].index);
@@ -245,7 +285,7 @@ export function createZuoyebang(root, ctx) {
     stashCard(S);
     if (!alive || !entered || token !== revision || request !== selectionRequest || entry !== entryEpoch) return;
     S.region = Number(S.search.candidates.find(candidate => candidate.index === index).location);
-    S.selected = index; S.render = null; S.result = null; S.dirty = false; S.role = 'question'; S.showHtml = false;
+    S.selected = index; S.choices = { ...S.choices, [S.region]: index }; S.render = null; S.result = null; S.dirty = false; S.role = 'question'; S.showHtml = false;
     if (S.busy === 'render' || S.job?.type === 'render') {
       const retryPoll = !S.busy;
       S.busy = 'render'; remember(); status('已切换候选，正在准备所选题目的预览…');
@@ -295,35 +335,8 @@ export function createZuoyebang(root, ctx) {
     if (!S.busy && !S.job) { revision += 1; await cachedCard(regionBounds(S)); }
     remember(); paint();
   }
-  async function keep() {
-    if (S.busy || S.job || !S.search?.image) return;
-    const image = S.search.image, bounds = regionBounds(S) || (S.region == null ? { x: 0, y: 0, width: image.width, height: image.height } : null);
-    if (!bounds) return;
-    stashCard(S); S.adjusting = false; S.selected = null; S.render = null; S.result = null; S.dirty = false;
-    revision += 1;
-    if (await cachedCard(bounds)) return;
-    if (!alive || !entered) return;
-    await startJob('source', { search_id: S.search.id, region_index: S.region, bounds });
-  }
-  async function extract() {
-    if (S.busy || !S.render || S.result) return;
-    jobContext = { extraction: extractionSnapshot(S), form: { ...S.form } };
-    await startJob('extract', { render_id: S.render.id });
-  }
   function openSettings() { accountMenu.close(); ctx.router.go('settings?section=zuoyebang'); }
   const account = openSettings, login = openSettings; // 旧 action 入口不再操作账号。
-  async function commit() {
-    if (S.busy || S.result) return;
-    let payload;
-    try { payload = commitPayload(S); } catch (error) { status(error.message, true); return; }
-    S.busy = 'commit'; paint();
-    try {
-      const result = need(await post('/api/zuoyebang/commit', payload, { timeout: 120000 }));
-      S.result = result; S.dirty = false; if (S.search && S.region != null) S.savedLocations[S.region] = result.uid; remember(); status(`${result.uid} 已加入错题本`);
-      notifyHistoryChanged(); void reloadData(); ctx.bus.emit('catalog:reload');
-    } catch (error) { status(`${error.message}；原题与当前编辑已保留，可重试`, true); }
-    finally { S.busy = ''; paint(); }
-  }
   async function openHistory(identity) {
     if (S.busy || S.job || !await discardEdits()) return;
     const token = ++revision;
@@ -343,18 +356,6 @@ export function createZuoyebang(root, ctx) {
       S.role = 'question'; remember(); status('已恢复保存的来源与核对记录');
     } catch (error) { status(error.message, true); }
   }
-  function onInput(event) {
-    if (S.result || S.busy === 'commit') return;
-    const { target } = event, role = target.dataset.zybText, field = target.dataset.zybField;
-    if (role && S.sections[role]) { if (!editSource(S.sections[role], target.value)) return; S.versions[role] += 1; }
-    else if (field && Object.hasOwn(S.form, field)) S.form[field] = target.value;
-    else return;
-    S.dirty = true; remember();
-  }
-
-  const combobox = createCombobox(host, { options(kind) { const data = mergeTaxonomy(suggestions(itemsOf(ctx.store.get().data))); return kind === 'category' ? data.categoriesBySubject[S.form.subject] || [] : kind === 'tags' ? data.tags : data.subjects; }, onSelect: input => onInput({ target: input }) });
-  const recognition = createRecognitionDialog(host, S, { extract, commit, remember, closeSuggestions: () => combobox.close() });
-  host.addEventListener('input', onInput);
   document.addEventListener('paste', onPaste, true);
   paint();
   async function enter() {
@@ -362,38 +363,33 @@ export function createZuoyebang(root, ctx) {
     const entry = ++entryEpoch, token = revision;
     const current = () => alive && entered && entry === entryEpoch && token === revision;
     if (!S.fileUrl && S.file) S.fileUrl = URL.createObjectURL(S.file);
-    await refresh(); void loadTaxonomy();
+    await refresh();
     if (!current()) return;
     if (!S.render && !S.search) {
       try { jobContext = await restoreWorkspace(S, { current, read: async id => need(await get(`/api/zuoyebang/record?id=${encodeURIComponent(id)}`)).record }); }
       catch (error) { if (current()) status(`保存的来源无法读取：${error.message}`, true); }
     }
     if (!current()) return;
-    paint(); recognition.restore(); if (S.job) { S.busy = S.job.type; void poll(); }
+    paint(); if (S.job) { S.busy = S.job.type; void poll(); }
     else if (!S.render) void renderSelected();
   }
-  function leave() { recognition.close(true); entered = false; entryEpoch += 1; inputRequest += 1; if (S.busy === 'capture') S.busy = ''; accountMenu.close(); camera.stop(); clearTimeout(timer); combobox.close(); remember(); }
+  function leave() { entered = false; entryEpoch += 1; inputRequest += 1; if (S.busy === 'capture') S.busy = ''; accountMenu.close(); camera.stop(); clearTimeout(timer); remember(); }
   function resume() { if (alive && entered) { paint(); void refresh(); if (S.job) void poll(); else if (!S.render) void renderSelected(); } }
   resumeActive = resume;
-  return { enter, leave, search, select, region, keep,
+  return { enter, leave, search, select, region,
     next: () => step(1), prev: () => step(-1), nth, retake,
     pick: () => { if (!S.busy && !S.job) host.querySelector('#zyb-image')?.click(); },
-    canReview: () => !!S.render && !S.busy && !host.querySelector('.zyb-recognition[open]'), renderId: () => S.render?.id || '',
+    canSubmit: () => !S.busy && !S.job && !S.submitting && entryItems(S).some(row => !S.entered[row.key]), renderId: () => S.render?.id || '',
     boxes: value => { S.showBoxes = value; remember(); paint(); },
-    adjust: () => { if (!S.busy && !S.job && regionBounds(S)) { S.adjusting = !S.adjusting; S.showBoxes = true; paint(); } },
-    capture, source, paste, render: renderSelected, regenerate, extract, account, login, settings: openSettings, commit, history: openHistory,
-    review: () => recognition.open(), closeReview: () => { if (S.busy !== 'commit') recognition.close(); },
+    adjust: () => { if (!S.busy && !S.job && regionBounds(S)) { S.adjusting = !S.adjusting; S.drawing = false; S.showBoxes = true; paint(); } },
+    check, pickAll, pickCurrent: () => { if (S.region != null) check(regionKey(S.region)); }, draw, undraw, submit: () => submit(), review: openReview,
+    capture, source, paste, render: renderSelected, regenerate, account, login, settings: openSettings, history: openHistory,
     menu: page => accountMenu.show(page),
     camera: () => camera.toggle(),
     role: role => { if (['question', 'answer'].includes(role)) { S.role = role; paint(); } },
     zoom: zoom => { S.zoom = zoom === 'actual' ? 'actual' : 'fit'; paint(); },
     html: role => { S.showHtml = S.role === role ? !S.showHtml : true; S.role = role; paint(); },
-    textView: role => { if (S.render && toggleTextView(S.sections[role])) { remember(); paint(); } },
     expand: role => { const images = ['question', 'answer'].filter(role => S.render?.images[role]?.url); openImageViewer(images.map(role => ({ src: S.render.images[role].url, label: role === 'question' ? '完整题目渲染图' : '完整答案渲染图' })), images.indexOf(role || S.role)); },
-    mode: arg => { const [role, mode] = arg.split(':'); if (!S.result && S.busy !== 'commit' && S.sections[role]?.mode !== 'none' && ['image', 'text'].includes(mode)) { S.sections[role].mode = mode; S.versions[role] += 1; S.dirty = true; remember(); paint(); } },
-    labels: el => openCreateLabelPicker(el, { get: () => S.labels, onSave: labels => { S.labels = labels; S.dirty = true; remember(); paint(); } }),
-    board: (el, direct) => { if (S.result) boardQuickAdd(S.result, { anchor: el, direct }); },
-    open: () => { if (S.result) viewQ(S.result.uid); },
-    dispose() { paper.dispose(); accountMenu.dispose(); alive = false; if (resumeActive === resume) resumeActive = null; leave(); host.removeEventListener('input', onInput); document.removeEventListener('paste', onPaste, true); combobox.dispose(); if (S.fileUrl) URL.revokeObjectURL(S.fileUrl); S.fileUrl = ''; },
+    dispose() { paper.dispose(); accountMenu.dispose(); alive = false; if (resumeActive === resume) resumeActive = null; leave(); document.removeEventListener('paste', onPaste, true); if (S.fileUrl) URL.revokeObjectURL(S.fileUrl); S.fileUrl = ''; },
   };
 }

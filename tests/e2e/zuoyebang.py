@@ -16,10 +16,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
 from browser_runtime import launch_chromium, open_app
 from tests.zuoyebang_fixtures import png
-from zuoyebang_paper import verify_paper
+from zuoyebang_paper import verify_paper, verify_wide_preview, wait_entry
 from zuoyebang_mobile import verify_mobile
-from zuoyebang_text import verify_text, verify_submitted_text
-from zuoyebang_dialog import open_review, close_review, verify_wide_preview, verify_review_dialog
 
 SERVER = r'''
 import http.server,json,sys,time
@@ -64,6 +62,10 @@ class Handler(OMRSHandler):
     def log_message(self,*args): pass
 http.server.ThreadingHTTPServer(('127.0.0.1',int(port)),Handler).serve_forever()
 '''
+
+def drafts_of(context, base):
+    return context.request.get(base + '/api/drafts/list?status=pending').json()['drafts']
+
 
 AUDIT = '''() => {
  const root=document.querySelector('#panel-zuoyebang');
@@ -195,7 +197,8 @@ def main():
                 check('选图后自动搜题，任务响应迟到新挂载仍恢复后台搜题', webp_search['kind'] == 'search')
                 check('WebP原图通过专用分块上传完成搜题', 'webp' in json.dumps(webp_search['image']))
                 check('候选按位置独立返回并保留题干答案对应', page.locator('[data-action="zuoyebang.zybSelect"]').count() == 3)
-                check('返回结果后自动选择第一条并提供原图选项', page.locator('.zyb-candidate.on[data-arg="0"]').count() == 1 and page.locator('[data-action="zuoyebang.zybKeep"]').count() == 1)
+                check('返回结果后自动选择第一条且不再提供页内原图入库', page.locator('.zyb-candidate.on[data-arg="0"]').count() == 1 and page.locator('[data-action="zuoyebang.zybKeep"]').count() == 0)
+                check('多题搜题不自动加入录入', not context.request.get(base + '/api/entry/items').json()['items'])
                 page.wait_for_function("() => document.querySelector('#zyb-rendered-image')?.naturalWidth===1080", timeout=60000)
                 check('预览图片来自真实后端1080渲染', page.locator('#zyb-rendered-image').get_attribute('src').startswith('/api/zuoyebang/image'))
                 check('点选候选自动生成预览且没有额外渲染按钮', page.get_by_role('button', name='渲染所选题目', exact=True).count() == 0)
@@ -210,7 +213,7 @@ def main():
                   const width = selector => document.querySelector(selector).getBoundingClientRect().width;
                   return {workspace:width('.zyb-workspace'),host:width('#panel-zuoyebang'),left:width('.zyb-source'),right:width('.zyb-review'),editor:width('#zyb-confirm')};
                 }''')
-                check('原图在左、结果栏在右且更宽，确认条位于结果栏内', layout['left'] < layout['right'] and layout['editor'] < layout['right'])
+                check('原图在左、结果栏在右且更宽，录入条位于结果栏内', layout['left'] < layout['right'] and layout['editor'] < layout['right'])
                 check('工作区铺满可用宽度不留整体右侧空白', abs(layout['workspace'] - layout['host']) < 1)
                 verify_wide_preview(page, output, check)
                 # 独立标签页避免跨断点的滚动恢复干扰真实滚轮验收。
@@ -235,10 +238,10 @@ def main():
                     check(f'{width}px真实滚轮可以向下浏览工作区', scrolled)
                     scroll_page.mouse.wheel(0, 20000)
                     scroll_page.wait_for_function('''() => {
-                      const r = document.querySelector('[data-action="zuoyebang.zybReview"]').getBoundingClientRect();
+                      const r = document.querySelector('[data-action="zuoyebang.zybSubmit"]').getBoundingClientRect();
                       return r.top >= 0 && r.bottom <= innerHeight;
                     }''')
-                    check(f'{width}px滚到底部可见加入错题本按钮', True)
+                    check(f'{width}px滚到底部可见加入录入按钮', True)
                     scroll_page.screenshot(path=str(output / f'scroll-bottom-{width}.png'))
                     scroll_page.close()
                 page.bring_to_front()
@@ -284,23 +287,25 @@ def main():
                 latest_id = page.evaluate("() => JSON.parse(sessionStorage.getItem('omrs-zuoyebang-workspace')).render_id")
                 latest = context.request.get(base + '/api/zuoyebang/record?id=' + latest_id).json()['record']
                 check('快速切换最终恢复正确题目预览', latest['candidate']['index'] == 0 and latest['source_images'] == 2)
-                open_review(page)
-                page.wait_for_function("() => document.querySelector('#zyb-status').textContent.includes('项提取失败')")
-                check('部分失败保留题图与完整答案图片并允许重试', page.locator('[data-arg="question:image"]').get_attribute('aria-pressed') == 'true' and page.locator('[data-arg="answer:image"]').get_attribute('aria-pressed') == 'true')
-                verify_review_dialog(page, output, check)
-                page.get_by_role('button', name='重试失败项', exact=True).click()
-                page.locator('[data-arg="answer:text"]').click()
-                page.locator('[data-key="section-answer"]').get_by_role('button', name='源码', exact=True).click()
-                page.locator('[data-zyb-text="answer"]').fill('人工在识别期间核对的完整答案 $AD=4$，面积12。')
-                job_id = page.evaluate("() => JSON.parse(sessionStorage.getItem('omrs-zuoyebang-workspace')).job.id")
-                check('刷新前AI任务确实仍在运行', context.request.get(base + '/api/zuoyebang/job?id=' + job_id).json()['job']['status'] == 'running')
-                open_app(page, base, 'zuoyebang')
-                page.wait_for_function("() => document.querySelector('[data-zyb-text=\"answer\"]')?.value.startsWith('人工在识别期间')")
-                page.wait_for_function("() => document.querySelector('#zyb-status').textContent.includes('识别完成')")
-                check('识别在途刷新后AI完成仍不覆盖人工正文', page.locator('[data-zyb-text="answer"]').input_value().startswith('人工在识别期间'))
-                check('科目分类复用AI补空流程', page.locator('[data-zyb-field="subject"]').input_value() == '数学' and page.locator('[data-zyb-field="category"]').input_value() == '平面几何')
-                expected_answer = verify_text(page, output, check)
-                close_review(page)
+                check('页面没有页内识别窗口和入库表单', page.locator('.zyb-recognition, [data-zyb-field], [data-action="zuoyebang.zybCommit"]').count() == 0)
+                page.locator('[data-change="zuoyebang.zybCheck"][data-arg="loc:0"]').check()
+                page.locator('[data-action="zuoyebang.zybSelect"][data-arg="1"]').click()
+                page.wait_for_function("() => {const s=JSON.parse(sessionStorage.getItem('omrs-zuoyebang-workspace'));return s.selected===1 && s.render_id && !s.job}", timeout=60000)
+                page.locator('[data-change="zuoyebang.zybCheck"][data-arg="loc:1"]').check()
+                check('勾选两题后按钮显示数量', page.get_by_role('button', name='加入录入（2）', exact=True).is_enabled())
+                with page.expect_request('**/api/entry/submit') as submitted:
+                    page.get_by_role('button', name='加入录入（2）', exact=True).click()
+                check('提交所选两题，并带上预览时换的候选', submitted.value.post_data_json['items'] == [{'location': 0, 'candidate_index': 1}, {'location': 1}])
+                page.wait_for_function("() => document.querySelector('#zyb-status').textContent.includes('已加入录入 2 道')")
+                items = wait_entry(context, base, 2)
+                check('后台两项完成且各建一份待审核草稿', all(item['status'] == 'done' and item['draft_id'] for item in items))
+                first_draft = context.request.get(base + '/api/drafts/item?id=' + next(item for item in items if item['location'] == 0)['draft_id']).json()['draft']
+                check('草稿来自所选候选并附原图截图', first_draft['source_channel'] == 'entry' and first_draft['status'] == 'review'
+                      and first_draft['entry']['candidate_index'] == 1 and first_draft['entry']['crop_sha'] == first_draft['source_images'][0]['sha256'])
+                check('已加入的题勾选框锁定并提示去审核中心', page.locator('[data-change="zuoyebang.zybCheck"][data-arg="loc:0"]').is_disabled()
+                      and page.get_by_role('button', name='去审核中心', exact=True).is_visible())
+                again = context.request.post(base + '/api/entry/submit', data={'search_id': page.evaluate(saved_search), 'items': [{'location': 0}]}).json()
+                check('同一题重复提交不重复生成', again['created'] == 0 and len(drafts_of(context, base)) == 2)
                 page.locator('.zyb-preview-card.is-current .zyb-viewport').evaluate('(el)=>el.scrollTop=0')
                 for theme in ('light', 'dark'):
                     for width in (1440, 1024, 390, 320):
@@ -319,23 +324,11 @@ def main():
                         page.keyboard.press('Escape')
                         page.screenshot(path=str(output / f'{theme}-{width}.png'), full_page=True)
                 page.set_viewport_size({'width': 1440, 'height': 1000})
-                open_review(page)
-                with page.expect_request('**/api/zuoyebang/commit') as committed:
-                    page.get_by_role('button', name='确认加入错题本', exact=True).click()
-                check('提交发送完整图片原文而非显示占位符', committed.value.post_data_json['sections']['answer']['text'] == expected_answer)
-                page.locator('.zyb-result').wait_for()
-                markdown = next((vault / '错题' / '数学').rglob('平面几何[0-9]*.md')).read_text()
-                (output / 'created-synthetic.md').write_text(markdown)
-                check('创建题目保存完整题图及人工核对答案', '人工在识别期间' in markdown and '![[平面几何1-' in markdown and '-q-1.png' in markdown and 'synthetic-account' not in markdown)
-                check('正式题目只有一份', len(list((vault / '错题').rglob('平面几何[0-9]*.md'))) == 1)
-                open_app(page, base, 'zuoyebang')
-                page.locator('.zyb-result').wait_for()
-                check('刷新恢复渲染、首次提交内容和已入库回执', page.get_by_role('button', name='已在错题本', exact=True).is_disabled())
-                verify_submitted_text(page, expected_answer, check)
-                close_review(page)
+                page.locator('[data-action="zuoyebang.zybSelect"][data-arg="0"]').click()
+                page.wait_for_function("() => JSON.parse(sessionStorage.getItem('omrs-zuoyebang-workspace')).selected===0")
                 page.locator('[data-action="zuoyebang.zybSelect"][data-arg="1"]').click()
                 page.wait_for_function("() => JSON.parse(sessionStorage.getItem('omrs-zuoyebang-workspace')).selected===1")
-                check('切候选清空上一题入库回执并绑定新选择', page.locator('.zyb-candidate.on').get_attribute('data-arg') == '1' and page.locator('.zyb-result').count() == 0)
+                check('切候选绑定新选择且没有入库回执', page.locator('.zyb-candidate.on').get_attribute('data-arg') == '1' and page.locator('.zyb-result').count() == 0)
                 page.wait_for_function("() => document.querySelector('#zyb-rendered-image')?.naturalWidth===1080", timeout=60000)
                 page.locator('[data-preview-role=answer] [data-action="zuoyebang.zybHtml"]').click()
                 check('新候选答案没有混入上一题解析', '候选二答案' in page.locator('.zyb-code').inner_text() and '三角形' not in page.locator('.zyb-code').inner_text())
@@ -352,11 +345,12 @@ def main():
                 page.wait_for_function("() => document.querySelector('#zyb-rendered-image')?.naturalWidth===1080", timeout=60000)
                 check('失败可重试所选候选并恢复自动预览', page.locator('.zyb-candidate.on').get_attribute('data-arg') == '2')
                 verify_paper(page, context, base, photo, output, check, latest_id)
-                check('未匹配题目只创建一份正式题目', len(list((vault / '错题').rglob('原图核对[0-9]*.md'))) == 1)
+                check('作业帮页不创建正式题目', not [p for p in (vault / '错题').rglob('*.md') if '.omrs' not in p.parts])
+                check('页内入库接口已移除', context.request.post(base + '/api/zuoyebang/commit', data={}).status == 404)
                 verify_mobile(page, context, base, vault, output, check)
                 page.evaluate("() => window.__omrs.router.go('ai-review?type=draft')")
                 page.wait_for_selector('#panel-ai-review.active')
-                check('审核中心草稿仍可访问', page.locator('#panel-ai-review.active').count() == 1)
+                check('审核中心可访问自动录入草稿', page.locator('#panel-ai-review.active').count() == 1)
                 check('浏览器没有脚本错误', not errors)
                 log_text = '\n'.join(path.read_text() for path in (vault / '错题' / '.omrs' / 'zuoyebang').rglob('record.json'))
                 check('来源任务与渲染记录不含凭据及Cookie', 'synthetic-account' not in log_text and 'synthetic-gateway-call-key' not in log_text and 'Cookie' not in log_text)

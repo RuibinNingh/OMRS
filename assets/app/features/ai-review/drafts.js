@@ -29,7 +29,8 @@ export function createDrafts(root, ctx, options = {}) {
     draft: null, value: null, saved: '', detailLoaded: true, detailError: '', dirty: false,
     busy: false, message: '', conflict: false, counts: currentDraftCounts(),
     canvasSha: null, canvasMode: 'body', selectedBlock: null, drawSection: '题目', job: null,
-    workspaceMode: 'review', editingBlock: null, fieldsEditing: false, queueOpen: false, embedded: options.embedded, single: options.single };
+    workspaceMode: 'review', editingBlock: null, fieldsEditing: false, queueOpen: false, embedded: options.embedded, single: options.single, entry: null };
+  let entryTimer = null, entryRequest = 0;
   let alive = true, listRequest = 0, detailRequest = 0;
   const stopImages = watchDraftImages(host);
   const jobs = createDraftJobPolling(root, state, { isAlive: () => alive, loadDetail, paint, responseError });
@@ -65,6 +66,8 @@ export function createDrafts(root, ctx, options = {}) {
     }
     if (!state.value?.blocks.some(row => (row.id || row._key) === state.selectedBlock)) state.selectedBlock = null;
     canvas.refresh();
+    if (draft?.source_channel !== 'entry') { state.entry = null; clearTimeout(entryTimer); }
+    else if (state.entry?.draftId !== draft.id || state.entry.revision !== draft.revision) void loadEntry(draft.id);
     const matchingFilter = draft && (['done', 'discarded'].includes(draft.status) ? draft.status : 'pending');
     if (matchingFilter && state.filter !== matchingFilter) { state.filter = matchingFilter; void loadList(); }
     paint();
@@ -348,6 +351,38 @@ export function createDrafts(root, ctx, options = {}) {
       return true;
     } finally { state.busy = false; paint(); }
   }
+  /** 自动录入草稿：读取候选与换候选任务；换候选进行中时轮询，完成后重读草稿。 */
+  async function loadEntry(id) {
+    clearTimeout(entryTimer);
+    const request = ++entryRequest;
+    const [candidates, items] = await Promise.all([get(`/api/entry/candidates?draft_id=${encodeURIComponent(id)}`), get(`/api/entry/items?draft_id=${encodeURIComponent(id)}`)]);
+    if (!alive || request !== entryRequest || state.draft?.id !== id) return;
+    const before = state.entry?.draftId === id && state.entry.items.some(item => item.kind === 'switch' && ['queued', 'running'].includes(item.status));
+    const rows = items.ok ? items.data.items : [];
+    state.entry = { draftId: id, revision: state.draft.revision, candidates: candidates.ok ? candidates.data.candidates : [],
+      current: candidates.ok ? candidates.data.current : state.draft.entry?.candidate_index, items: rows };
+    const running = rows.some(item => item.kind === 'switch' && ['queued', 'running'].includes(item.status));
+    paint();
+    if (running) entryTimer = setTimeout(() => void loadEntry(id), 1500);
+    else if (before) {
+      publishDraftChange([id]);
+      if (!state.dirty && !state.busy) await loadDetail(id, { force: true });
+    }
+  }
+  async function entrySwitch(index) {
+    const draft = state.draft;
+    if (!draft || draft.source_channel !== 'entry' || state.busy || ['done', 'discarded'].includes(draft.status)) return false;
+    if (state.dirty) { state.message = '请先保存或放弃本地修改，再换作业帮结果。'; paint(); return false; }
+    state.busy = true; paint();
+    try {
+      const result = await post('/api/entry/switch', { draft_id: draft.id, expected_revision: draft.revision, candidate_index: Number(index) });
+      if (!alive) return false;
+      if (!result.ok) return showError(result, '换候选');
+      state.message = '已开始换成新的结果，完成后自动刷新草稿。';
+    } finally { state.busy = false; }
+    await loadEntry(draft.id);
+    return true;
+  }
   function openQuestion() {
     if (state.draft?.uid && state.draft.question_available !== false) viewQ(state.draft.uid, 'q');
   }
@@ -359,6 +394,7 @@ export function createDrafts(root, ctx, options = {}) {
     drawSection: canvas.section, clearBox: canvas.clearBox,
     extract: images.extract, cleanup,
     save, commit, discard, openQuestion,
-    blockField, dispose() { stopImages(); alive = false; jobs.stop(); blocks.dispose(); canvas.dispose();
+    blockField, entrySwitch, entryRefresh: () => { if (state.draft?.source_channel === 'entry') void loadEntry(state.draft.id); },
+    dispose() { clearTimeout(entryTimer); stopImages(); alive = false; jobs.stop(); blocks.dispose(); canvas.dispose();
       root.ownerDocument.defaultView.removeEventListener('beforeunload', beforeUnload); } };
 }

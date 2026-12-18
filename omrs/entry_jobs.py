@@ -517,12 +517,15 @@ def _apply_switch(vault, item, record):
                             box.get("x"), box.get("y"), box.get("w"), box.get("h"),
                             block.get("box_origin") or ("original" if block["kind"] == "image" else None),
                             None, block.get("note") or "", None, None))
-            existing = [r[0] for r in db.execute("SELECT image_sha FROM draft_images WHERE draft_id=? ORDER BY ord", (row["id"],))]
-            for sha in shas.values():
-                if sha not in existing:
-                    db.execute("INSERT INTO draft_images(draft_id,image_sha,ord) VALUES(?,?,?)", (row["id"], sha, len(existing)))
-                    existing.append(sha)
+            # 来源图换成「原图截图 + 新候选渲染图」，旧候选的图只在保留的块仍引用时留下。
             origin = drafts._loads(row["entry_json"], {}) or {}
+            existing = [r[0] for r in db.execute("SELECT image_sha FROM draft_images WHERE draft_id=? ORDER BY ord", (row["id"],))]
+            referenced = {b.get("image_sha") for b in merged if b.get("image_sha")}
+            keep = [sha for sha in existing if sha == origin.get("crop_sha") or sha in referenced]
+            sources = list(dict.fromkeys(keep + list(shas.values())))
+            db.execute("DELETE FROM draft_images WHERE draft_id=?", (row["id"],))
+            db.executemany("INSERT INTO draft_images(draft_id,image_sha,ord) VALUES(?,?,?)",
+                           [(row["id"], sha, order) for order, sha in enumerate(sources)])
             origin.update(candidate_index=item["candidate_index"], render_id=record["id"])
             note = row["note"] or ""
             if "答案" not in kept:

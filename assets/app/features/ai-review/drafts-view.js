@@ -6,6 +6,7 @@ import { draftPendingCount, draftStatusLabel } from './drafts-state.js';
 
 import { reviewWorkspace } from './drafts-review.js';
 import { sourceWorkspace, canvasPanel, sourceView } from './drafts-sources.js';
+import { entryPanel } from './entry-view.js';
 
 const statuses = [
   ['pending', '待审核'], ['done', '已入库'], ['discarded', '已丢弃'],
@@ -27,7 +28,7 @@ function listView({ list, listLoaded, listError, filter, selectedId, counts, bus
       <button type="button" class="drf-item ${draft.id === selectedId ? 'on' : ''}" data-key="${draft.id}"
         data-action="ai-review.draftOpen" data-arg="${draft.id}" aria-current="${draft.id === selectedId ? 'true' : 'false'}">
         <span class="drf-item-top"><strong>${draft.subject || '未填科目'} · ${draft.category || '未填分类'}</strong>${draft.status === 'cropping' ? html`<small>待框选</small>` : ''}</span>
-        <span class="drf-item-excerpt">${titleOf(draft)}</span>${draft.source_channel === 'mcp' ? html`<small>来源：MCP</small>` : ''}
+        <span class="drf-item-excerpt">${titleOf(draft)}</span>${draft.source_channel === 'mcp' ? html`<small>来源：MCP</small>` : draft.source_channel === 'entry' ? html`<small>来源：自动录入</small>` : ''}
       </button>`)}</div>` : empty({ icon: 'tray', title: filter === 'pending' ? '没有待审核草稿' : '这里还没有草稿',
         hint: filter === 'pending' ? 'AI 助手创建的草稿会出现在这里。' : '切换筛选可查看其他状态。', bordered: true })}
   </aside>`;
@@ -43,7 +44,7 @@ function detailView(state) {
   const position = state.list.findIndex(row => row.id === draft.id);
   const total = state.list.length;
   const mode = state.workspaceMode || 'review';
-  return html`<main class="drf-detail" data-workspace-mode="${mode}"><div class="drf-detail-head"><div class="drf-detail-title"><span class="drf-eyebrow">AI 草稿审核${draft.source_channel === 'mcp' ? ' · 来源：MCP' : ''}</span>
+  return html`<main class="drf-detail" data-workspace-mode="${mode}"><div class="drf-detail-head"><div class="drf-detail-title"><span class="drf-eyebrow">AI 草稿审核${draft.source_channel === 'mcp' ? ' · 来源：MCP' : draft.source_channel === 'entry' ? ' · 来源：自动录入' : ''}</span>
     ${draft.cause_verification === 'client_asserted' ? html`<p class="hint">错因由外部助手提供，待核对。${draft.cause_statement || ''}</p>` : ''}
       <p class="drf-id">${position >= 0 ? `第 ${position + 1}/${total} 题 · ` : ''}${draft.id}</p>
       <h2 title="草稿版本 ${draft.revision ?? '?'}">${draftStatusLabel(draft.status)} ${dirty ? '· 未保存' : ''}</h2>${error}</div>
@@ -54,6 +55,7 @@ function detailView(state) {
       ${conflict ? button({ label: '重新读取并放弃本地修改', size: 'sm', action: 'ai-review.draftReloadDetail' }) : ''}</p>` : ''}
     ${draft.status === 'done' ? html`<p class="drf-success">${draft.question_available === false ? '已入库，题目当前不可用' : `已入库：${draft.uid || draft.question_id || '题目'}`}
       ${draft.uid && draft.question_available !== false ? button({ label: '查看题目', size: 'sm', action: 'ai-review.draftQuestion' }) : ''}</p>` : ''}
+    ${entryPanel(state)}
     ${mode === 'source' ? sourceWorkspace(state, readonly) : reviewWorkspace(state, readonly,
       value.source_images.length ? html`<aside class="drf-entry-source" aria-label="原图与框选">${canvasPanel(state)}
         <details class="drf-source-maintenance" data-key="source-maintenance"><summary>来源图片与关联管理</summary>${sourceView(draft, value, readonly || busy)}</details></aside>` : '')}</main>`;

@@ -39,7 +39,8 @@
 | 题目、反馈、配置、认证与备份写入 | `AI/api/mutations.md` |
 | 调度、导出与展示板 | `AI/api/boards.md` |
 | 作业帮、草稿与 MCP | `AI/api/extensions.md` |
-| 作业帮官方服务 Key、原图／题框、搜题、完整长图与录入 | `AI/zuoyebang.md`、`AI/zuoyebang-service.md` |
+| 作业帮官方服务 Key、原图／题框、搜题与完整长图 | `AI/zuoyebang.md`、`AI/zuoyebang-service.md` |
+| 自动录入任务 `/api/entry/*`（选题提交、进度、重试、换候选） | `AI/entry.md`、`AI/api/extensions.md` |
 | 全库备份、恢复协议与回退 | `AI/backup.md` |
 | 运行／AI 请求日志清单与选中文件 ZIP | `AI/api/queries.md`、`AI/api/mutations.md` |
 | 内置助手、持久事件与分页 | `AI/agent.md` |
@@ -59,6 +60,8 @@ MCP 题图 UID、Session ID 及创建复习计划的请求编号和稳定题目 
 MCP 草稿正文和正式改题提案兼容成对 LaTeX 反斜杠定界符，自动转为美元公式；原请求摘要及错因原话保留，详见 `AI/mcp.md` 与 `AI/api/extensions.md`。正式改题的位图操作随现有提案进入统一审核，详情返回新旧预览与实际操作回执，参数见 `AI/mcp.md`。
 
 草稿与作业帮区域转文字的数学定界符和截断处理见 `AI/api/extensions.md`。
+
+作业帮页不再直接入库，`POST /api/zuoyebang/commit` 已移除（返回 404）；选中的题经 `/api/entry/submit` 进入后台录入并生成待审核草稿，审核中心确认后才写题库，见 `AI/entry.md`。
 
 
 `omrs/http/registry.py` 是方法、路径及领域分派的唯一清单，`tests/check_docs.py --write-routes` 从它生成 `AI/routes.md`。新增路由必须登记注册表及对应分册。HEAD 使用相同 GET 鉴权、路径和资源处理，返回相同状态及响应头但没有正文。

@@ -75,9 +75,9 @@
 | GET | `/api/entry/candidates` | `AI/api/extensions.md` |
 | POST | `/api/entry/dismiss` | `AI/api/extensions.md` |
 | GET | `/api/entry/items` | `AI/api/extensions.md` |
-| POST | `/api/entry/retry` | `AI/api/extensions.md` |
-| POST | `/api/entry/submit` | `AI/api/extensions.md`、`AI/entry.md` |
-| POST | `/api/entry/switch` | `AI/api/extensions.md`、`AI/entry.md` |
+| POST | `/api/entry/retry` | `AI/api/extensions.md`、`AI/frontend/ai-review.md` |
+| POST | `/api/entry/submit` | `AI/api.md`、`AI/api/extensions.md`、`AI/entry.md`等 |
+| POST | `/api/entry/switch` | `AI/api/extensions.md`、`AI/entry.md`、`AI/frontend/ai-review.md` |
 | POST | `/api/export` | `AI/api.md`、`AI/api/boards.md`、`AI/board.md`等 |
 | GET | `/api/export-review` | `AI/api.md`、`AI/api/queries.md`、`AI/frontend/records.md` |
 | POST | `/api/feedback` | `AI/api/mutations.md`、`AI/changelog.md`、`AI/frontend/instant.md`等 |
@@ -159,7 +159,6 @@
 | POST | `/api/uploads/complete` | `AI/api.md` |
 | POST | `/api/uploads/start` | `AI/api.md` |
 | POST | `/api/workspace/scan` | `AI/api/mutations.md`、`AI/ledger.md` |
-| POST | `/api/zuoyebang/commit` | `AI/zuoyebang.md` |
 | GET | `/api/zuoyebang/history` | `AI/zuoyebang.md` |
 | GET | `/api/zuoyebang/image` | `AI/zuoyebang.md` |
 | GET | `/api/zuoyebang/job` | `AI/zuoyebang.md` |

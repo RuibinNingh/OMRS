@@ -9,6 +9,7 @@ import { batchToolbar, batchPanel } from './batch-view.js';
 import { batchBusy } from './batch.js';
 import { batchUnavailable, destructive } from './operation-meta.js';
 import { queueGroups } from './queue-groups.js';
+import { entryTasksView } from './entry-view.js';
 
 const options = (values, current) => values.map(([value, label]) => html`<option value="${value}"${value === current ? html` selected` : ''}>${label}</option>`);
 
@@ -37,7 +38,7 @@ export function reviewView(s) {
   return html`<section class="arv" data-entry="${String(entry)}" data-rail="${s.rail === 'closed' ? 'closed' : 'open'}" data-queue-open="${String(Boolean(s.queueOpen))}" data-mobile-detail="${String(s.mobileDetail)}" aria-label="审核中心">
     <header class="arv-bar"><div class="arv-tabs" role="group" aria-label="审核视图">${button({ label: `待审核${s.counts ? ` ${s.counts.pending}` : ''}`, action: 'ai-review.view', arg: 'pending', pressed: s.view === 'pending', variant: s.view === 'pending' ? 'primary' : 'default' })}
       ${button({ label: '操作记录', action: 'ai-review.view', arg: 'records', pressed: s.view === 'records', variant: s.view === 'records' ? 'primary' : 'default' })}</div>
-      <div class="arv-filters"><select class="ui-select" aria-label="筛选来源" data-change="ai-review.source">${options([['', '全部来源'], ['mcp', 'MCP'], ['agent', 'AI 助手'], ['legacy', '旧草稿']], s.source)}</select>
+      <div class="arv-filters"><select class="ui-select" aria-label="筛选来源" data-change="ai-review.source">${options([['', '全部来源'], ['mcp', 'MCP'], ['agent', 'AI 助手'], ['entry', '自动录入'], ['legacy', '旧草稿']], s.source)}</select>
       <select class="ui-select" aria-label="筛选操作类型" data-change="ai-review.type">${options([['', '全部写操作'], ['draft', '新题草稿'], ['question', '题目修改'], ['problem', '问题与错因'], ['label_plan', '标记整理'], ['session', '复习计划'], ['feedback', '学习反馈'], ['board', '展示板'], ['report', '报告'], ['category', '分类'], ['practice', '练习卡']], s.type)}</select>
       <select class="ui-select" aria-label="筛选提交时间" data-change="ai-review.range">${options([['', '全部时间'], ['1', '今天'], ['7', '最近 7 天'], ['30', '最近 30 天']], s.range)}</select>
       ${s.view === 'records' ? html`<select class="ui-select" aria-label="筛选操作状态" data-change="ai-review.status">${options([['', '全部状态'], ['applied', '已执行'], ['done', '草稿已入库'], ['discarded', '草稿已丢弃'], ['approved', '已批准，待执行'], ['partial', '部分成功'], ['unchanged', '无变更'], ['rejected', '已拒绝'], ['failed', '失败'], ['expired', '已过期'], ['conflict', '有冲突'], ['cancelled', '已中止'], ['interrupted', '已中断']], s.status)}</select>` : ''}</div>
@@ -51,7 +52,7 @@ export function reviewView(s) {
       ${button({ label: s.queueOpen ? '收起完整队列' : '展开完整队列', size: 'sm', variant: 'ghost', action: 'ai-review.toggleQueue', pressed: Boolean(s.queueOpen) })}
       ${button({ label: '固定队列侧栏', size: 'sm', variant: 'ghost', action: 'ai-review.toggleRail', arg: 'open' })}</nav>` : ''}
     <div class="arv-workspace"><aside class="arv-queue" aria-label="AI 写操作队列"><div class="arv-rail-head"><span>${s.view === 'pending' ? '待处理' : '记录'} ${s.items.length}${s.hasMore ? '+' : ''}</span>${button({ label: '收起队列', icon: 'chevron-left', iconOnly: true, size: 'sm', variant: 'ghost', action: 'ai-review.toggleRail', arg: 'closed' })}</div>
-      ${queueView(s)}
+      ${s.view === 'pending' ? entryTasksView(s.entryTasks) : ''}${queueView(s)}
       ${s.hasMore ? button({ label: s.loadingMore ? '加载中…' : '加载更多', action: 'ai-review.more', disabled: s.loadingMore }) : ''}</aside>
       <section class="arv-detail" aria-label="审核详情"${batchBusy(s.batch) ? html` inert` : ''}><div class="arv-mobile-back">${button({ label: '返回列表', icon: 'arrow-left', variant: 'ghost', action: 'ai-review.back' })}</div>
       ${detailView(s)}</section></div>

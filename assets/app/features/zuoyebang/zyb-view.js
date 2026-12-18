@@ -1,23 +1,20 @@
-/** 作业帮工作区：取图后自动显示首题结果，选好版本加入错题本，AI 识别结果须人工确认。 */
-import { html, each, raw } from '../../core/html.js';
+/** 作业帮工作区：取图后自动显示首题结果，勾选或画框后加入录入；后台生成草稿，在审核中心确认。 */
+import { html, each } from '../../core/html.js';
 import { button } from '../../ui/button.js';
 import { filedrop } from '../../ui/filedrop.js';
-import { labelChips } from '../../domain/labels/index.js';
-import { ROLES, searchRegions, regionBounds, canRegenerate } from './zyb-state.js';
+import { ROLES, searchRegions, regionBounds, canRegenerate, regionKey, drawnKey, pickedCount, pickable } from './zyb-state.js';
 import { serviceStatus } from '../../domain/zuoyebang-service.js';
-import { textView, compactImages } from './zyb-text.js';
-import { renderMdInline } from '../../domain/question/index.js';
+import { candidateTitleHtml } from '../../domain/zuoyebang-title.js';
 const action = (label, name, options = {}) => button({ label, action: `zuoyebang.zyb${name}`, ...options });
 const pad = n => String(n).padStart(2, '0');
-// 结果摘要只渲染文字与公式；图片缩写为占位符，不发图片请求，HTML 由渲染器转义。
-export const titleHtml = title => raw(renderMdInline(compactImages(title).value));
+export const titleHtml = candidateTitleHtml;
 const locked = s => !!s.busy && !['render', 'source'].includes(s.busy);
 export const stageOf = s => (s.search || s.render ? 'result' : 'empty');
 export const timeLabel = value => value ? new Date(value * 1000).toLocaleString('zh-CN', { hour12: false }) : '暂无记录';
 
 export function roots() {
   return html`<div class="zyb-workspace" data-stage="empty">
-    <header class="zyb-workspace-head"><div><h2>作业帮搜题</h2><p class="zyb-help">拍照、上传或粘贴试卷，选好搜索结果后加入错题本。</p></div>
+    <header class="zyb-workspace-head"><div><h2>作业帮搜题</h2><p class="zyb-help">拍照、上传或粘贴试卷，勾选要录入的题；后台自动生成草稿，在审核中心确认后入库。</p></div>
       <div class="zyb-head-tools"><div id="zyb-toolbar" class="zyb-actions" role="group" aria-label="更换试卷"></div><div id="zyb-account"></div></div></header>
     <div id="zyb-status" class="zyb-status" role="status" aria-live="polite"></div>
     <section class="zyb-source">
@@ -85,29 +82,37 @@ export function pasteView(s) {
 export function paperToolsView(s) {
   if (!s.search?.image) return html``;
   return html`<div class="zyb-head"><label class="zyb-check"><input type="checkbox" data-change="zuoyebang.zybBoxes"${s.showBoxes ? html` checked` : ''}>显示题框</label>
-    ${action(s.adjusting ? '完成调整' : '调整题框', 'Adjust', { size: 'sm', pressed: s.adjusting, disabled: !!s.busy || !!s.job || !regionBounds(s) })}</div>
-    ${s.adjusting ? html`<p class="zyb-help">拖动当前题框或控制点调整范围，再选择「保留原题图片」。</p>` : ''}`;
+    <div class="zyb-actions">${action(s.drawing ? '完成画框' : '画框', 'Draw', { size: 'sm', icon: s.drawing ? 'check' : 'plus', pressed: s.drawing, disabled: !!s.busy || !!s.job || s.adjusting })}
+    ${action(s.adjusting ? '完成调整' : '调整题框', 'Adjust', { size: 'sm', pressed: s.adjusting, disabled: !!s.busy || !!s.job || s.drawing || !regionBounds(s) })}</div></div>
+    ${s.adjusting ? html`<p class="zyb-help">拖动当前题框或控制点调整范围，加入录入时按调整后的范围截取原图。</p>` : ''}
+    ${s.drawing ? html`<p class="zyb-help">在原图上拖出漏识别的题目，画好的框会自动勾选；已有题框只作参照，在其上拖动也会画新框。</p>` : ''}`;
 }
 export function queueView(s) {
   if (!s.search) return html``;
-  const rows = searchRegions(s), saved = Object.keys(s.savedLocations).length;
-  return html`<div class="zyb-question-queue" role="group" aria-label="试卷题目">${rows.map((row, i) => action(`${s.savedLocations[row.index] ? '✓ ' : ''}${pad(i + 1)}`, 'Region', { arg: row.index, pressed: row.index === s.region, disabled: locked(s) }))}</div>
-    <p class="zyb-help">${rows.length ? `共 ${rows.length} 道题${saved ? ` · 已加入 ${saved} 道` : ''} · 点题框或题号切换` : '没有识别出题目位置，可按整张原图加入错题本。'}</p>
+  const rows = searchRegions(s), entered = Object.keys(s.entered).length, off = locked(s) || !!s.submitting;
+  const pick = (key, label, enabled) => {
+    const done = !!s.entered[key];
+    return html`<label class="zyb-pick${done ? ' is-done' : ''}"><input type="checkbox" data-change="zuoyebang.zybCheck" data-arg="${key}" aria-label="${done ? `${label}已加入录入` : `勾选${label}`}"${s.picked[key] || done ? html` checked` : ''}${done || !enabled || off ? html` disabled` : ''}></label>`;
+  };
+  return html`<div class="zyb-question-queue" role="group" aria-label="试卷题目">${rows.map((row, i) => html`<span class="zyb-queue-item">${pick(regionKey(row.index), `第 ${pad(i + 1)} 题`, pickable(s, row.index))}${action(`${s.savedLocations[row.index] ? '✓ ' : ''}${pad(i + 1)}`, 'Region', { arg: row.index, pressed: row.index === s.region, disabled: locked(s) })}</span>`)}
+    ${s.drawn.map((box, i) => html`<span class="zyb-queue-item">${pick(drawnKey(box.id), `画框 ${i + 1}`, true)}<span class="zyb-drawn-label">画框 ${i + 1}</span>${s.entered[drawnKey(box.id)] ? '' : action(`删除画框 ${i + 1}`, 'Undraw', { arg: box.id, icon: 'x', iconOnly: true, variant: 'ghost', size: 'sm', disabled: off })}</span>`)}</div>
+    <p class="zyb-help">${rows.length || s.drawn.length ? `${[rows.length ? `共 ${rows.length} 道题` : '', s.drawn.length ? `画框 ${s.drawn.length} 个` : ''].filter(Boolean).join(' · ')}${entered ? ` · 已加入录入 ${entered} 道` : ''} · 勾选后加入录入，点题号查看结果` : '没有识别出题目位置，请点「画框」在原图上框出要录入的题。'}</p>
     ${rows.some(row => !regionBounds(s, row.index)) ? html`<p class="zyb-help">部分题目没有坐标，可通过题号查看结果。</p>` : ''}`;
 }
 export function candidatesView(s) {
   if (!s.search) return html``;
   const rows = searchRegions(s), position = rows.findIndex(row => row.index === s.region);
   const candidates = s.search.candidates.filter(candidate => Number(candidate.location) === s.region);
-  const crop = s.render?.source_kind === 'crop', saved = s.savedLocations[s.region];
+  const crop = s.render?.source_kind === 'crop', saved = s.savedLocations[s.region], entered = s.entered[regionKey(s.region)];
   const step = rows.length < 2 || locked(s);
   return html`<div class="zyb-qnav">${action('上一题', 'Prev', { icon: 'chevron-left', iconOnly: true, variant: 'ghost', disabled: step })}
       <h3>${position < 0 ? '搜索结果' : `第 ${pad(position + 1)} 题`}${rows.length ? html`<small>共 ${rows.length} 题</small>` : ''}</h3>
       ${action('下一题', 'Next', { icon: 'chevron-right', iconOnly: true, variant: 'ghost', disabled: step })}
-      <span class="ui-badge${saved ? ' ui-badge--success' : ''}">${saved ? '已加入错题本' : candidates.length ? `${candidates.length} 个结果` : '无匹配结果'}</span></div>
+      <span class="ui-badge${saved || entered ? ' ui-badge--success' : ''}">${saved ? '已在错题本' : entered ? '已加入录入' : candidates.length ? `${candidates.length} 个结果` : '无匹配结果'}</span></div>
     <div class="zyb-candidates" role="group" aria-label="选择搜索结果">${each(candidates, candidate => candidate.index, candidate => html`<button class="zyb-candidate${candidate.index === s.selected ? ' on' : ''}" type="button" data-action="zuoyebang.zybSelect" data-arg="${candidate.index}" aria-pressed="${candidate.index === s.selected}"${locked(s) ? html` disabled` : ''}>
       <strong>结果 ${candidates.indexOf(candidate) + 1}</strong><span class="zyb-candidate-title">${titleHtml(candidate.title)}</span></button>`)}
-      ${s.search.image ? html`<button class="zyb-candidate zyb-candidate--source${crop ? ' on' : ''}" type="button" data-action="zuoyebang.zybKeep" aria-pressed="${crop}"${s.busy || s.job || (s.region != null && !regionBounds(s)) ? html` disabled` : ''}><strong>原图</strong><span class="zyb-candidate-title">${candidates.length ? '结果都不对时，按试卷截图加入' : '没有匹配结果，按试卷截图加入'}</span></button>` : ''}</div>
+      ${!candidates.length && crop ? html`<span class="zyb-candidate zyb-candidate--source on"><strong>原图</strong><span class="zyb-candidate-title">按试卷截图保存的旧记录</span></span>` : ''}</div>
+    ${candidates.length > 1 ? html`<p class="zyb-help">加入录入时使用当前选中的结果，审核中心也可以再换。</p>` : !candidates.length && s.region != null ? html`<p class="zyb-help">没有匹配结果；勾选后按原图截取录入，答案需在审核中心补充。</p>` : ''}
     ${Number.isInteger(s.selected) && !s.render && !s.busy && !s.job ? html`<div class="zyb-actions">${action('重试渲染', 'Render')}</div>` : ''}
     ${s.search.service ? html`<details class="zyb-origin"><summary>来源信息</summary><p class="zyb-help">${s.search.service.official_url ? '官方服务' : '历史搜题记录'}</p></details>` : ''}`;
 }
@@ -125,50 +130,30 @@ function previewSection(s, role, failed) {
   const image = s.render?.images?.[role], current = s.role === role, title = role === 'question' ? '题目' : '答案与解析';
   const waiting = ['render', 'source'].includes(s.busy) || ['render', 'source'].includes(s.job?.type);
   const unmatched = s.search && !(s.search.candidates || []).some(candidate => Number(candidate.location) === s.region);
+  const nothing = s.search && !searchRegions(s).length;
   return html`<section class="zyb-preview-card${current ? ' is-current' : ''}" data-preview-role="${role}" aria-label="${title}预览">
     <div class="zyb-head"><h4>${title}</h4><div class="zyb-actions">${action('HTML', 'Html', { arg: role, pressed: s.showHtml && current, disabled: !s.render, size: 'sm', variant: 'ghost' })}${action('展开', 'Expand', { arg: role, icon: 'external', disabled: !image?.url, size: 'sm', variant: 'ghost' })}</div></div>
     <div class="zyb-viewport${s.zoom === 'actual' ? ' is-actual' : ''}" tabindex="0" aria-label="${title}长图">
       ${s.showHtml && current && image ? html`<pre class="zyb-code">${image.html || '无答案正文'}</pre>` : image?.url ? html`<img id="${current ? 'zyb-rendered-image' : `zyb-rendered-${role}`}" src="${image.url}" width="${image.width}" height="${image.height}" alt="后端生成的完整${title}渲染图">`
         : waiting ? html`<div class="zyb-empty" aria-busy="true"><div class="ui-skeleton"><span class="ui-skeleton__line"></span><span class="ui-skeleton__line"></span><span class="ui-skeleton__block"></span></div><strong>正在生成${title}…</strong></div>`
-        : html`<div class="zyb-empty"><strong>${failed ? '预览未完成，可重试渲染' : image?.empty ? '这道题没有答案内容' : unmatched ? '没有匹配结果' : '选择一个结果查看'}</strong><p>${image?.empty ? '加入错题本时答案留空。' : unmatched ? '可以选择「原图」按试卷截图加入。' : `${title}会完整显示在这里。`}</p></div>`}
+        : html`<div class="zyb-empty"><strong>${failed ? '预览未完成，可重试渲染' : image?.empty ? '这道题没有答案内容' : nothing ? '没有识别出题目' : unmatched ? '没有匹配结果' : '选择一个结果查看'}</strong><p>${image?.empty ? '录入后答案留空，可在审核中心补充。' : nothing ? '点「画框」在原图上框出要录入的题。' : unmatched ? '勾选这道题，会按原图截取录入。' : `${title}会完整显示在这里。`}</p></div>`}
     </div></section>`;
 }
 export function confirmView(s) {
-  if (!s.render) return html``;
-  const extracting = s.busy === 'extract' || s.job?.type === 'extract';
-  const started = s.dirty || Object.keys(s.render.extraction || {}).length || extracting;
-  const candidates = s.search?.candidates.filter(candidate => Number(candidate.location) === s.region) || [];
-  const at = candidates.findIndex(candidate => candidate.index === s.selected);
-  const title = s.result ? '已加入错题本' : s.render.source_kind === 'crop' ? '按原图截取' : at >= 0 ? `结果 ${at + 1}` : '当前结果';
-  const hint = s.result ? `${s.result.uid} · 可查看保存的内容` : extracting ? 'AI 正在识别，完成后请确认结果' : started ? 'AI 识别结果待你确认，确认后才保存' : '加入后 AI 会识别文字与公式，确认后才保存';
-  return html`<div class="zyb-confirm-bar${s.result ? ' is-done' : ''}"><div class="zyb-confirm-text"><strong>${title}</strong><p class="zyb-help">${hint}</p></div>
-    <div class="zyb-actions">${s.result && searchRegions(s).length > 1 ? action('继续下一题', 'Next', { iconRight: 'arrow-right' }) : ''}
-    ${action(s.result ? '查看已加入的内容' : started ? '确认 AI 识别结果' : '加入错题本', 'Review', { icon: s.result ? 'check' : started ? 'sparkle' : 'plus', variant: s.result ? 'default' : 'primary', size: 'lg', disabled: !!s.busy && !['extract', 'render'].includes(s.busy) })}</div></div>`;
-}
-export function editorView(s) {
-  if (!s.render) return html``;
-  const f = s.form, submitted = !!s.result, locked = submitted || s.busy === 'commit';
-  return html`<div class="zyb-editor-intro"><h3>AI 识别结果</h3><p class="zyb-help">请对照原图检查文字与公式，可直接修改；含图形的内容建议保留原图。</p></div>
-    <div class="zyb-editor-sections">${ROLES.map(role => { const section = s.sections[role]; return html`<div class="zyb-section" data-key="section-${role}"><div class="zyb-head"><strong>${role === 'question' ? '题目' : '答案与解析'}${aiBadge(s, role)}</strong><div class="zyb-actions">${section.mode !== 'none' ? [action('保留图片', 'Mode', { arg: `${role}:image`, pressed: section.mode === 'image', disabled: locked }), action('使用文本', 'Mode', { arg: `${role}:text`, pressed: section.mode === 'text', disabled: locked })] : '无答案'}</div></div><p class="zyb-help">${section.reason}</p>
-      ${section.mode === 'text' ? textView(section, role, locked) : s.render.images[role]?.url ? html`<div class="zyb-section-image"><img src="${s.render.images[role].url}" alt="${role === 'question' ? '题目' : '答案'}原图" width="${s.render.images[role].width}" height="${s.render.images[role].height}"></div>` : ''}
-      ${s.render.images[role]?.url ? action('对照原图', 'Expand', { arg: role, icon: 'external', variant: 'ghost', size: 'sm' }) : ''}</div>`; })}</div>
-    <div class="zyb-editor-intro"><h3>题目信息</h3><p class="zyb-help">科目和分类由 AI 建议，已有填写会保留。</p></div>
-    <div class="zyb-fields"><label class="zyb-field">科目 *<input class="ui-input" data-zyb-field="subject" data-combobox="subject" value="${f.subject}" autocomplete="off"${locked ? html` disabled` : ''}></label><label class="zyb-field">分类 *<input class="ui-input" data-zyb-field="category" data-combobox="category" value="${f.category}" autocomplete="off"${locked ? html` disabled` : ''}></label>
-      <label class="zyb-field">难度（1–10）<input class="ui-input" type="number" min="1" max="10" data-zyb-field="difficulty" value="${f.difficulty}"${locked ? html` disabled` : ''}></label><label class="zyb-field">相关知识点<input class="ui-input" data-zyb-field="related" data-combobox="tags" value="${f.related}" placeholder="逗号分隔"${locked ? html` disabled` : ''}></label></div>
-    <label class="zyb-field">错因 · 可选<textarea class="ui-textarea" rows="2" data-zyb-field="cause"${locked ? html` disabled` : ''}>${f.cause}</textarea></label><div class="zyb-actions">${labelChips(s.labels)}${action('添加标记', 'Labels', { icon: 'plus', disabled: locked })}</div>
-    `;
-}
-function aiBadge(s, role) {
-  const part = s.render?.extraction?.[role], section = s.sections[role];
-  if (section.mode === 'none') return html` <span class="ui-badge">无答案</span>`;
-  if (!part) return html` <span class="ui-badge">未识别</span>`;
-  if (part.status === 'failed') return html` <span class="ui-badge ui-badge--danger">AI 识别失败</span>`;
-  return html` <span class="ui-badge ui-badge--accent">AI · ${part.mode === 'text' ? '已转文字' : '建议保留原图'}</span>`;
+  if (!s.search) return html``;
+  const count = pickedCount(s), total = Object.keys(s.entered).length, key = regionKey(s.region);
+  const current = s.region != null && pickable(s, s.region) && !s.entered[key];
+  const all = searchRegions(s).filter(row => pickable(s, row.index) && !s.entered[regionKey(row.index)]);
+  const everything = all.length > 0 && all.every(row => s.picked[regionKey(row.index)]);
+  const off = !!s.busy || !!s.job || !!s.submitting;
+  const hint = s.submitting ? '正在加入录入…' : count ? `已勾选 ${count} 道，后台会逐题生成草稿` : total ? `已加入录入 ${total} 道，可在审核中心确认` : '勾选题目后加入录入，后台生成草稿后在审核中心确认';
+  return html`<div class="zyb-confirm-bar"><div class="zyb-confirm-text"><strong>${count ? `已勾选 ${count} 道` : total ? '已加入录入' : '选择要录入的题'}</strong><p class="zyb-help">${hint}</p></div>
+    <div class="zyb-actions">${current ? action(s.picked[key] ? '取消勾选本题' : '勾选本题', 'PickCurrent', { icon: s.picked[key] ? 'x' : 'check', disabled: off }) : ''}
+    ${all.length > 1 ? action(everything ? '全不选' : '全选', 'PickAll', { disabled: off }) : ''}
+    ${total ? action('去审核中心', 'Review', { icon: 'arrow-right', variant: 'ghost' }) : ''}
+    ${action(`加入录入（${count}）`, 'Submit', { icon: 'plus', variant: 'primary', size: 'lg', loading: !!s.submitting, disabled: off || !count })}</div></div>`;
 }
 export function historyView(s) {
   if (!s.history.length) return html`<p class="zyb-help">暂无渲染记录</p>`;
   return html`<ul class="zyb-history">${s.history.map(row => html`<li>${action(row.kind === 'search' ? `试卷 · ${row.region_count || 0} 个位置 / ${row.candidate_count || 0} 个候选` : row.candidate?.title || '图文题目', 'History', { arg: row.id, disabled: !!s.busy || row.status !== 'ready' })}<small>${timeLabel(row.created_at)} · ${row.status === 'ready' ? '已生成' : row.status === 'failed' ? row.error : '未完成'}</small></li>`)}</ul>`;
-}
-export function resultView(s) {
-  return s.result ? html`<div class="zyb-result" role="status"><strong>${s.result.uid} 已加入错题本</strong><span>${s.result.file_path}</span><div class="zyb-actions">${action('加入展示板', 'Board', { icon: 'plus' })}${action('在题目库查看', 'Open')}</div></div>` : html``;
 }

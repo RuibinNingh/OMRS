@@ -39,7 +39,6 @@ class ZuoyebangRoutes:
 
     def _zuoyebang_post(self, path):
         from ..zuoyebang import service, service_config, jobs, store
-        from ..zuoyebang.commit import commit
         try:
             data = self.services.http_io.json_body(self)
             if path == '/api/zuoyebang/service':
@@ -50,8 +49,6 @@ class ZuoyebangRoutes:
                 result = service.status(self.vault_path)
             elif path == '/api/zuoyebang/jobs':
                 result = {'job': jobs.start_job(self.vault_path, data.get('type'), data)}
-            elif path == '/api/zuoyebang/commit':
-                result = commit(self.vault_path, data.get('render_id', ''), data)
             else:
                 self._json({'status': 'error', 'msg': '接口不存在'}, 404)
                 return

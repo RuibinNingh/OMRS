@@ -112,3 +112,11 @@
   .arv-filters > select { flex: 1 1 calc(50% - var(--sp-2)); min-width: 0; }
   .arv-change-actions { margin-inline-start: 0; width: 100%; }
 }
+/* 自动录入任务：队列顶部只列进行中与失败项。 */
+.arv-entry-tasks ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); }
+.arv-entry-task { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2); border-radius: var(--r-sm); background: var(--surface-2); min-width: 0; }
+.arv-entry-task > span:first-child { display: grid; gap: var(--sp-0_5); min-width: 0; }
+.arv-entry-task strong { font-size: var(--text-sm); color: var(--fg-1); font-weight: var(--weight-medium); }
+.arv-entry-task small { font-size: var(--text-xs); color: var(--fg-2); overflow-wrap: anywhere; }
+.arv-entry-task[data-status="failed"] small { color: var(--danger-fg); }
+.arv-entry-task-actions { display: flex; flex-shrink: 0; gap: var(--sp-1); }

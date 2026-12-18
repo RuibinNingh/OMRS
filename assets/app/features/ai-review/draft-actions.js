@@ -18,5 +18,6 @@ export function draftActions(editor) {
     draftExtract: ({ arg }) => call('extract', arg),
     draftCleanup: () => call('cleanup'), draftSave: () => call('save'), draftCommit: () => call('commit'),
     draftDiscard: () => call('discard'), draftQuestion: () => call('openQuestion'),
+    draftEntrySwitch: ({ arg }) => call('entrySwitch', arg),
   };
 }

@@ -57,7 +57,7 @@ assets/app/
 
 ## 3. 路由与页面契约
 
-独立作业帮页由 `features/zuoyebang/index.js` 注册 `zuoyebang` 路由，状态、服务菜单和摄像头在同一feature挂载／清理；页面不加载后端MathJax。原图画布复用 `domain/image-crop/`，分类建议与合并复用 `domain/create-form.js`，禁止跨feature导入。真实浏览器验证左右工作台、题框交互、完整渲染与恢复，流程见 `AI/frontend/zuoyebang.md`。浏览器用例 `tests/e2e/zuoyebang.py` 和 `tests/e2e/zuoyebang_service.py` 在测试进程内模拟官方服务，覆盖搜题、核对创建与 Key 配置。
+独立作业帮页由 `features/zuoyebang/index.js` 注册 `zuoyebang` 路由，状态、服务菜单和摄像头在同一feature挂载／清理；页面不加载后端MathJax。原图画布复用 `domain/image-crop/`，候选标题复用 `domain/zuoyebang-title.js`，禁止跨feature导入。真实浏览器验证左右工作台、题框与画框交互、完整渲染、加入录入与恢复，流程见 `AI/frontend/zuoyebang.md`。浏览器用例 `tests/e2e/zuoyebang.py`、`tests/e2e/entry_jobs.py` 和 `tests/e2e/zuoyebang_service.py` 在测试进程内模拟官方服务，覆盖搜题、加入录入与 Key 配置。
 
 - 地址形如 `#/questions`，也支持 `#/instant?practice=<card_id>&attempt=<attempt_id>`。路由用问号前的页面 ID 匹配页面，并保留查询串供页面挂载时读取；同一页面的查询串改变先经过未保存守卫，再重新挂载。`replaceQuery(query)` 供页面已通过自身选择守卫后同步当前目标地址，不重新挂载编辑器。`router.go(id)` 无异步守卫时同步切页并 `pushState` 一条历史；未登记的 id 落到仪表盘；地址无效时改写成 `#/dashboard`。
 - 地址变成非路由 hash（例如 `href="#"` 的链接）时不切页，并把地址改回当前页，保证刷新仍停在原页。
@@ -161,7 +161,7 @@ PWA 的 `assets/app/pwa/sw.js` 预缓存 `/offline` 与 192 像素图标，按�
 
 `tests/app/create-zyb.test.mjs`覆盖视频原始尺寸取帧、无可用帧、空编码结果、编码期间取消及摄像头权限边界。摄像头开启和本地拍摄不以网关在线为前提；图片在网关就绪后才提交搜索。
 
-作业帮 `zyb-text.js` 复用题目领域Markdown／KaTeX渲染，独立管理正文显示和图片占位符映射；映射用WeakMap绑定当前section，刷新或切题从真实正文重新生成。section.view随逐题草稿保存，但不增加编辑版本，不参与提交。`tests/app/zyb-text.test.mjs` 与主E2E调用的 `tests/e2e/zuoyebang_text.py` 验证编辑、恢复和完整正文提交；已入库草稿仅恢复显示偏好，不能覆盖正式正文。
+作业帮候选标题由 `domain/zuoyebang-title.js` 把图片引用缩写为占位符，再交共享 `renderMdInline` 渲染公式，不发图片请求；作业帮页与审核中心换候选列表共用，`tests/app/zuoyebang-title.test.mjs` 验证占位符逐字恢复与编号冲突。
 
 助手页面的回归与状态契约见 `AI/frontend/assistant.md`。
 
