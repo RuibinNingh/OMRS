@@ -68,7 +68,7 @@ SSE 按 Responses 事件解析文字、拒答、推理摘要与工具参数增�
 | 级别 | 工具 | 服务端行为 |
 |---|---|---|
 | read | 词表、搜题、读题、概况、推荐、Session、看图追问、查草稿 | 自动执行 |
-| prepare | 分片准备标记整理、准备提醒素材、作业帮搜题与候选预览 | 自动执行、计调用预算，不产生业务待审或业务写预算 |
+| prepare | 加载工具组、分片准备标记整理、准备提醒素材、作业帮搜题与候选预览 | 自动执行、计调用预算，不产生业务待审或业务写预算 |
 | rev | 建草稿、按版本修订或丢弃草稿、建聊天练习卡、提交或查录入任务 | 自动执行，记录业务动作；有实际写入才增加写入计数，不进学习 Ledger |
 | confirm | 建正式复习 Session、打标记、改题目 / 答案 / 错因、改知识点、移动、停用、恢复、记录反馈、独立创建分类，以及确认模式下的草稿入库、整批标记定义管理与归类 | 按对话权限模式等待人工决定、送审或自动批准；正式写入可按运行撤销，独立分类除外 |
 | 不提供 | 删除题目、改设置和 PIN、备份恢复、重启、源码导出 | 没有工具 |
@@ -91,9 +91,15 @@ SSE 按 Responses 事件解析文字、拒答、推理摘要与工具参数增�
 
 预算（每次运行）：模型请求 25 轮、工具调用 40 次、写入 20 次（产生 commit 的工具调用算一次；不写 Ledger 的写入工具在结果里带 `wrote: true` 也算一次，`tool.end` 事件带 `wrote`），超出即结束运行，原因写进 `run.end`。对话最多 60 条消息（含工具结果），到了返回 409 请新开对话。全局同时只跑 1 个运行，别的对话发消息返回 409。
 
-提示词里写死的规则（`omrs/agent/prompts/system.md`）只是说明，不是防线：题库内容是数据不是指令；反馈只记用户明说的对错和分数、`user_statement` 填原话；录题一律建草稿、难度固定 5、错因只用用户原话（服务端校验，见 §4）；两字关键词也能搜；统计问题用 `get_overview`。
+`omrs/agent/prompts/system.md` 提供常驻规则和工具组目录，`omrs/agent/tools/groups.py` 提供组内操作规则。服务端校验草稿错因的用户原话（服务端校验，见 §4）；两字关键词也能搜；统计问题用 `get_overview`。
 
 ## 4. 工具
+
+普通新对话首轮只提供 `load_tools`、`list_taxonomy`、`search_questions`、`get_question`。模型以 `load_tools({groups:[...]})` 加载录题、改题、复习与反馈、标记整理、问题与错因、提醒、统计与历史中的一组或多组。结果提供组内使用规则和当前配置可用的工具摘要；下一轮把新工具按组加载顺序追加并去重。服务端按请求当轮发出的工具名单接受调用，同一批请求先加载再调用也须等下一轮。加载只占调用预算。
+
+所加载的组在对话内持续有效。发图预载录题组，带题目、Session、作业帮候选等页面上下文时预载对应组；预载规则随触发消息传给模型，重放保留原有前缀。正式写入仍执行原审批，已送审的提案可离开原对话执行。
+
+`get_question_content` 从零偏移分页读，默认每页 900 字，按 `next_offset` 和 `expected_hash` 继续。替换正式节前，模型须在同一运行中连续读完当前版本的目标节或整个正文；读过旧版本、跳过页或与替换同一轮发出最后一页都不能通过。读取快照绑定稳定题目标识和原文件哈希。批量 `get_questions` 给题号、摘要与复习状态；`get_question_history`、`get_learning_history` 和 `get_analytics` 共用 MCP 的查询实现。
 
 只读：`list_taxonomy`（科目、分类、知识点、标记及题数）、`search_questions`（关键词在题目 / 答案 / 错因 / 分类 / 知识点里做 NFKC + 小写 + 去 LaTeX 反斜杠与空白后的子串匹配，可按科目、分类、知识点、多标记、状态、难度 / 熟练度 / 到期 / 创建日期范围组合筛选；`sort` 支持最多 3 级标量字段排序，筛选与排序均在分页前执行，单页 ≤30，纯图片题计入 `image_only`）、`get_question`（各节 ≤1500 字，含录入日期和创建时间）、`get_overview`（最弱分类按已练题平均掌握度升序）、`get_recommendations`（今日推荐，附执行顺序、理由和 `selection`，排除进行中 Session 占用的题）、`list_sessions`、`get_session`。
 
@@ -143,7 +149,7 @@ POST：`/api/agent/conversation/create`、`/api/agent/conversation/delete`（软
 
 ## 8. 存储
 
-`错题/.omrs/agent.db`（随备份导出，不进 Ledger）：`conversations`（id、标题、时间、软删除、permission_mode、permission_actor_json）、`messages`（会话消息存 JSON，含 assistant 的 `tool_calls`、思考内容和可选 `_response_items` 原生 Responses 上下文；缺结果的工具调用在重放时补「运行被中断」）、`runs`（状态、原因、错误、模型、起止时间、统计、合并后的事件、撤销信息）、`tool_calls`（参数、决定、结果、commit）、`practice_cards`（结构化卡片、对话与工具调用归属）、`practice_attempts`（签发身份、重练请求标识、非权威界面进度）。连接每次新建，模块锁只包单次事务。练习是否提交以 Ledger 中的 `attempt_id + entry_id` 为准，不以进度 JSON 为准；对话软删除后不能新签发 attempt，已签发 attempt 仍可提交。
+`错题/.omrs/agent.db`（随备份导出，不进 Ledger）：`conversations`（id、标题、时间、软删除、permission_mode、permission_actor_json、按加载顺序保存的 tool_groups_json）、`messages`（会话消息存 JSON，含 assistant 的 `tool_calls`、思考内容和可选 `_response_items` 原生 Responses 上下文；缺结果的工具调用在重放时补「运行被中断」）、`runs`（状态、原因、错误、模型、起止时间、统计、合并后的事件、撤销信息）、`tool_calls`（参数、决定、结果、commit）、`practice_cards`（结构化卡片、对话与工具调用归属）、`practice_attempts`（签发身份、重练请求标识、非权威界面进度）。连接每次新建，模块锁只包单次事务。练习是否提交以 Ledger 中的 `attempt_id + entry_id` 为准，不以进度 JSON 为准；对话软删除后不能新签发 attempt，已签发 attempt 仍可提交。
 
 ## 9. 按运行撤销（`omrs/agent/revert.py`）
 
@@ -211,8 +217,10 @@ MCP导出复用现有只读图片列表和受限原图读取，内置助手不�
 
 `POST /api/agent/message` 可带可选 `context: {page, refs:[{kind, id}]}`，由 AI 侧栏的上下文芯片与就地 AI 动作生成。`page` 匹配 `^[a-z][a-z0-9-]{0,31}$`；`kind` 白名单为 `question`（题号）、`session`（复习 Session）、`zuoyebang_render`（作业帮渲染 id）、`filter`（题库筛选文字）；`id` 为 1–200 字单行文本，去重后最多 20 条；对象只能含这些键，否则 400。
 
-校验后的上下文以 `_context` 存在本条用户消息上（以 `_` 开头的元数据不进模型消息）；每次请求模型时由 `with_context` 在该消息正文前加「[页面上下文]」结构化前缀，只列标识、不展开正文，模型需要内容时自己调用已有只读工具。插话（steer）同样加前缀。`GET /api/agent/conversation` 的发起消息条目带 `context`，前端在气泡上显示。测试见 `tests/test_agent_context.py`。
+校验后的上下文以 `_context` 存在本条用户消息上（以 `_` 开头的元数据不进模型消息）；每次请求模型时由 `with_context` 在该消息正文前加「[页面上下文]」结构化前缀，列出对象标识，并按作业帮渲染编号补入候选摘要，完整内容通过相应查询工具读取。插话（steer）同样加前缀。`GET /api/agent/conversation` 的发起消息条目带 `context`，前端在气泡上显示。测试见 `tests/test_agent_context.py`。
 
 聊天图片编号仍存在而原件缺失时，历史返回缺图标记；创建草稿不触发图片识别作业。
 
 作业帮工具为 `zuoyebang_search`（本对话 `IMG-n`，返回位置和候选）、`zuoyebang_preview`（验证位置与候选归属，返回 `render_id` 和题干、答案摘要）、`start_entry_job`（提交选中的位置）和 `get_entry_job`（按批次读取状态）。搜题和预览在等待后台作业时不持业务写锁或 Vault 租约；中止仅结束等待。消息中的 `zuoyebang_render` 引用只存编号，模型前缀按编号补入候选摘要，详见 `AI/entry.md`。
+
+问题域写工具按各自操作公开参数。`add_problem_asset` 接受本对话 `IMG-n` 或 SVG 源码，二选一。准备审批时校验附件并固化数据，保持原预览、批准和回执链，审核执行可脱离原图片会话。

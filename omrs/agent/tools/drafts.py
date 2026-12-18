@@ -264,21 +264,17 @@ _BLOCK_OP = {"type": "object", "required": ["op"], "additionalProperties": False
 
 SPECS = [
     ("describe_image", "read",
-     "让识图模型回答一张图片的具体问题。对话图传 image=IMG-n；正式题图传 uid 和 get_question.images 从 0 开始的 image_index。"
-     "裁剪正式题图前可让它估计目标范围在正向显示图上的归一化 x、y、w、h。",
+     "追问对话截图或正式题图。",
      {"type": "object", "required": ["question"], "properties": {
          "image": _IMG, "uid": _S, "image_index": {"type": "integer", "minimum": 0},
          "question": {"type": "string", "minLength": 2, "maxLength": 300}}}, describe_image_tool),
-    ("list_drafts", "read", "列出 AI 草稿区里的草稿。默认只列本对话、还没入库也没丢弃的；status 可筛 cropping（待框选）/ review（待审核）/ done / discarded。",
+    ("list_drafts", "read", "按状态列出草稿，默认本对话的待审草稿。",
      {"type": "object", "properties": {
          "status": {"type": "string", "enum": list(drafts.STATUSES)}, "all_conversations": {"type": "boolean"}}},
      list_drafts_tool),
-    ("get_draft", "read", "读一份草稿的全部内容：科目、分类、知识点、错因、各块（文字 / 图片）与状态。",
+    ("get_draft", "read", "读取草稿内容、来源、状态和 revision。",
      {"type": "object", "required": ["draft_id"], "properties": {"draft_id": _S}}, get_draft_tool),
-    ("update_draft", "rev", "按 get_draft 读到的 expected_revision 修改本对话待审草稿，不会入库。fields 改字段，block_patches 改已有块的文字/说明；"
-     "block_ops 依次执行：insert（section 或 after/before 定位，内容同 create_draft 的块）、delete、move（after/before/section）、"
-     "set_box（图片块归一化框）、replace_kind（原位换成 text/image/svg）、add_source/remove_source（image=IMG-n）。"
-     "整次调用 revision 只加 1；人工编辑过的目标整批不写、只给建议，冲突后必须重新读取，不得盲目重试。",
+    ("update_draft", "rev", "按当前 revision 修订待审草稿的字段、图框、来源和内容块。",
      {"type": "object", "required": ["draft_id", "expected_revision"], "additionalProperties": False,
       "properties": {"draft_id": _S, "expected_revision": {"type": "integer", "minimum": 1},
                      "fields": {"type": "object", "additionalProperties": False,
@@ -291,17 +287,11 @@ SPECS = [
                                                  "properties": {"block_id": _S, "text": {"type": "string"},
                                                                 "note": {"type": "string"}}}},
                      "block_ops": {"type": "array", "maxItems": 20, "items": _BLOCK_OP}}}, update_draft_tool),
-    ("discard_draft", "rev", "丢弃本对话一份还没入库的草稿（用户说不要了、或录错要重来时）。需带 get_draft 读到的 expected_revision。",
+    ("discard_draft", "rev", "用当前 revision 丢弃本对话待审草稿。",
      {"type": "object", "required": ["draft_id", "expected_revision"], "additionalProperties": False,
       "properties": {"draft_id": _S, "expected_revision": {"type": "integer", "minimum": 1}}}, discard_draft_tool),
     ("create_draft", "rev",
-     "把一道题录成草稿，放进录入页的 AI 草稿区，由用户审核后入库（不直接写题库，所以不需要用户允许）。"
-     "blocks 按原题阅读顺序写题目和答案，可混排文字与图片：能完整转述的写 kind=text（公式用 $LaTeX$），独立且能准确框出的局部图写 kind=image。"
-     "题干、图表和小问相互依赖，或不能确定拆开后仍完整时，整道题目写为一个图片块，框住题干、必要图表和全部小问；不要机械拆段。"
-     "答案没有图片时必须只有一个 kind=text 块，所有步骤、公式和段落用换行写在一起，不能按段落拆块；只有图片夹在答案文字中间时才在图片两侧分块，图片在开头或结尾时也合并相邻文字。"
-     "同一来源图确有多个独立局部时可引用多次。image 填 IMG-n；能估出范围时给 box（归一化 x、y、w、h），否则 note 写明要框的范围。"
-     "原图里没有、需要自己画的示意图写 kind=svg（svg 填完整源码，最多 3 个）。images 列出这道题用到的全部截图。难度固定 5。"
-     "错因只能用用户原话：带 cause 时 cause_statement 必须原样摘自用户消息；用户没说就先问，不要自己编。",
+     "按原题顺序提交文字、图片或 SVG 块，创建待审草稿。",
      {"type": "object", "required": ["subject", "category", "blocks"], "properties": {
          "subject": _S, "category": _S,
          "knowledge_points": {"type": "array", "maxItems": 8, "items": _S},
@@ -310,7 +300,7 @@ SPECS = [
          "cause": {"type": "string"}, "cause_statement": {"type": "string"}}},
      create_draft_tool),
     ("commit_draft", "confirm",
-     "在用户明确允许后，把本对话的一份待审核草稿入库。先用 get_draft 读取当前 revision；等待确认期间草稿变化时必须重新读取并重新申请。",
+     "申请将本对话的待审草稿入库。",
      {"type": "object", "required": ["draft_id", "revision"], "properties": {
          "draft_id": _S, "revision": {"type": "integer", "minimum": 1}}},
      commit_draft_tool, commit_draft_preview),

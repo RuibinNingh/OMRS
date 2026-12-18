@@ -190,3 +190,5 @@ MCP新题SVG作为独立配图保存在草稿库的blocks.svg_data（BLOB）与s
 ## 问题中心独立库
 
 `错题/.omrs/problems.db`使用schema 1，问题、附件、entry_ref身份索引与链接、追加审计、幂等和审核原生回执同事务。错因当前正文统一在原题Markdown，entry_ref只保存id/question_id；旧entry仅兼容读取并在serve启动归入原题。普通读使用只读连接，不初始化或恢复。`problem-assets/`保存PA摘要命名的图片与静态SVG，历史引用不自动清理。调度默认在settings，正式Session快照在学习Ledger的session.create payload中；全库备份同时捕获两者和题目文件。完整字段见`AI/problems.md`，Markdown格式见`AI/data.md`。
+
+助手对话列 `tool_groups_json` 保存去重后的加载顺序；消息的 `_auto_tool_groups` 保存触发预载的组，供模型历史按相同规则重放。正文翻页确认仅存运行内存，重开运行需重新读取。问题附件的审核有效载荷保存已校验的字节，供脱离原对话后的审核使用。

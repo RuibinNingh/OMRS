@@ -30,8 +30,12 @@ def main():
     uid = '三角函数1'
     faux = Path(vault) / 'permission-faux.json'
     faux.write_text(json.dumps({'scenarios': [
-        {'match': label, 'rounds': [{'tool_calls': [{'name': 'update_question_section',
-          'arguments': {'uid': uid, 'section': '答案', 'content': answer}}]}, {'text': '已收到工具处理结果。'}]}
+        {'match': label, 'rounds': [
+            {'ttft_ms': 20, 'tool_calls': [{'name': 'load_tools', 'arguments': {'groups': ['改题']}}]},
+            {'ttft_ms': 20, 'tool_calls': [{'name': 'get_question_content', 'arguments': {'uid': uid, 'section': '答案'}}]},
+            {'tool_calls': [{'name': 'update_question_section',
+                             'arguments': {'uid': uid, 'section': '答案', 'content': answer}}]},
+            {'text': '已收到工具处理结果。'}]}
         for label, answer in [('手动写入', '手动答案'), ('滞留写入', '滞留答案'),
                               ('危险写入', '危险答案'), ('超时写入', '超时答案'), ('切换写入', '切换答案')]
     ]}, ensure_ascii=False))
@@ -122,6 +126,9 @@ main()
             def open_detail():
                 page.locator('.ast-op').last.locator('[data-action="assistant.gate"]').click()
                 page.locator('.ast-review-panel[open] .arv-operation').wait_for()
+                trace = page.locator('.ast-review-panel[open] .arv-trace')
+                if trace.get_attribute('open') is None:
+                    trace.locator('summary').click()
             def close_detail():
                 page.locator('.ast-review-panel[open] [data-drawer-close]').click()
                 page.wait_for_function('() => !document.querySelector(".ast-review-panel[open]")')

@@ -566,12 +566,10 @@ def get_session_tool(ctx, args):
 
 _S = {"type": "string"}
 SPECS = [
-    ("list_taxonomy", "read", "列出题库现有的科目、按科目分组的分类（含题数）、知识点与标记。搜题或录题前先用它对齐叫法。",
+    ("list_taxonomy", "read", "查询科目、分类、知识点与标记。",
      {"type": "object", "properties": {"subject": _S, "page": {"type": "integer", "minimum": 1}}}, list_taxonomy),
     ("search_questions", "read",
-     "按关键词在题目、答案、错因、分类、知识点里找题（规范化后子串匹配，两字词也能命中），可组合筛选科目、分类、知识点、"
-     "多标记、状态、难度 / 掌握度 / 记忆预测 / 到期 / 创建日期范围，并在分页前按最多 3 级自定义排序。纯图片题没有正文，关键词搜不到，"
-     "结果里 image_only 给出筛选范围内这类题的数量。单页最多 30 条。",
+     "按关键词、范围和状态组合搜题，支持多级排序和分页。",
      {"type": "object", "properties": {
          "keywords": {"type": "array", "items": _S, "maxItems": 8}, "match": {"type": "string", "enum": ["any", "all"]},
          "subject": _S, "category": _S, "knowledge_point": _S, "label": _S,
@@ -592,21 +590,21 @@ SPECS = [
              "properties": {"field": _S, "direction": {"type": "string", "enum": ["asc", "desc"]}}}},
          "page": {"type": "integer", "minimum": 1}, "page_size": {"type": "integer", "minimum": 1, "maximum": 30}}},
      search_questions),
-    ("get_question", "read", "读一道题：题目、答案、错因（长的会截断）、图片名、知识点、标记、掌握度、基础价值、次要记忆预测、下次复习和最近练习记录。",
+    ("get_question", "read", "按题号读正文摘要、图片索引和学习状态。",
      {"type": "object", "required": ["uid"], "properties": {"uid": {"type": "string", "minLength": 1}}}, get_question),
-    ("get_overview", "read", "整体概况含题量、需复习题、顽固题、已击杀题与当前安排。最弱分类按已练题平均掌握度升序，新题不计入均值。",
+    ("get_overview", "read", "读取题量、复习状态与薄弱分类。",
      {"type": "object", "properties": {"subject": _S}}, get_overview),
-    ("get_recommendations", "read", "查询今日推荐的执行顺序、理由和当前安排。selection 可直接交给 create_review_session，最多返回一次可确认的 30 条；recommended_count 为本次推荐总题数。",
+    ("get_recommendations", "read", "读取今日建议题序、理由和可建计划的 selection。",
      {"type": "object", "properties": {"count": {"type": "integer", "minimum": 0, "maximum": 200},
          "subject": _S, "category": _S, "knowledge_tag": _S,
          "label": {"anyOf": [_S, {"type": "array", "items": _S}]},
          "label_mode": {"type": "string", "enum": ["any", "all"]},
          "exclude_uids": {"type": "array", "items": _S}, "filters": {"type": "object"}}}, get_recommendations, None, None, recommendations_for_model),
-    ("list_sessions", "read", "按创建时间从新到旧分页列出复习 Session，含反馈进度和停用、归档、待绑定条目数量。",
+    ("list_sessions", "read", "分页读取正式复习计划。",
      {"type": "object", "properties": {"status": {"type": "string", "enum": ["active", "paused", "completed"]},
          "offset": {"type": "integer", "minimum": 0, "default": 0},
          "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20}}}, list_sessions_tool),
-    ("get_session", "read", "查一个 Session：完整计划进度、稳定身份和可用状态；entries 分页，pending/done 始终为完整计划。",
+    ("get_session", "read", "按编号查正式复习计划和分题进度。",
      {"type": "object", "required": ["session_id"], "properties": {
          "session_id": {"type": "string", "minLength": 1}, "offset": {"type": "integer", "minimum": 0, "default": 0},
          "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 100}}},

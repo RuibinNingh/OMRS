@@ -29,6 +29,10 @@ class AgentReviewTests(unittest.TestCase):
         self.rt.runs[self.run.id] = self.run
         self.registry = build_registry()
         self.hooks = runtime.Hooks(self.rt, self.run, self.registry)
+        read = self.registry.get('get_question_content')
+        call = {'id': 'call_read', 'name': read.name, 'args': {'uid': self.question['uid'], 'section': '答案'}}
+        self.hooks.after_tool_call(call, read, self.hooks.execute(call, read))
+        self.hooks.context_estimate('', [], [])
         self.results, self.errors = [], []
 
     def start(self, tool='update_question_section', args=None, execute=True):

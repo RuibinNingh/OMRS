@@ -1,16 +1,53 @@
 """助手问题工具；写工具交给原运行的统一确认链。"""
-from ... import problems, problem_review
+import base64
 
-S={'type':'string'}
-STRINGS={'type':'array','items':S,'maxItems':100}
-FIELDS={'request_id':S,'id':S,'title':S,'description_md':S,'subject':S,'status':{'type':'string','enum':list(problems.STATUSES)},
-        'expected_revision':{'type':'integer','minimum':1},'reason':S,'question_id':S,'question_ids':STRINGS,'problem_ids':STRINGS,
-        'content_md':S,'recurrence_of':S,'occurred_at':S,'withdrawn':{'type':'boolean'},'data_base64':S}
-REQUIRED={'create_problem':['title'],'update_problem':['id','expected_revision'],'link_problem_questions':['id','expected_revision','question_ids'],
-          'unlink_problem_questions':['id','expected_revision','question_ids'],'add_reflection_entry':['question_id','content_md'],
-          'revise_reflection_entry':['id','expected_revision','reason'],'add_problem_asset':['data_base64']}
-LABELS={'create_problem':'创建问题','update_problem':'修改问题描述或状态（变更状态必须给理由）','link_problem_questions':'关联问题材料',
-        'unlink_problem_questions':'解除材料关联','add_reflection_entry':'向题目 Markdown 追加错因记录','revise_reflection_entry':'修订或撤回 Markdown 中的具体错因记录','add_problem_asset':'保存问题图片或静态SVG附件'}
+from ... import drafts, problem_assets, problems, problem_review
+
+S = {'type': 'string'}
+STRINGS = {'type': 'array', 'items': S, 'maxItems': 100}
+STATUS = {'type': 'string', 'enum': list(problems.STATUSES)}
+IDENTITY = {'id': S, 'expected_revision': {'type': 'integer', 'minimum': 1}}
+FIELDS = {
+    'create_problem': {'title': S, 'description_md': S, 'subject': S, 'status': STATUS, 'question_ids': STRINGS},
+    'update_problem': {**IDENTITY, 'title': S, 'description_md': S, 'subject': S, 'status': STATUS, 'reason': S},
+    'link_problem_questions': {**IDENTITY, 'question_ids': STRINGS},
+    'unlink_problem_questions': {**IDENTITY, 'question_ids': STRINGS},
+    'add_reflection_entry': {'question_id': S, 'content_md': S, 'problem_ids': STRINGS, 'recurrence_of': S, 'occurred_at': S},
+    'revise_reflection_entry': {**IDENTITY, 'reason': S, 'content_md': S, 'problem_ids': STRINGS, 'occurred_at': S,
+                                'withdrawn': {'type': 'boolean'}},
+    'add_problem_asset': {'image': S, 'svg': S},
+}
+REQUIRED = {
+    'create_problem': ['title'],
+    'update_problem': list(IDENTITY),
+    'link_problem_questions': [*IDENTITY, 'question_ids'],
+    'unlink_problem_questions': [*IDENTITY, 'question_ids'],
+    'add_reflection_entry': ['question_id', 'content_md'],
+    'revise_reflection_entry': [*IDENTITY, 'reason'],
+    'add_problem_asset': [],
+}
+LABELS = {'create_problem': '创建问题', 'update_problem': '修改问题描述或状态（变更状态必须给理由）',
+          'link_problem_questions': '关联问题材料', 'unlink_problem_questions': '解除材料关联',
+          'add_reflection_entry': '向题目 Markdown 追加错因记录',
+          'revise_reflection_entry': '修订或撤回 Markdown 中的具体错因记录',
+          'add_problem_asset': '保存问题附件，传本对话 IMG-n 或静态 SVG 源码，二选一'}
+
+
+def prepare_asset(ctx, args):
+    if ('image' in args) == ('svg' in args):
+        raise ValueError('请在 IMG-n 和 SVG 源码中选择一项')
+    vault = ctx['vault']
+    if 'image' in args:
+        source = drafts.resolve_image(vault, ctx['conversation_id'], args['image'])
+        if source['bytes'] > problem_assets.MAX_BYTES:
+            raise ValueError('附件超过8MiB')
+        encoded = drafts.image_data_url(vault, source['sha256']).split(',', 1)[1]
+    else:
+        raw = args['svg'].strip().encode('utf-8')
+        if problem_assets.inspect(raw)[0] != 'svg':
+            raise ValueError('svg 须为静态 SVG 源码')
+        encoded = base64.b64encode(raw).decode('ascii')
+    return {'request_id': args['request_id'], 'data_base64': encoded}
 
 
 def _write(_ctx,_args):
@@ -27,5 +64,5 @@ SPECS=[
  ('get_reflections','read','分页读取指定稳定题目的多条错因记录，不推断未知发生时间。',{'type':'object','required':['question_id'],'additionalProperties':False,'properties':{'question_id':S,'cursor':S,'limit':{'type':'integer','minimum':1,'maximum':100}}},lambda ctx,args:{'result':problems.reflections(ctx['vault'],**args)}),
 ]
 for name in problems.ACTIONS:
-    schema={'type':'object','additionalProperties':False,'required':['request_id',*REQUIRED[name]],'properties':FIELDS}
-    SPECS.append((name,'confirm',LABELS[name]+'。须确认；AI内容标为假设，不冒充用户事实；不改变掌握度。',schema,_write,_preview(name)))
+    schema={'type':'object','additionalProperties':False,'required':['request_id',*REQUIRED[name]],'properties':{'request_id': S, **FIELDS[name]}}
+    SPECS.append((name,'confirm',LABELS[name]+'。',schema,_write,_preview(name)))

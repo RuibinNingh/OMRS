@@ -68,8 +68,19 @@ def prefix(context, vault=None):
 
 
 def with_context(stored, vault=None):
-    """返回副本：带 _context 的用户消息在正文前加上下文前缀；其余消息原样（同一对象）。"""
-    if not any(m.get("role") == "user" and m.get("_context") for m in stored):
-        return stored
-    return [{**m, "content": prefix(m["_context"], vault) + (m.get("content") or "")}
-            if m.get("role") == "user" and isinstance(m.get("_context"), dict) else m for m in stored]
+    """补充模型专用的页面上下文和预载规则，不修改存储消息。"""
+    from .tools.groups import for_user_prefix
+    out = []
+    for message in stored:
+        if message.get("role") != "user":
+            out.append(message)
+            continue
+        context = message.get("_context")
+        names = message.get("_auto_tool_groups")
+        if not context and not names:
+            out.append(message)
+            continue
+        rules = for_user_prefix(names)
+        prefix_text = prefix(context, vault) if isinstance(context, dict) else ""
+        out.append({**message, "content": prefix_text + rules + (message.get("content") or "")})
+    return out

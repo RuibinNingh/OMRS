@@ -46,14 +46,17 @@ def main():
     faux = Path(vault) / 'review-faux.json'
     faux.write_text(json.dumps({'scenarios': [
         {'match': '聊天标记', 'rounds': [
+            {'ttft_ms': 20, 'tool_calls': [{'name': 'load_tools', 'arguments': {'groups': ['标记整理']}}]},
             {'tool_calls': [{'name': 'set_question_labels', 'arguments': {'uids': uids, 'add': ['考前必看']}}]},
             {'text': '标记处理完成。'}]},
         {'match': '聊天草稿', 'rounds': [
+            {'ttft_ms': 20, 'tool_calls': [{'name': 'load_tools', 'arguments': {'groups': ['录题']}}]},
             {'tool_calls': [{'name': 'create_draft', 'arguments': {'subject': '数学', 'category': '函数',
                 'blocks': [{'section': '题目', 'kind': 'text', 'text': '求 $x^2$ 的最小值。'},
                            {'section': '答案', 'kind': 'text', 'text': '最小值为 0。'}]}}]},
             {'text': '草稿已创建。'}]},
         {'match': '聊天修改正式题图', 'rounds': [
+            {'ttft_ms': 20, 'tool_calls': [{'name': 'load_tools', 'arguments': {'groups': ['改题']}}]},
             {'tool_calls': [{'name': 'update_question_section', 'arguments': {
                 'uid': question['uid'], 'section': '题目', 'mode': 'append', 'content': '',
                 'image_edits': [

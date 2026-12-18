@@ -44,3 +44,5 @@ MCP查询需omrs:read与problem:read，写还需problem:write；默认Key不扩�
 用户明确确认问题或错因时须提供依据，AI修改描述会重新标记假设。新增错因首次补齐材料关系时同步推进问题revision并追加reflection_link审计；既有关联不重复推进。完整修订同时保存在Markdown和不可变审计中，审核影响预览显示当前值与新值。错因审批快照还绑定当前题目正文哈希，审批期间Markdown变化时拒绝执行；附件预览只使用已校验的字节。
 
 调度提醒素材与问题共用私有`problems.db`，素材objects使用独立kind，不进入问题查询、错因或学习状态。首页默认仍由`omrs/schedule_banner.py`以revision保护保存；素材选择、旧模板兼容和历史快照见`AI/export.md`，持久化字段见`AI/data.md`。
+
+助手保存附件时可引用当前对话中的 `IMG-n`，也可提交静态 SVG 源码。审核提案保存实际附件及预览，批准后复用问题附件存储，模型无须构造 Base64。

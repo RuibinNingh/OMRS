@@ -301,7 +301,7 @@ def recover_receipt(vault, row):
 
 
 @storage
-def prepare_agent(vault, tool, args, *, conversation_id=None):
+def prepare_agent(vault, tool, args, *, conversation_id=None, verify_read=None):
     row = resolve_question(vault, uid=args.get('uid', '').strip())
     if not row:
         raise RequestError('not_found', '题目不存在')
@@ -310,6 +310,8 @@ def prepare_agent(vault, tool, args, *, conversation_id=None):
         field = {'题目': 'question_text', '答案': 'answer_text', '错因': 'cause'}.get(args.get('section'))
         if not field or args.get('mode', 'replace') not in ('replace', 'append'):
             raise ValueError('不支持的题目分节或编辑方式')
+        if verify_read is not None and args.get('mode', 'replace') == 'replace':
+            verify_read(row['question_id'], blob_hash(content), args['section'])
         text = args.get('content', '')
         validate_patch({field: text})
         image_edits = args.get('image_edits')

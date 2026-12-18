@@ -28,7 +28,7 @@ from .config import CONFIRM_TTL_SECONDS, MSG_CAP, RESULT_CHAR_CAP, make_client, 
 from .loop import AgentLoop
 from .policy import PendingConfirm
 from .store import AgentStore, now_iso
-from .tools import build_registry
+from .tools import build_registry, groups as tool_groups
 from . import permissions
 
 MAX_MESSAGE_IMAGES = 6
@@ -256,18 +256,12 @@ PROBE_PNG = _probe_png()
 
 
 def build_system_prompt(vault, limits, draft_mode="silent"):
-    tax = collect_taxonomy(vault)
-    lines = [f"- {s}：" + "、".join(tax["categories_by_subject"].get(s, [])) for s in tax["subjects"]]
-    labels = [d["name"] for d in list_label_defs(vault)]
-    text = "科目与分类：\n" + ("\n".join(lines) or "（题库还是空的）")
-    text += "\n标记：" + ("、".join(labels) or "（还没有标记）")
     with open(PROMPT_PATH, "r", encoding="utf-8") as file:
         tpl = file.read()
-    draft_rule = ("当前是请求确认后入库：只有本对话的待审核草稿，才可先 get_draft 读取 revision，"
-                  "再用 commit_draft 按用户所选权限模式请求入库；拒绝、失效或草稿变化后不要沿用旧许可。" if
-                  draft_mode == "confirm" else
-                  "当前只建草稿。告诉用户去审核中心核对并入库，不请求助手直接提交。")
-    return (tpl.replace("{today}", datetime.date.today().isoformat()).replace("{taxonomy}", text)
+    catalog = "\n".join(f"- {name}：{description}" for name, description in tool_groups.CATALOG.items())
+    draft_rule = ("聊天入库受当前对话权限模式约束。" if draft_mode == "confirm" else
+                  "当前录题方式是静默留草稿，请引导用户到审核中心入库。")
+    return (tpl.replace("{today}", datetime.date.today().isoformat()).replace("{groups}", catalog)
             .replace("{rounds}", str(limits["rounds"])).replace("{calls}", str(limits["calls"]))
             .replace("{writes}", str(limits["writes"])).replace("{draft_mode_rule}", draft_rule))
 
@@ -323,6 +317,39 @@ class Hooks:
         self.ctx = {"vault": rt.vault, "run_id": run.id, "conversation_id": run.conv_id}
         self._draft_config_marks = {}
         self._review_ids = {}
+        self._read_offsets = {}
+        self._completed_reads = set()
+        self._reads_seen_by_model = set()
+
+    def _load_tool_groups(self, names):
+        unknown = [name for name in names if name not in tool_groups.GROUPS]
+        if unknown:
+            raise ValueError("未知工具组：" + "、".join(name[:40] for name in unknown[:3]) + "；可用：" + "、".join(tool_groups.GROUPS))
+        current = self.registry.active_groups
+        if current is None:
+            current = self.rt.store.tool_groups(self.run.conv_id)
+        self.registry.scope([*current, *names])
+        if self.registry.active_groups != current:
+            self.rt.store.set_tool_groups(self.run.conv_id, self.registry.active_groups)
+        return {"result": {"groups": self.registry.describe_groups(dict.fromkeys(names)),
+                           "active_groups": self.registry.active_groups},
+                "summary": "已加载 " + "、".join(dict.fromkeys(names))}
+
+    def _record_read(self, page):
+        if page["version"] != "current":
+            return
+        key = (page["question_id"], page["content_hash"], page["section"])
+        offset, next_offset = page["offset"], page["next_offset"]
+        if offset and offset != self._read_offsets.get(key):
+            return
+        if next_offset is None:
+            self._completed_reads.add(key)
+        else:
+            self._read_offsets[key] = next_offset
+
+    def _verify_full_read(self, question_id, content_hash, section):
+        if not any((question_id, content_hash, name) in self._reads_seen_by_model for name in (section, "正文")):
+            raise ValueError("整节替换前请用 get_question_content 从第一页读完当前版本的该节或正文")
 
     def _draft_config_mark(self):
         try:
@@ -332,6 +359,8 @@ class Hooks:
             return None
 
     def context_estimate(self, system, tools, messages):
+        # 同一批并行发出的调用不能使用模型尚未收到的正文页。
+        self._reads_seen_by_model = self._completed_reads.copy()
         chat = sum(estimate_tokens(m.get("content") or "") + estimate_tokens(
             "".join(c.get("arguments") or "" for c in m.get("tool_calls") or [])) for m in messages if m["role"] != "tool")
         res = sum(estimate_tokens(m.get("content") or "") for m in messages if m["role"] == "tool")
@@ -360,11 +389,15 @@ class Hooks:
                 elif tool.name in ('update_question_section', 'set_knowledge_points'):
                     from ..question_update import prepare_agent
                     prepared = prepare_agent(self.rt.vault, tool.name, call['args'],
-                                             conversation_id=self.run.conv_id)
+                                             conversation_id=self.run.conv_id,
+                                             verify_read=self._verify_full_read)
                     payload, preview, snapshot = (prepared[key] for key in ('payload', 'preview', 'snapshot'))
                     editable_fields = prepared['editable_fields']
                 else:
                     payload = call['args']
+                    if tool.name == 'add_problem_asset':
+                        from .tools.problems import prepare_asset
+                        payload = prepare_asset(self.ctx, payload)
                     preview = tool.preview(self.ctx, payload) if tool.preview else {}
                     snapshot = _review_snapshot(self.rt.vault, tool.name, payload)
                     editable_fields = []
@@ -426,13 +459,15 @@ class Hooks:
 
     def execute(self, call, tool, from_center=False):
         ctx = {**self.ctx, "tool_call_id": call["id"], "emit_usage": lambda data: self.run.emit("usage.aux", data)}
-        if tool.waits_for_job:
-            out = tool.run({**ctx, "abort": self.run.abort}, call["args"])
-            return {**out, "commits": []}
+        if tool.name == "load_tools":
+            ctx["load_tool_groups"] = self._load_tool_groups
         if tool.level == "prepare":
-            with lease(self.rt.vault):
-                out = tool.run(ctx, call["args"])
-                return {**out, "commits": []}
+            if tool.waits_for_job:
+                out = tool.run({**ctx, "abort": self.run.abort}, call["args"])
+            else:
+                with lease(self.rt.vault):
+                    out = tool.run(ctx, call["args"])
+            return {**out, "commits": []}
         if tool.level == "read":
             from ..locking import label_read_lock
             with lease(self.rt.vault), label_read_lock():
@@ -496,6 +531,8 @@ class Hooks:
         return {**out, "commits": list(out.get('commits') or actor.commits)}
 
     def after_tool_call(self, call, tool, out):
+        if tool.name == "get_question_content":
+            self._record_read(out["result"])
         self.rt.store.save_tool_call(self.run.id, call["id"], call["name"], tool.level, call["args"], "done",
                                      result=out["result"], commits=out["commits"])
         if tool.level not in ('read', 'prepare'):
@@ -654,7 +691,7 @@ class AgentRuntime:
                     raise AgentError(409, "运行中不能插入图片，等这次回答结束再发")
                 sid = "st_" + secrets.token_hex(3)
                 with here.cond:
-                    here.steer.append({"id": sid, "text": (page_context.prefix(context, self.vault) if context else "") + text})
+                    here.steer.append({"id": sid, "text": text, "context": context})
                 here.emit("steer.queued", {"id": sid, "text": text, "at": now_iso()})
                 return {"run_id": here.id, "steered": True, "steer_id": sid}
             if len(self.active_runs()) >= s["limits"]["concurrent"]:
@@ -676,6 +713,10 @@ class AgentRuntime:
                 message["_context"] = context
             if refs:
                 message["_images"] = list(dict.fromkeys(refs))
+            existing = self.store.tool_groups(conv_id)
+            auto_groups = [name for name in tool_groups.for_message(message) if name not in existing]
+            if auto_groups:
+                message["_auto_tool_groups"] = auto_groups
             self.store.add_message(conv_id, run.id, message)
             label = text or "[图片] " + "、".join(message.get("_images", []))
             title = label.replace("\n", " ")[:15] + ("…" if len(label) > 15 else "") if conv["title"] == "新对话" else None
@@ -701,20 +742,36 @@ class AgentRuntime:
         try:
             registry = build_registry(s)
             client = run.client = make_client(self.vault, s, conversation_id=run.conv_id)
+            hooks = Hooks(self, run, registry)
+            stored = self.store.messages(run.conv_id)
+            registry.scope(self.store.tool_groups(run.conv_id))
+            initial_groups = list(dict.fromkeys(name for msg in stored for name in msg.get("_auto_tool_groups", [])
+                                                if name not in registry.active_groups))
+            if initial_groups:
+                hooks._load_tool_groups(initial_groups)
             system = build_system_prompt(self.vault, s["limits"], s["draft_mode"])
             run.emit("run.start", {"run_id": run.id, "model": s["model"], "limits": s["limits"], "started_at": now_iso(),
                                    "context_window": s["compat"]["context_window"], "vision": s["vision"]})
-            messages = model_messages(expand_images(self.vault, run.conv_id, page_context.with_context(self.store.messages(run.conv_id), self.vault),
+            messages = model_messages(expand_images(self.vault, run.conv_id, page_context.with_context(stored, self.vault),
                                                     s["vision"], run.emit, run.abort, run.id))
 
             def take_steering(n):
                 with run.cond:
                     items, run.steer = run.steer, []
+                texts = []
                 for item in items:
+                    context = item.get("context")
+                    names = tool_groups.for_message({"_context": context})
+                    new_groups = [name for name in names if name not in registry.active_groups]
+                    if new_groups:
+                        hooks._load_tool_groups(new_groups)
+                    rules = tool_groups.for_user_prefix(new_groups)
+                    prefix = page_context.prefix(context, self.vault) if context else ""
+                    texts.append(rules + prefix + item["text"])
                     run.emit("steer.delivered", {"id": item["id"], "round": n})
-                return [item["text"] for item in items]
+                return texts
 
-            loop = AgentLoop(client, registry, Hooks(self, run, registry), run.emit, s["limits"], RESULT_CHAR_CAP,
+            loop = AgentLoop(client, registry, hooks, run.emit, s["limits"], RESULT_CHAR_CAP,
                              max_output_tokens=s["max_output_tokens"])
             out = loop.run(messages, system, take_steering=take_steering, abort=run.abort,
                            on_message=lambda m: self.store.add_message(run.conv_id, run.id, m))
@@ -725,7 +782,13 @@ class AgentRuntime:
             with run.cond:
                 late, run.steer = run.steer, []
         for item in late:  # 运行收尾时才到的插话：留在对话里，作为下一次运行的上下文
-            self.store.add_message(run.conv_id, run.id, {"role": "user", "content": item["text"]})
+            message = {"role": "user", "content": item["text"]}
+            if item.get("context"):
+                message["_context"] = item["context"]
+                names = tool_groups.for_message(message)
+                present = self.store.tool_groups(run.conv_id)
+                message["_auto_tool_groups"] = [name for name in names if name not in present]
+            self.store.add_message(run.conv_id, run.id, message)
             run.emit("steer.late", {"id": item["id"]})
         with run.cond:
             stats = run_stats(run.statistics)

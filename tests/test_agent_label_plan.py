@@ -49,7 +49,7 @@ class AgentLabelPlanTests(unittest.TestCase):
         tool=self.registry.get('stage_label_plan')
         call={'id':'budget','name':tool.name,'parse_error':'','args':{'fragment_id':'budget','payload':{'label_changes':[{'action':'create','key':'b','name':'预算'}]}}}
         loop=AgentLoop(None,self.registry,self.hooks,lambda *args:None,{'rounds':1,'calls':1,'writes':0})
-        outcome=loop._execute(call)
+        outcome=loop._execute(call, {"stage_label_plan"})
         self.assertEqual(outcome.status,'done');self.assertFalse(outcome.commits)
         self.assertEqual(loop.budget.writes,0);self.assertEqual(loop.budget.calls,1)
         self.assertEqual(self.registry.get('get_labeling_candidates').result_cap,24000)

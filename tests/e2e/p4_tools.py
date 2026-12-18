@@ -68,7 +68,6 @@ def main():
                     check("零题分类进入统一词表", "矩阵" in taxonomy["categories_by_subject"]["数学"])
                     check("分类卡可见", "矩阵" in page.locator(".ast-turn:last-of-type").text_content())
                     page.goto(base + "/#/create", wait_until="networkidle")
-                    page.click('[data-action="create.stage"][data-arg="quick"]')
                     page.fill("#cr-subject", "数学")
                     page.focus("#cr-category")
                     check("快速录入候选包含零题分类", "矩阵" in page.locator(".ui-combobox-menu:not([hidden])").text_content())

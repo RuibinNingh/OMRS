@@ -34,6 +34,10 @@ class PermissionTests(unittest.TestCase):
         self.tool = self.registry.get('update_question_section')
         self.call = {'id': 'call_permission', 'name': self.tool.name,
                      'args': {'uid': self.q['uid'], 'section': '答案', 'content': '新答案'}}
+        read = self.registry.get('get_question_content')
+        call = {'id': 'call_read', 'name': read.name, 'args': {'uid': self.q['uid'], 'section': '答案'}}
+        self.hooks.after_tool_call(call, read, self.hooks.execute(call, read))
+        self.hooks.context_estimate('', [], [])
 
     def mode(self, mode):
         return self.rt.set_permission_mode(self.conv, mode, {'kind': 'web', 'access': 'direct', 'client_ip': '127.0.0.1'})

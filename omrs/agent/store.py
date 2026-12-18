@@ -73,6 +73,8 @@ class AgentStore:
                 db.execute("ALTER TABLE practice_attempts ADD COLUMN request_id TEXT")
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS practice_restart_request ON practice_attempts(request_id)")
             columns = {row['name'] for row in db.execute('PRAGMA table_info(conversations)')}
+            if 'tool_groups_json' not in columns:
+                db.execute("ALTER TABLE conversations ADD COLUMN tool_groups_json TEXT NOT NULL DEFAULT '[]'")
             if 'permission_mode' not in columns:
                 db.execute("ALTER TABLE conversations ADD COLUMN permission_mode TEXT NOT NULL DEFAULT 'manual'")
             if 'permission_actor_json' not in columns:
@@ -112,6 +114,14 @@ class AgentStore:
     def conversation(self, conv_id):
         rows = self._all("SELECT * FROM conversations WHERE id = ? AND deleted = 0", (conv_id,))
         return rows[0] if rows else None
+
+    def tool_groups(self, conv_id):
+        row = self.conversation(conv_id)
+        return json.loads(row["tool_groups_json"]) if row else []
+
+    def set_tool_groups(self, conv_id, groups):
+        self._exec("UPDATE conversations SET tool_groups_json=? WHERE id=? AND deleted=0",
+                   (json.dumps(groups, ensure_ascii=False), conv_id))
 
     def set_permission_mode(self, conv_id, mode, actor):
         self._exec('UPDATE conversations SET permission_mode=?,permission_actor_json=?,updated_at=? WHERE id=? AND deleted=0',

@@ -15,9 +15,7 @@ SPECS = [
      {'type': 'object', 'properties': {}, 'additionalProperties': False},
      lambda ctx, args: {'result': schedule_reminders.catalog(ctx['vault'])}),
     ('create_schedule_reminder', 'prepare',
-     '新增复习清单首页提醒SVG素材，用户选择后才使用，不修改计划或默认设置。'
-     'SVG按197.3mm通栏宽、最多28mm高设计，文字至少8.5pt、线宽至少0.5pt。'
-     '必须有title、viewBox及首个铺满画布的白底rect；不含脚本、外链、动画、引用或裁剪。',
+     "准备带静态 SVG 的复习清单首页提醒。",
      {'type': 'object', 'required': ['name', 'svg', 'request_id'], 'additionalProperties': False,
       'properties': {'name': {'type': 'string', 'minLength': 1, 'maxLength': 80},
                      'svg': {'type': 'string', 'minLength': 1, 'maxLength': 262144},

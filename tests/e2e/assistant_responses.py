@@ -45,13 +45,16 @@ class Provider(BaseHTTPRequestHandler):
                     assert any(part.get("type") == "input_image" for item in items
                                for part in item.get("content", []) if isinstance(part, dict)), "图片必须转换为 input_image"
                     output = [message("白色")]
-            elif items[-1].get("type") == "function_call_output":
+            elif items[-1].get("type") == "function_call_output" and items[-1]["call_id"].startswith("call_overview"):
                 assert any(item.get("encrypted_content") == "完整的加密推理" for item in items), "工具续轮缺加密推理"
                 call_id = items[-1]["call_id"]
                 assert any(item.get("type") == "function_call" and item["call_id"] == call_id for item in items), "结果必须匹配 call_id"
                 result = json.loads(items[-1]["output"])
-                assert isinstance(result, dict) and result, "应读取真实题库概况"
+                assert isinstance(result, dict) and result.get("total", 0) > 0, "应读取真实题库概况"
                 output = [message("## 数学概况\n\nResponses 已查询数学概况。\n\n### 下一步\n\n可以继续查看薄弱分类。")]
+            elif not any(tool["name"] == "get_overview" for tool in payload["tools"]):
+                assert [tool["name"] for tool in payload["tools"]] == ["load_tools", "list_taxonomy", "search_questions", "get_question"]
+                output = [tool_call("load_tools", '{"groups":["统计与历史"]}', f"call_load_{serial}")]
             else:
                 thought = reasoning()
                 thought["summary"].append({"type": "summary_text", "text": "核对结果"})
@@ -169,11 +172,11 @@ def main():
                 check("推理摘要显示在聊天轨迹", "先查询" in page.locator(".ast-turn").inner_text())
                 thought = page.locator(".ast-think__body")
                 check("done 摘要补齐、分段且不重复", thought.inner_text() == "先查询\n\n核对结果")
-                check("空终态仍执行完整工具且不显示已中止", page.locator(".ast-tool__st.is-done").count() == 1
+                check("空终态仍执行完整工具且不显示已中止", page.locator(".ast-tool__st.is-done").count() == 2
                       and page.locator(".ast-tool__st.is-aborted").count() == 0)
                 check("Markdown 标题渲染为 h2/h3", page.locator(".ast-md h2").inner_text() == "数学概况"
                       and page.locator(".ast-md h3").inner_text() == "下一步")
-                check("缓存按供应商实际回执显示", "33%" in page.locator(".ast-meter").inner_text())
+                check("缓存按供应商实际回执显示", "44%" in page.locator(".ast-meter").inner_text())
                 check("工具请求使用设置的输出上限", all(payload["max_output_tokens"] == 10240 for _, payload in server.requests if payload["stream"]))
                 store = AgentStore(vault)
                 conv_id = store.conversations()[0]["id"]
@@ -192,7 +195,7 @@ def main():
                 page.reload(wait_until="networkidle")
                 page.wait_for_selector(".ast-turn:not(.is-live)")
                 check("刷新重放回答与用量", "Responses 已查询数学概况。" in page.locator(".ast-turn").inner_text()
-                      and "33%" in page.locator(".ast-meter").inner_text() and page.locator(".ast-md h2").count() == 1)
+                      and "44%" in page.locator(".ast-meter").inner_text() and page.locator(".ast-md h2").count() == 1)
                 check("刷新重放完整分段摘要", page.locator(".ast-think__body").inner_text() == "先查询\n\n核对结果")
                 page.click('.ast-turn [data-action="assistant.selectRun"]')
                 check("刷新重放 TPS 保持一致", speed.inner_text() == f"{expected_tps} tok/s")
@@ -200,7 +203,7 @@ def main():
                 page.fill("#ast-input", "再查一次")
                 page.click('[data-action="assistant.send"]')
                 page.wait_for_function("() => document.querySelectorAll('.ast-turn:not(.is-live)').length === 2", timeout=30000)
-                check("持久上下文支持下一次用户消息", len([body for _, body in server.requests if body["stream"]]) == 4)
+                check("持久上下文支持下一次用户消息", len([body for _, body in server.requests if body["stream"]]) == 5)
                 requests = [body for _, body in server.requests if body["stream"]]
                 check("同对话跨轮次和刷新复用缓存键", len({body["prompt_cache_key"] for body in requests}) == 1)
                 check("下一运行完整复用此前请求前缀", all(after["input"][:len(before["input"])] == before["input"]
@@ -211,9 +214,9 @@ def main():
                       for msg in store.messages(conv_id) for item in msg.get("_response_items", [])))
                 with open(os.path.join(vault, "错题/.omrs/logs/agent-llm.jsonl"), encoding="utf-8") as stream:
                     diagnostics = [entry["data"] for line in stream if (entry := json.loads(line))["kind"] == "responses.stream"]
-                check("每轮只写一条计数诊断，能识别终态摘要丢失", len(diagnostics) == 4
-                      and diagnostics[0]["terminal_reasoning_chars"] == 0 and diagnostics[0]["done_reasoning_chars"] == 7
-                      and diagnostics[0]["retained_reasoning_chars"] == 9)
+                check("每轮只写一条计数诊断，能识别终态摘要丢失", len(diagnostics) == 5
+                      and diagnostics[1]["terminal_reasoning_chars"] == 0 and diagnostics[1]["done_reasoning_chars"] == 7
+                      and diagnostics[1]["retained_reasoning_chars"] == 9)
                 check("新增诊断不记录正文、密钥或加密内容", all(text not in json.dumps(diagnostics, ensure_ascii=False)
                       for text in ("先查询", "核对结果", "完整的加密推理", "responses-test-key")))
                 for width in (1440, 390):

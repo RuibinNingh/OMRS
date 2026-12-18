@@ -3,6 +3,7 @@
   {
    "match": "给我一张临时练习卡",
    "rounds": [
+    {"ttft_ms": 20, "tool_calls": [{"name": "load_tools", "arguments": {"groups": ["复习与反馈"]}}]},
     {"tool_calls": [{"name": "create_practice_card", "arguments": {"title": "三角函数巩固", "items": [{"uid": "三角函数1", "source": "due"}, {"uid": "三角函数2", "source": "due"}, {"uid": "三角函数3", "source": "proficiency"}]}}]},
     {"text": "已生成临时练习卡，点击卡片开始练习。"}
    ]
@@ -10,6 +11,7 @@
   {
    "match": "确认草稿",
    "rounds": [
+    {"ttft_ms": 20, "tool_calls": [{"name": "load_tools", "arguments": {"groups": ["录题"]}}]},
     {"tool_calls": [{"name": "create_draft", "arguments": {"subject": "数学", "category": "函数", "blocks": [{"section": "题目", "kind": "text", "text": "求 y=x² 的最小值。"}, {"section": "答案", "kind": "text", "text": "最小值为 0。"}]}}]},
     {"tool_calls": [{"name": "get_draft", "arguments": {"draft_id": "{{r:create_draft.draft_id}}"}}]},
     {"tool_calls": [{"name": "commit_draft", "arguments": {"draft_id": "{{r:create_draft.draft_id}}", "revision": "{{raw:get_draft.revision}}"}}]},
@@ -58,6 +60,7 @@
   {
    "match": "最弱|薄弱|短板|哪块",
    "rounds": [
+    {"ttft_ms": 20, "tool_calls": [{"name": "load_tools", "arguments": {"groups": ["统计与历史"]}}]},
     {
      "think": "问的是整体的薄弱点，这是统计，不是搜题。用 get_overview 拿各分类的平均熟练度、到期和顽固题。",
      "tool_calls": [
@@ -79,6 +82,7 @@
   {
    "match": "对了|错了|做对|做错|自评",
    "rounds": [
+    {"ttft_ms": 20, "tool_calls": [{"name": "load_tools", "arguments": {"groups": ["复习与反馈"]}}]},
     {
      "think": "用户明说了对错和分数。反馈只按用户原话记，原话要一起带上。先看 Session 的待反馈列表。",
      "tool_calls": [
@@ -140,6 +144,7 @@
   {
    "match": "排|复习|安排|计划",
    "rounds": [
+    {"ttft_ms": 20, "tool_calls": [{"name": "load_tools", "arguments": {"groups": ["复习与反馈", "改题"]}}]},
     {
      "think": "两件事：排今天的复习，不超过 8 道；给三角函数1 补错因。先取推荐列表；补错因是改正文，写之前先读现状。",
      "tool_calls": [
@@ -150,9 +155,10 @@
        }
       },
       {
-       "name": "get_question",
+       "name": "get_question_content",
        "arguments": {
-        "uid": "三角函数1"
+        "uid": "三角函数1",
+        "section": "错因"
        }
       }
      ],
@@ -191,6 +197,7 @@
   {
    "match": "标记|考前必看",
    "rounds": [
+    {"ttft_ms": 20, "tool_calls": [{"name": "load_tools", "arguments": {"groups": ["标记整理"]}}]},
     {
      "think": "按熟练度筛，低于 30%，不含没练过的新题。",
      "tool_calls": [
@@ -269,6 +276,7 @@
   {
    "match": "录|新题",
    "rounds": [
+    {"ttft_ms": 20, "tool_calls": [{"name": "load_tools", "arguments": {"groups": ["录题"]}}]},
     {
      "think": "先看库里物理有哪些分类，按现有叫法放。",
      "tool_calls": [

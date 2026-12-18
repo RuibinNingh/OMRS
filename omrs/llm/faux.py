@@ -40,8 +40,10 @@ def _tool_results(messages):
 def _text_of(content):
     """用户消息的文字：内容块数组（附图）时拼接其中的文字块。"""
     if isinstance(content, list):
-        return "\n".join(p.get("text") or "" for p in content if isinstance(p, dict) and p.get("type") == "text")
-    return content or ""
+        content = "\n".join(p.get("text") or "" for p in content if isinstance(p, dict) and p.get("type") == "text")
+    text = content or ""
+    # 场景匹配用户输入；预载指引里的「复习」或「改题」不是用户指令。
+    return re.sub(r"【已加载工具组规则】.*?【工具组规则结束】\n\n", "", text, flags=re.S)
 
 
 def _dig(value, path):

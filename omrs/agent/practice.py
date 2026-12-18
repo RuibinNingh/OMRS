@@ -94,7 +94,7 @@ def save_progress(vault, attempt_id, progress):
 
 
 SPECS = [
-    ("create_practice_card", "rev", "为聊天创建临时练习卡。只引用已入库题目，不创建正式 Session，也不记录反馈；用户打开后才开始练习。",
+    ("create_practice_card", "rev", "按选好的题序建聊天练习卡。",
      {"type": "object", "required": ["title", "items"], "properties": {
          "title": {"type": "string", "minLength": 1},
          "items": {"type": "array", "minItems": 1, "maxItems": 50,

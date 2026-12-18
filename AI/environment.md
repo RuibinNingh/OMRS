@@ -283,3 +283,5 @@ tests/run_gates.py 枚举客户端 E2E，排除由主脚本调用的纸面、手
 离线演练 `tests/mastery_value_offline.py` 用纯rb守卫源，再仅在中转恢复WAL／backup，双版本比较SQL原提交、投影、配置和选题。源不打开SQLite；命令与边界见 `AI/plans/mastery-value/validation.md`。
 
 录入附图假模型场景匹配「请把这些题录成草稿」，使用 fixtures 目录的 agent_faux.json；PWA 验收用真实刷新触发离线导航。
+
+助手合成模型脚本通过 `load_tools` 显式加载后续轮次工具；自动预载使用用户消息的附图和页面上下文。Responses 的本地合成供应商核对工具追加顺序、跨轮请求前缀和用量回执。

@@ -80,7 +80,6 @@ class AgentLoop:
 
     def run(self, messages, system, *, take_steering, abort, on_message):
         """messages：会话消息（不含 system，本函数就地追加）。返回 {reason, error}。"""
-        tools = self.registry.schemas()
         while True:
             if abort.is_set():
                 return {"reason": "aborted", "error": ""}
@@ -90,6 +89,8 @@ class AgentLoop:
                 on_message(msg)
             if self.budget.rounds >= self.budget.limits["rounds"]:
                 return {"reason": "max_rounds", "error": f"模型请求轮数达到上限 {self.budget.limits['rounds']}"}
+            tools = self.registry.schemas()
+            available = {schema["function"]["name"] for schema in tools}
             self.budget.rounds += 1
             n = self.budget.rounds
             self.emit("round.start", {"n": n, "context": self.hooks.context_estimate(system, tools, messages)})
@@ -131,7 +132,7 @@ class AgentLoop:
                     continue
                 return {"reason": "completed", "error": ""}
             for call in calls:
-                tool = self.registry.get(call["name"])
+                tool = self.registry.get(call["name"]) if call["name"] in available else None
                 self.emit("tool.call", {"n": n, "call_id": call["id"], "name": call["name"], "args": call["args"],
                                         "arguments": call["arguments"], "level": tool.level if tool else "read",
                                         "known": bool(tool)})
@@ -145,7 +146,7 @@ class AgentLoop:
                 elif budget_hit:
                     outcome = self._fail(call, budget_hit, status="aborted")
                 else:
-                    outcome = self._execute(call)
+                    outcome = self._execute(call, available)
                     if outcome.status == "budget":
                         budget_hit = outcome.error
                         outcome.status = "error"
@@ -167,10 +168,12 @@ class AgentLoop:
             messages.append(msg)
             on_message(msg)
 
-    def _execute(self, call):
+    def _execute(self, call, available):
         tool = self.registry.get(call["name"])
         if tool is None:
             return self._fail(call, f"工具 {call['name']} 不存在")
+        if call["name"] not in available:
+            return self._fail(call, f"工具 {call['name']} 在本轮尚未加载，请先调用 load_tools，下一轮再用")
         if call["parse_error"]:
             return self._fail(call, call["parse_error"])
         err = validate_args(tool.schema, call["args"])

@@ -54,7 +54,8 @@ def main():
                      {'action':'delete','label_id':labels['移除标记']['id']},
                      {'action':'update','label_id':labels['重命名']['id'],'name':'图像方法','color':'#64748b','order':2}]
         changes=[{'question_id':q['question_id'],'expected_content_hash':q['content_hash'],'add':['method'],'reason':'答案使用配方形成完全平方。'} for q in all_candidates]
-        rounds=[{'ttft_ms':0,'tps':1000000,'tool_calls':[{'name':'list_labels','arguments':{}}]}]
+        rounds=[{'ttft_ms':0,'tps':1000000,'tool_calls':[{'name':'load_tools','arguments':{'groups':['标记整理']}}]},
+                {'ttft_ms':0,'tps':1000000,'tool_calls':[{'name':'list_labels','arguments':{}}]}]
         for i in range(15):
             rounds.append({'ttft_ms':0,'tps':1000000,'tool_calls':[{'name':'get_labeling_candidates','arguments':{'scope':scope,**({'cursor':'{{r:get_labeling_candidates.next_cursor}}'} if i else {})}}]})
         for i in range(6):

@@ -32,12 +32,12 @@ def proposing(ctx,args):
 
 
 SPECS = [
- ('list_labels','read','分页读取标记稳定 ID、名称、颜色、排序、加成、引用题数和定义摘要。优先复用已有标记。',
+ ('list_labels','read',"分页查询标记定义和使用情况。",
   {'type':'object','additionalProperties':False,'properties':{'cursor':S,'limit':{'type':'integer','minimum':1,'maximum':20}}},listing),
- ('get_labeling_candidates','read','分页读取归类候选（最多20题），返回稳定身份、正文哈希、题目/答案/已有错因摘要、截断和游标；不足时另读完整题目或图片。',
+ ('get_labeling_candidates','read',"分页查询归类候选、摘要和正文哈希。",
   {'type':'object','additionalProperties':False,'properties':{'scope':SCOPE,'label_ids':{'type':'array','items':S},'cursor':S,'limit':{'type':'integer','minimum':1,'maximum':20}}},reading,None,24000),
- ('stage_label_plan','prepare','创建或追加技术准备分片，每次最多50题。首片不传 plan_id 且 expected_version=0；后续沿用 plan_id 和返回 version。新定义 key 可在同批归类 add/remove 引用。每题必须带读取哈希和理由。准备不改正式数据。',
+ ('stage_label_plan','prepare',"按版本保存标记整理分片，待全部准备好后提出审核。",
   {'type':'object','additionalProperties':False,'required':['fragment_id','payload'],'properties':{'fragment_id':S,'payload':PAYLOAD,'plan_id':S,'expected_version':I}},staging),
- ('propose_label_plan','confirm','全部分片准备完成后按 plan_id 和 expected_version 提交一份整批方案，等待对话内一次确认。上限100定义/1000受影响题；跨范围级联默认关闭，用户可修订。不能在批准前报告完成。',
+ ('propose_label_plan','confirm',"提交一次整批标记整理审核。",
   {'type':'object','additionalProperties':False,'required':['plan_id','expected_version'],'properties':{'plan_id':S,'expected_version':{'type':'integer','minimum':1}}},proposing),
 ]

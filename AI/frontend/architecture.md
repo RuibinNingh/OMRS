@@ -196,3 +196,5 @@ main登记problems页面；domain/problems统一读写API和受管附件，domai
 跨页面的浏览器验收（MCP 扩展与调度、公式定界符、共享请求 ID、局域网 HTTP 请求编号）见 `AI/frontend/verification.md`。
 
 设置页在主外壳内挂载七个分区，浏览器检查覆盖桌面与窄屏下的全部分区。
+
+助手浏览器回归的合成模型显式请求工具组再执行工具；真实 Chromium 操作的审批、草稿与侧栏继续使用正文相同的事件和接口。
