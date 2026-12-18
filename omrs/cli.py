@@ -220,6 +220,8 @@ def main():
         get_runtime(vault)  # 把上次遗留的 running 运行标为 interrupted
         from . import runtime_records
         runtime_records.safely(runtime_records.recover_interrupted, vault)
+        from . import entry_jobs
+        entry_jobs.resume(vault)  # 上次遗留的录入项回到队列继续
         start_workspace_scanner(vault)
         OMRSHandler._restart_cmd = [
             sys.executable,

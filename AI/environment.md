@@ -41,7 +41,7 @@ MCP新题配图用`tests/test_mcp_draft_svg.py`和`tests/e2e/mcp_draft_svg.py`�
 
 错因Markdown协议与隔离测试见`AI/problems.md`，启动与备份先恢复写入意图。
 
-协作、规划与日志规则见`AGENTS.md`、`AI/plans/README.md`、`AI/README.md`。`python3 -m unittest tests.test_docs_gate -q`验证文档规则；日志回归见`tests/test_logging.py`与`tests/test_log_export.py`，容量与故障见`AI/data.md`。
+协作、规划与日志规则见`AGENTS.md`、`AI/plans/README.md`、`AI/README.md`。新增模块（如自动录入 `omrs/entry_jobs.py`）须同时在 `AGENTS.md` 代码到文档映射表登记，`check_docs.py --diff` 据此检查文档同步。`python3 -m unittest tests.test_docs_gate -q`验证文档规则；日志回归见`tests/test_logging.py`与`tests/test_log_export.py`，容量与故障见`AI/data.md`。
 
 ## 2. Claude Code Web 实测能力（2026-09-24）
 

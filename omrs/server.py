@@ -104,9 +104,10 @@ from .http.pwa import PwaRoutes, PUBLIC as PWA_PUBLIC, SHARE_TARGET
 from .http.media import MediaRoutes
 from .http.history import HistoryRoutes
 from .http.zuoyebang import ZuoyebangRoutes
+from .http.entry import EntryRoutes
 
 
-class OMRSHandler(ProblemsRoutes, QuestionsRoutes, BoardsRoutes, LearningRoutes, CoreRoutes, DraftsRoutes, AiReviewRoutes, McpRoutes, AuthRoutes, PwaRoutes, MediaRoutes, HistoryRoutes, ZuoyebangRoutes, http.server.SimpleHTTPRequestHandler):
+class OMRSHandler(ProblemsRoutes, QuestionsRoutes, BoardsRoutes, LearningRoutes, CoreRoutes, DraftsRoutes, AiReviewRoutes, McpRoutes, AuthRoutes, PwaRoutes, MediaRoutes, HistoryRoutes, ZuoyebangRoutes, EntryRoutes, http.server.SimpleHTTPRequestHandler):
     @property
     def services(self):
         # 领域层通过此对象复用应用服务，测试替换仍只需修改 omrs.server。

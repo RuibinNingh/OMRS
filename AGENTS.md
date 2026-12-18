@@ -164,6 +164,7 @@
 | `omrs/reports.py`、报告托管 | `AI/api.md`、`AI/data.md`、`AI/frontend/records.md` |
 | `omrs/agent/`、`omrs/llm/`、AI 助手的权限与工具 | `AI/agent.md`，接口变化同时更新 `AI/api.md`，权限边界同时更新 `AI/security.md` |
 | `omrs/drafts.py`、`omrs/draft_*.py`、AI 草稿存储与读写接口 | `AI/drafts.md`，接口变化同时更新 `AI/api.md` |
+| `omrs/entry_jobs.py`、`omrs/http/entry.py`、自动录入任务 | `AI/entry.md`，接口变化同时更新 `AI/api.md`，存储变化同时更新 `AI/data.md`、`AI/drafts.md` |
 | `omrs/ai_review.py`、`omrs/http/ai_review.py`、统一 AI 业务写审批与历史 | `AI/ai-review.md`，接口变化同时更新 `AI/api.md`，存储与权限变化同时更新 `AI/data.md`、`AI/security.md` |
 | `omrs/question_update.py`、`omrs/question_update_journal.py`、`omrs/mcp/question_write.py`、审核后正式改题 | `AI/ai-review.md`、`AI/mcp.md`、`AI/ledger.md`，存储变化同时更新 `AI/data.md` |
 | `omrs/locking.py`、`omrs/cli.py` 的服务器线程模型 | `AI/api.md`（并发与写锁） |

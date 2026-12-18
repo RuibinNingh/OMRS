@@ -27,6 +27,7 @@
 | 作业帮独立页、题框、官方服务、后端长图与核对入库 | `zuoyebang-service.md`、`zuoyebang.md`、`frontend/settings.md`、`frontend/zuoyebang.md` |
 | 统一 AI 写审核、人工修订、MCP 改题 | `ai-review.md`，页面见 `frontend/ai-review.md` |
 | AI 草稿区（助手录题、草稿存储、审核接口） | `drafts.md` |
+| 作业帮选题后的自动录入任务、换候选 | `entry.md`，并看 `drafts.md`、`zuoyebang.md` |
 | 技术债与已知缺陷 | `optimization.md` |
 | 维护者环境、生产发布目录、可用工具、协作配方 | `environment.md` |
 | 主机备份、发布包、回滚资料与 SSD 缺盘保护 | `environment/artifacts.md` |
@@ -132,6 +133,7 @@
 | `ledger.md` | 不可变提交链、投影缓存、历史修正与迁移边界 |
 | `board.md` | 展示板引用模型、版面设置、打印与纸面记录 |
 | `zuoyebang.md` | 作业帮官方服务搜题、原图题框、1080完整后端渲染／原像素裁图、保真提取与幂等入库 |
+| `entry.md` | 自动录入任务：选题提交、程序化后台生成草稿、换候选、幂等与重启恢复 |
 | `zuoyebang-service.md` | 官方服务、密钥配置、目标校验与请求预算 |
 | `frontend/zuoyebang.md` | 独立整卷工作台：原图、题框、逐题候选、预览、刷新与核对入库 |
 | `labels.md` | 用户标记定义、YAML、投影与可选调度加成 |

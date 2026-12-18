@@ -38,6 +38,36 @@ _LOCK = threading.RLock()
 STATUSES = ("cropping", "review", "done", "discarded")
 SECTIONS = ("题目", "答案")
 KINDS = ("text", "image", "svg")
+CHANNELS = ("agent", "mcp", "legacy", "entry")
+# 这些渠道的图片块默认是整张来源图，不需要人工框选即可审核。
+WHOLE_IMAGE_CHANNELS = ("mcp", "entry")
+
+
+def _initial_box(raw, channel, index):
+    """图片块的初始范围：显式归一化框（助手估计）> 整图渠道的全幅 > 待人工框选。"""
+    box = raw.get("box")
+    if box is not None:
+        box = normalize_box(box, f"第 {index + 1} 块的 box")
+        return {"box": box, "box_origin": "ai"}
+    if channel in WHOLE_IMAGE_CHANNELS:
+        return {"box": {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}, "box_origin": "original"}
+    return {"box": None, "box_origin": None}
+
+
+def normalize_box(box, label="box"):
+    """校验 0–1 归一化 x/y/w/h 范围，返回浮点副本；越界或退化时抛中文 ValueError。"""
+    if not isinstance(box, dict) or set(box) - {"x", "y", "w", "h"} or any(k not in box for k in "xywh"):
+        raise ValueError(f"{label} 必须包含 x、y、w、h")
+    try:
+        value = {k: float(box[k]) for k in "xywh"}
+    except (TypeError, ValueError):
+        raise ValueError(f"{label} 必须是数字") from None
+    if any(value[k] != value[k] for k in value) or value["x"] < 0 or value["y"] < 0 or value["w"] <= 0.005 \
+            or value["h"] <= 0.005 or value["x"] + value["w"] > 1.0001 or value["y"] + value["h"] > 1.0001:
+        raise ValueError(f"{label} 须在原图 0–1 范围内且不能过小")
+    value["w"] = min(value["w"], 1 - value["x"])
+    value["h"] = min(value["h"], 1 - value["y"])
+    return value
 _MIME_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif"}
 _DATA_URL_RE = re.compile(r"^data:image/(png|jpeg|gif);base64,(.+)$", re.DOTALL)
 _IMG_REF_RE = re.compile(r"^IMG-(\d+)$")
@@ -197,6 +227,18 @@ CREATE TABLE IF NOT EXISTS mcp_requests (
   PRIMARY KEY(source_key_id, request_id)
 );
 CREATE INDEX IF NOT EXISTS mcp_requests_draft ON mcp_requests(draft_id);
+CREATE TABLE IF NOT EXISTS entry_jobs (
+  id TEXT PRIMARY KEY, search_id TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS entry_items (
+  id TEXT PRIMARY KEY, job_id TEXT NOT NULL, kind TEXT NOT NULL, search_id TEXT NOT NULL,
+  location INTEGER, bounds_json TEXT, candidate_index INTEGER, draft_id TEXT, idem TEXT,
+  status TEXT NOT NULL, step TEXT, error TEXT, attempts INTEGER NOT NULL DEFAULT 0,
+  result_json TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS entry_items_idem ON entry_items(idem) WHERE idem IS NOT NULL;
+CREATE INDEX IF NOT EXISTS entry_items_status ON entry_items(status, created_at);
+CREATE INDEX IF NOT EXISTS entry_items_job ON entry_items(job_id);
 """
 
 
@@ -234,6 +276,7 @@ def _initialize(vault, db):
         ("cause_verification", "TEXT"),
         ("source_client_name", "TEXT"),
         ("last_mcp_edit_json", "TEXT"),
+        ("entry_json", "TEXT"),
     ):
         if name not in cols:
             db.execute(f"ALTER TABLE drafts ADD COLUMN {name} {definition}")
@@ -639,6 +682,7 @@ def _row_draft(row, blocks):
         "cause_verification": row["cause_verification"] if "cause_verification" in row.keys() else None,
         "source_client_name": row["source_client_name"] if "source_client_name" in row.keys() else None,
         "last_mcp_edit": _loads(row["last_mcp_edit_json"], None) if "last_mcp_edit_json" in row.keys() else None,
+        "entry": _loads(row["entry_json"], None) if "entry_json" in row.keys() else None,
     }
 
 
@@ -749,7 +793,7 @@ def create_draft(vault, data, origin=None, _db=None):
         raise ValueError("错因只能用用户说过的话：cause_statement 不能为空")
     labels = [str(v).strip() for v in (data.get("labels") or []) if str(v).strip()]
     source_channel = str(origin.get("source_channel") or "agent").strip() or "agent"
-    if source_channel not in {"agent", "mcp", "legacy"}:
+    if source_channel not in CHANNELS:
         raise ValueError("source_channel 不合法")
     if source_channel == "mcp":
         if not str(origin.get("source_key_id") or "").strip() or not str(origin.get("source_request_id") or "").strip():
@@ -784,8 +828,8 @@ def create_draft(vault, data, origin=None, _db=None):
                                    "image_sha": None, "note": note})
                 elif kind == 'svg':
                     from .draft_svg import prepare, MAX_DIAGRAMS
-                    if source_channel != 'mcp':
-                        raise ValueError('SVG草稿块须由MCP创建')
+                    if source_channel not in ('mcp', 'agent'):
+                        raise ValueError('SVG草稿块须由MCP或AI助手创建')
                     if sum(b['kind'] == 'svg' for b in blocks) >= MAX_DIAGRAMS:
                         raise ValueError('一份草稿最多3个SVG配图块')
                     svg_data, svg_hash = prepare(raw.get('svg_data', raw.get('svg')))
@@ -804,11 +848,9 @@ def create_draft(vault, data, origin=None, _db=None):
                         raise ValueError(f"第 {index + 1} 块引用的图片不属于本对话")
                     blocks.append({"section": section, "ord": index, "kind": kind, "text": None,
                                    "image_sha": image_sha, "note": note,
-                                   # MCP 的图片语义是整图来源；固定全幅范围使草稿
-                                   # 可直接进入人工审核，不启动自动框选。
-                                   "box": ({"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}
-                                           if source_channel == "mcp" else None),
-                                   "box_origin": ("original" if source_channel == "mcp" else None)})
+                                   # MCP 与自动录入的图片语义是整图来源；未给框时固定全幅范围，
+                                   # 草稿可直接进入人工审核。助手可给出归一化范围供人工微调。
+                                   **_initial_box(raw, source_channel, index)})
             if not any(b["section"] == "题目" for b in blocks):
                 raise ValueError("草稿至少要有一个题目块")
 
@@ -828,7 +870,8 @@ def create_draft(vault, data, origin=None, _db=None):
                 source_images.extend(b["image_sha"] for b in blocks
                                      if b["image_sha"] and b["image_sha"] not in source_images)
 
-            status = "review" if source_channel == "mcp" else ("cropping" if any(b["kind"] == "image" for b in blocks) else "review")
+            status = "review" if source_channel in WHOLE_IMAGE_CHANNELS else (
+                "cropping" if any(b["kind"] == "image" and not b.get("box") for b in blocks) else "review")
             draft_id = _new_draft_id()
             now = _now()
             if source_channel == "mcp":
@@ -880,7 +923,7 @@ def create_draft(vault, data, origin=None, _db=None):
         return {"id": draft_id, "reused": False, "_create_event": event}
     _log(vault, "draft.create", event)
     try:
-        if source_channel != "mcp":
+        if source_channel not in WHOLE_IMAGE_CHANNELS:
             cleanup(vault)
     except Exception as exc:
         _log(vault, "draft.cleanup.error", {"draft_id": draft_id, "error": str(exc)})
@@ -1038,7 +1081,7 @@ def list_drafts(vault, status=None, conversation_id=None, limit=50, readonly=Fal
         clauses.append("conversation_id=?")
         params.append(conversation_id)
     if source_channel:
-        if source_channel not in {"agent", "mcp", "legacy"}:
+        if source_channel not in CHANNELS:
             raise ValueError("草稿来源不合法")
         clauses.append("source_channel=?")
         params.append(source_channel)

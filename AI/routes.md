@@ -72,6 +72,12 @@
 | GET | `/api/drafts/list` | `AI/api/extensions.md`、`AI/drafts.md` |
 | POST | `/api/drafts/update` | `AI/api/extensions.md`、`AI/drafts.md` |
 | GET/POST | `/api/entry-background` | `AI/api/mutations.md`、`AI/api/queries.md` |
+| GET | `/api/entry/candidates` | `AI/api/extensions.md` |
+| POST | `/api/entry/dismiss` | `AI/api/extensions.md` |
+| GET | `/api/entry/items` | `AI/api/extensions.md` |
+| POST | `/api/entry/retry` | `AI/api/extensions.md` |
+| POST | `/api/entry/submit` | `AI/api/extensions.md`、`AI/entry.md` |
+| POST | `/api/entry/switch` | `AI/api/extensions.md`、`AI/entry.md` |
 | POST | `/api/export` | `AI/api.md`、`AI/api/boards.md`、`AI/board.md`等 |
 | GET | `/api/export-review` | `AI/api.md`、`AI/api/queries.md`、`AI/frontend/records.md` |
 | POST | `/api/feedback` | `AI/api/mutations.md`、`AI/changelog.md`、`AI/frontend/instant.md`等 |

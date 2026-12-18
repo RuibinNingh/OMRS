@@ -23,6 +23,19 @@
 
 ---
 
+## 自动录入端点 `/api/entry/*`
+
+流程、草稿内容与换候选规则见 `AI/entry.md`。写接口沿用登录、同源与全局写锁；领域错误带 `code`（not_found、state_conflict、revision_conflict）。
+
+| 方法 | 路径 | 请求与响应 |
+|---|---|---|
+| POST | `/api/entry/submit` | `{search_id,items:[{location?,bounds?,candidate_index?,drawn?}]}`，最多 30 项 → `{status:"ok",job_id,created,items}` |
+| GET | `/api/entry/items?job=&draft_id=` | `{status:"ok",items,counts}`；缺省返回进行中、失败与最近 20 项完成 |
+| GET | `/api/entry/candidates?draft_id=` | `{status:"ok",current,location,candidates:[{index,title}]}` |
+| POST | `/api/entry/switch` | `{draft_id,expected_revision,candidate_index}` → `{status:"ok",item}` |
+| POST | `/api/entry/retry` | `{id}`，仅 failed → `{status:"ok",item}` |
+| POST | `/api/entry/dismiss` | `{id}`，仅 failed → `{status:"ok",item}` |
+
 ## AI 草稿区端点 `/api/drafts/*`
 
 草稿存 `错题/.omrs/drafts/`；创建、编辑和丢弃不写 Ledger，通过才写题目。存储、来源、revision、一次性入库及完整请求体见 `AI/drafts.md`。GET 保留原包装，新增写接口沿用登录、同源与全局写锁。
