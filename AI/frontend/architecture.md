@@ -159,7 +159,7 @@ PWA 的 `assets/app/pwa/sw.js` 预缓存 `/offline` 与 192 像素图标，按�
 
 来源模式、搜题ID、逐题草稿、渲染引用、题框修订、编辑版本、任务及提取快照保存到sessionStorage；原图由后端私有归档恢复，字节和凭据不存浏览器。`zyb-restore.js` 校验挂载代次；串行渲染只继续最后选择，缓存读取离页后可由新挂载恢复。AI结果按render_id／编辑版本合并。题框缺失保留候选，有框无匹配可创建原像素裁图，随后复用识别和幂等入库。真实HTTP／Chromium路径与八档审计见 `tests/e2e/zuoyebang.py` 和 `AI/environment.md`。
 
-`tests/app/create-zyb.test.mjs`覆盖视频原始尺寸取帧、无可用帧、空编码结果、编码期间取消及摄像头权限边界。摄像头开启和本地拍摄不以网关在线为前提；图片在网关就绪后才提交搜索。
+`tests/app/create-zyb.test.mjs`覆盖视频原始尺寸取帧、无可用帧、空编码结果、编码期间取消、摄像头权限边界及候选提示文案。摄像头开启和本地拍摄不以网关在线为前提；图片在网关就绪后才提交搜索。
 
 作业帮候选标题由 `domain/zuoyebang-title.js` 把图片引用缩写为占位符，再交共享 `renderMdInline` 渲染公式，不发图片请求；作业帮页与审核中心换候选列表共用，`tests/app/zuoyebang-title.test.mjs` 验证占位符逐字恢复与编号冲突。
 

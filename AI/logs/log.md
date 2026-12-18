@@ -15,6 +15,7 @@
 - [2026-12-18_ai-entry-only-c1](2026-12-18_ai-entry-only-c1.md)：AI 录入引导与阶段 0 复核
 - [2026-12-18_ai-entry-auto-plan](2026-12-18_ai-entry-auto-plan.md)：自动录入与 AI 助手工具重构：规划
 - [2026-12-18_ai-entry-auto-e](2026-12-18_ai-entry-auto-e.md)：自动录入和助手工具 v3.1.0 验收
+- [2026-12-18_ai-entry-auto-deploy](2026-12-18_ai-entry-auto-deploy.md)：自动录入与助手工具 v3.1.0 生产部署
 - [2026-12-18_ai-entry-auto-d](2026-12-18_ai-entry-auto-d.md)：助手工具按需加载与全文读取
 - [2026-12-18_ai-entry-auto-c](2026-12-18_ai-entry-auto-c.md)：助手作业帮与录入任务工具
 - [2026-12-18_ai-entry-auto-b](2026-12-18_ai-entry-auto-b.md)：自动录入：B 助手草稿工具补齐

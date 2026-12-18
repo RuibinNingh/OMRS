@@ -177,7 +177,7 @@ test('每题按结果版本展示，不再提供原图入库入口，标题公�
   bindSearch(s, { id: 'search-one', image: { url: '/x', width: 10, height: 10 }, regions: [{ index: 0, candidate_indices: [0, 1], bounds: { x: 0, y: 0, width: 5, height: 5 } }],
     candidates: [{ index: 0, location: 0, title: '<b>x</b> 求 $x^2$ ![a](javascript:1)' }, { index: 1, location: 0, title: '乙' }] });
   const out = String(candidatesView(s));
-  assert.match(out, /结果 1/); assert.match(out, /结果 2/); assert.doesNotMatch(out, /zybKeep/); assert.match(out, /审核中心也可以再换/);
+  assert.match(out, /结果 1/); assert.match(out, /结果 2/); assert.doesNotMatch(out, /zybKeep/); assert.match(out, /可在审核中心更换/);
   assert.match(out, /&lt;b&gt;/); assert.doesNotMatch(out, /<b>x/); assert.doesNotMatch(out, /javascript|<img/);
   assert.match(String(titleHtml('[图片 1] ![[p.png]]')), /\[图片 2\]/);
 });
