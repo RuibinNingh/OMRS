@@ -315,8 +315,9 @@ def run_discard_queue(browser, base, vault, results):
               and page.locator('.drf-id').count() == 0 and remembered() is None
               and api(base, '/api/drafts/item?id=' + failed_id)['draft']['status'] == 'discarded')
         page.unroute('**/api/drafts/list?status=pending&limit=500')
-        page.locator('.arv-detail [data-action="ai-review.draftReload"]').click()
-        check('列表刷新失败后可重试且不恢复已丢弃草稿', wait(page, "() => !document.querySelector('.arv-detail .drf-error') && !!document.querySelector('.arv-row')")
+        # 自动轮询可能先恢复列表；按钮还存在时触发手动重试。
+        page.evaluate("""() => document.querySelector('.arv-detail [data-action="ai-review.draftReload"]')?.click()""")
+        check('列表刷新失败后恢复且不带回已丢弃草稿', wait(page, "() => !document.querySelector('.arv-detail .drf-error') && !!document.querySelector('.arv-row')")
               and failed_id not in queue() and remembered() is None)
         while queue():
             ids = queue()

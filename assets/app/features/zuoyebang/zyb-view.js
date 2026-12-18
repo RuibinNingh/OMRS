@@ -112,7 +112,7 @@ export function candidatesView(s) {
     <div class="zyb-candidates" role="group" aria-label="选择搜索结果">${each(candidates, candidate => candidate.index, candidate => html`<button class="zyb-candidate${candidate.index === s.selected ? ' on' : ''}" type="button" data-action="zuoyebang.zybSelect" data-arg="${candidate.index}" aria-pressed="${candidate.index === s.selected}"${locked(s) ? html` disabled` : ''}>
       <strong>结果 ${candidates.indexOf(candidate) + 1}</strong><span class="zyb-candidate-title">${titleHtml(candidate.title)}</span></button>`)}
       ${!candidates.length && crop ? html`<span class="zyb-candidate zyb-candidate--source on"><strong>原图</strong><span class="zyb-candidate-title">按试卷截图保存的旧记录</span></span>` : ''}</div>
-    ${candidates.length > 1 ? html`<p class="zyb-help">加入录入时使用当前选中的结果，审核中心也可以再换。</p>` : !candidates.length && s.region != null ? html`<p class="zyb-help">没有匹配结果；勾选后按原图截取录入，答案需在审核中心补充。</p>` : ''}
+    ${candidates.length > 1 ? html`<p class="zyb-help">录入采用首个结果，可在审核中心更换。</p>` : !candidates.length && s.region != null ? html`<p class="zyb-help">没有匹配结果；勾选后按原图截取录入，答案需在审核中心补充。</p>` : ''}
     ${Number.isInteger(s.selected) && !s.render && !s.busy && !s.job ? html`<div class="zyb-actions">${action('重试渲染', 'Render')}</div>` : ''}
     ${s.search.service ? html`<details class="zyb-origin"><summary>来源信息</summary><p class="zyb-help">${s.search.service.official_url ? '官方服务' : '历史搜题记录'}</p></details>` : ''}`;
 }

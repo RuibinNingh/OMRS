@@ -17,7 +17,7 @@ def _blocks(draft):
     return rows
 
 
-def verify_review(page, context, base, draft, output, check):
+def verify_review(page, context, base, draft, output, check, fail_render):
     identity = draft['id']
     page.evaluate(f"window.__omrs.router.go('ai-review?draft={identity}')")
     page.wait_for_selector('#panel-ai-review.active')
@@ -41,7 +41,13 @@ def verify_review(page, context, base, draft, output, check):
     edited = saved.json()['draft']
     page.get_by_role('button', name='刷新', exact=True).click()
     page.wait_for_function("rev => document.querySelector('.drf-detail-title h2')?.getAttribute('title') === '草稿版本 ' + rev", arg=edited['revision'], timeout=15000)
+    fail_render.touch()
     page.locator('.drf-entry-candidate').nth(1).click()
+    failure = page.locator('.drf-entry .drf-error')
+    failure.wait_for(timeout=30000)
+    check('换候选失败显示渲染原因并保留原草稿', '模拟渲染失败' in failure.inner_text()
+          and page.locator('.drf-entry-candidate.on').inner_text().startswith('结果 1 · 当前'))
+    failure.get_by_role('button', name='重试', exact=True).click()
     page.wait_for_function("() => document.querySelector('.drf-entry-candidate.on')?.textContent.trim().startsWith('结果 2')", timeout=60000)
     after = context.request.get(base + '/api/drafts/item?id=' + identity).json()['draft']
     question = [b for b in after['blocks'] if b['section'] == '题目']

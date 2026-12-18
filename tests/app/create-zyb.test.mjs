@@ -210,18 +210,16 @@ test('可勾选位置需有候选或题框；没有坐标也没有候选的位�
   assert.match(queue, /勾选第 03 题"[^>]* disabled/);
 });
 
-test('提交项带人工调整的题框、预览选中的候选与画框，已加入的不重复提交', () => {
+test('提交只带选中位置、人工调整的题框与画框', () => {
   const s = newZybState(); bindSearch(s, paper());
   s.picked = { [regionKey(0)]: true, [regionKey(1)]: true, [drawnKey('d1')]: true };
-  s.choices[0] = 1; s.boxes[1] = { x: 1.234, y: 100, width: 90, height: 80.005 };
+  s.selected = 1; s.boxes[1] = { x: 1.234, y: 100, width: 90, height: 80.005 };
   s.drawn = [{ id: 'd1', x: 200, y: 10, width: 50.5, height: 40 }];
   assert.equal(pickedCount(s), 3);
   assert.deepEqual(entryItems(s).map(row => row.item), [
-    { location: 0, candidate_index: 1 },
+    { location: 0 },
     { location: 1, bounds: { x: 1.23, y: 100, width: 90, height: 80.01 } },
     { drawn: true, bounds: { x: 200, y: 10, width: 50.5, height: 40 } }]);
-  s.choices[0] = 9;
-  assert.equal(entryItems(s)[0].item.candidate_index, undefined, '不属于该位置的候选不提交');
   const queue = String(queueView(s));
   assert.match(queue, /画框 1/); assert.match(queue, /zybUndraw/);
 });

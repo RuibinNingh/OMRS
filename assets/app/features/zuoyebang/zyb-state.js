@@ -5,7 +5,7 @@ export function newZybState() {
   return { session: null, sessionError: '', accountPanel: '', camera: { on: false, pending: false, message: '摄像头未开启' },
     sourceMode: 'upload', file: null, fileUrl: '', search: null, selected: null, region: null, render: null, role: 'question', zoom: 'fit', showHtml: false,
     boxes: {}, showBoxes: true, adjusting: false, drawing: false, drafts: {}, renderIds: {}, savedLocations: {},
-    picked: {}, drawn: [], choices: {}, entered: {}, submitting: false,
+    picked: {}, drawn: [], entered: {}, submitting: false,
     sections: { question: { mode: 'image', text: '', reason: '尚未识别，按完整图片保存' }, answer: { mode: 'image', text: '', reason: '尚未识别，按完整图片保存' } },
     versions: { question: 0, answer: 0 }, form: { subject: '', category: '', difficulty: '5', related: '', cause: '' },
     labels: [], busy: '', job: null, message: '', error: false, history: [], result: null, qr: null, dirty: false };
@@ -57,7 +57,7 @@ export function bindSearch(state, record) {
   const same = record && state.search?.id === record.id;
   state.search = record; state.region = searchRegions(state)[0]?.index ?? null;
   state.selected = null; state.render = null; state.result = null; state.dirty = false;
-  if (!same) { state.boxes = {}; state.renderIds = {}; state.savedLocations = {}; state.drafts = {}; state.picked = {}; state.drawn = []; state.choices = {}; state.entered = {}; }
+  if (!same) { state.boxes = {}; state.renderIds = {}; state.savedLocations = {}; state.drafts = {}; state.picked = {}; state.drawn = []; state.entered = {}; }
   state.adjusting = false; state.drawing = false;
 }
 export function bindRender(state, record) {
@@ -98,15 +98,13 @@ export const pickable = (state, index) => {
   const row = searchRegions(state).find(item => item.index === index);
   return !!row && (row.candidate_indices?.length > 0 || !!regionBounds(state, index));
 };
-/** 生成 /api/entry/submit 的 items；人工调整过的题框与预览时选中的候选一并提交。 */
+/** 提交选中的位置及人工调整的题框；首个候选由后台确定。 */
 export function entryItems(state) {
   const items = [];
   for (const row of searchRegions(state)) {
     if (!state.picked[regionKey(row.index)]) continue;
     const item = { location: row.index };
     if (state.boxes[row.index]) item.bounds = roundBounds(state.boxes[row.index]);
-    const choice = state.choices[row.index];
-    if (Number.isInteger(choice) && row.candidate_indices?.includes(choice)) item.candidate_index = choice;
     items.push({ key: regionKey(row.index), item });
   }
   for (const box of state.drawn) {

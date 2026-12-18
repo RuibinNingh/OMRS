@@ -295,13 +295,13 @@ def main():
                 check('勾选两题后按钮显示数量', page.get_by_role('button', name='加入录入（2）', exact=True).is_enabled())
                 with page.expect_request('**/api/entry/submit') as submitted:
                     page.get_by_role('button', name='加入录入（2）', exact=True).click()
-                check('提交所选两题，并带上预览时换的候选', submitted.value.post_data_json['items'] == [{'location': 0, 'candidate_index': 1}, {'location': 1}])
+                check('查看第二候选后仍只提交选中的题目位置', submitted.value.post_data_json['items'] == [{'location': 0}, {'location': 1}])
                 page.wait_for_function("() => document.querySelector('#zyb-status').textContent.includes('已加入录入 2 道')")
                 items = wait_entry(context, base, 2)
                 check('后台两项完成且各建一份待审核草稿', all(item['status'] == 'done' and item['draft_id'] for item in items))
                 first_draft = context.request.get(base + '/api/drafts/item?id=' + next(item for item in items if item['location'] == 0)['draft_id']).json()['draft']
-                check('草稿来自所选候选并附原图截图', first_draft['source_channel'] == 'entry' and first_draft['status'] == 'review'
-                      and first_draft['entry']['candidate_index'] == 1 and first_draft['entry']['crop_sha'] == first_draft['source_images'][0]['sha256'])
+                check('草稿使用首个候选并附原图截图', first_draft['source_channel'] == 'entry' and first_draft['status'] == 'review'
+                      and first_draft['entry']['candidate_index'] == 0 and first_draft['entry']['crop_sha'] == first_draft['source_images'][0]['sha256'])
                 check('已加入的题勾选框锁定并提示去审核中心', page.locator('[data-change="zuoyebang.zybCheck"][data-arg="loc:0"]').is_disabled()
                       and page.get_by_role('button', name='去审核中心', exact=True).is_visible())
                 again = context.request.post(base + '/api/entry/submit', data={'search_id': page.evaluate(saved_search), 'items': [{'location': 0}]}).json()

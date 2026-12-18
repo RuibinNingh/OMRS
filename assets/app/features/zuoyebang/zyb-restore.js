@@ -14,7 +14,7 @@ export async function restoreWorkspace(state, { read, current }) {
     sourceMode: saved.sourceMode === 'camera' ? 'camera' : 'upload',
     region: Number.isInteger(saved.region) ? saved.region : null, boxes: saved.boxes || {},
     drafts: saved.drafts || {}, renderIds: saved.renderIds || {}, savedLocations: saved.savedLocations || {},
-    picked: saved.picked || {}, drawn: Array.isArray(saved.drawn) ? saved.drawn : [], choices: saved.choices || {}, entered: saved.entered || {} });
+    picked: saved.picked || {}, drawn: Array.isArray(saved.drawn) ? saved.drawn : [], entered: saved.entered || {} });
   if (!searchRegions(state).some(row => row.index === state.region)) state.region = searchRegions(state)[0]?.index ?? null;
   if (record) {
     bindCard(state, record);

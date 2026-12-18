@@ -39,7 +39,7 @@ export function createZuoyebang(root, ctx) {
     stashCard(S);
     try { sessionStorage.setItem(KEY, JSON.stringify({ render_id: S.render?.id, search_id: S.search?.id, selected: S.selected, sourceMode: S.sourceMode,
       region: S.region, boxes: S.boxes, drafts: S.drafts, renderIds: S.renderIds, savedLocations: S.savedLocations,
-      picked: S.picked, drawn: S.drawn, choices: S.choices, entered: S.entered, job: S.job, jobContext })); }
+      picked: S.picked, drawn: S.drawn, entered: S.entered, job: S.job, jobContext })); }
     catch (_error) { /* 存储不可用时仍保留当前会话的工作区。 */ }
   }
   function status(message, error = false) { S.message = message; S.error = error; paint(); }
@@ -183,7 +183,7 @@ export function createZuoyebang(root, ctx) {
     else if (job.type === 'render' || job.type === 'source') {
       if (jobContext?.regenerate) {
         if (bindRegeneratedCard(S, record, jobContext.regenerate)) status('手机预览已生成，人工编辑已保留，请核对题目与答案');
-      } else { bindCard(S, record); status(S.result ? '这道题已在错题本中' : S.entered[regionKey(S.region)] ? '这道题已加入录入，可在审核中心确认' : '与原题一致就勾选并加入录入，不一致可换一个结果'); }
+      } else { bindCard(S, record); status(S.result ? '这道题已在错题本中' : S.entered[regionKey(S.region)] ? '这道题已加入录入，可在审核中心确认' : '勾选要录入的题，可到审核中心核对并换候选'); }
     }
     jobContext = null; remember(); void refresh();
     if (job.type === 'search') { if (!await autoSubmit()) void autoPick(); }
@@ -285,7 +285,7 @@ export function createZuoyebang(root, ctx) {
     stashCard(S);
     if (!alive || !entered || token !== revision || request !== selectionRequest || entry !== entryEpoch) return;
     S.region = Number(S.search.candidates.find(candidate => candidate.index === index).location);
-    S.selected = index; S.choices = { ...S.choices, [S.region]: index }; S.render = null; S.result = null; S.dirty = false; S.role = 'question'; S.showHtml = false;
+    S.selected = index; S.render = null; S.result = null; S.dirty = false; S.role = 'question'; S.showHtml = false;
     if (S.busy === 'render' || S.job?.type === 'render') {
       const retryPoll = !S.busy;
       S.busy = 'render'; remember(); status('已切换候选，正在准备所选题目的预览…');

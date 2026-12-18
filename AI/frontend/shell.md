@@ -22,7 +22,7 @@ assets/
 └── vendor/           ← 本地字体与 KaTeX
 ```
 
-工作台侧栏页脚的版本号与 `omrs/version.py` 及 `GET /api/status` 的版本一致。
+工作台侧栏页脚在 `omrs_dashboard.html` 标记构建版本，与 `omrs/version.py` 及 `GET /api/status` 一致。
 
 首次打开 `/` 或 `/login` 时，服务端返回独立锁屏入口，先显示黑洞静态背景与访问区域。背景控制器等待会话检查完成，再按浏览器偏好延后启动装饰背景；PIN 输入、解锁与工作台跳转独立于动画。启用 PIN 且没有有效会话时输入 4–12 位数字，表单下「记住此设备」默认勾选（公用电脑可取消）；已有会话（`session_active`）或未启用且来源有权限时点击「进入 OMRS」，带 hash 或 `?source=pwa` 时自动进入；解锁交接地址带当前进程 token，Hash 路由保留。工作台 HTML 为 `no-store`。入口只读取会话状态和当前背景，不读取题库。
 
