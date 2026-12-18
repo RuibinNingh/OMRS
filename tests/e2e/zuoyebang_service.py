@@ -126,6 +126,8 @@ def main():
                 page.get_by_role('button', name='作业帮服务 · 连接失败', exact=True).wait_for(timeout=8000)
                 page.get_by_role('button', name='作业帮服务 · 连接失败', exact=True).click()
                 check('切换服务配置后连接失败不沿用旧网关账号观察', '账号：未知；签名：未知' in page.locator('#zyb-account-panel').inner_text())
+                # 取图前单列布局里服务菜单会覆盖来源切换按钮，先按 Esc 关闭菜单。
+                page.keyboard.press('Escape')
                 page.get_by_role('button', name='摄像头', exact=True).click()
                 check('切换配置后连接失败仍可独立本地取图', page.get_by_role('button', name='打开摄像头', exact=True).is_enabled())
                 page.get_by_role('button', name='上传图片', exact=True).click()

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createCamera } from '../../assets/app/features/zuoyebang/zyb-camera.js';
 import { newZybState, bindRender, bindSearch, bindCard, stashCard, canRegenerate, bindRegeneratedCard, MOBILE_LAYOUT_VERSION, searchRegions, extractionSnapshot, mergeExtraction, commitPayload } from '../../assets/app/features/zuoyebang/zyb-state.js';
 import { STAGES, stageOf } from '../../assets/app/features/create/state.js';
-import { accountView, cameraView, candidatesView, previewView } from '../../assets/app/features/zuoyebang/zyb-view.js';
+import { accountView, cameraView, candidatesView, previewView, confirmView, toolbarView, stageOf as zybStage, titleHtml } from '../../assets/app/features/zuoyebang/zyb-view.js';
 
  test('录入服务菜单只打开设置与独立面板，不管理账号或迁移会话', () => {
   const s = { ...newZybState(), accountPanel: 'main', service: { base_url: 'http://127.0.0.1:8745', mode: 'local' }, session: { connected: true, local_session_ready: true, observations: { account: { state: 'valid' }, signing: { state: 'valid' } }, panel_url: 'https://evil.example/?token=secret' } };
@@ -175,4 +175,36 @@ test('新版题图接管当前候选并保留最新人工编辑和旧题草稿',
   assert.equal(s.sections.answer.text, edited.sections.answer.text);
   assert.equal(bindRegeneratedCard(s, { ...mobile, id: 'late' }, old.id), false);
   assert.equal(s.render.id, mobile.id);
+});
+
+test('取图前只显示取图区，有结果后页头提供拍照、换一张和粘贴', () => {
+  const s = newZybState();
+  assert.equal(zybStage(s), 'empty'); assert.equal(String(toolbarView(s)), '');
+  assert.doesNotMatch(String(cameraView(s)), /开始搜题/, '未选图时不显示灰掉的搜题按钮');
+  bindSearch(s, { id: 'search-one', image: { url: '/x', width: 10, height: 10 }, candidates: [{ index: 0, location: 0, title: '甲' }] });
+  assert.equal(zybStage(s), 'result');
+  for (const name of ['zybRetake', 'zybPick', 'zybPaste']) assert.match(String(toolbarView(s)), new RegExp(name));
+});
+
+test('每题按结果版本展示，附带原图版本，标题公式渲染且 HTML 与图片不生效', () => {
+  const s = newZybState();
+  bindSearch(s, { id: 'search-one', image: { url: '/x', width: 10, height: 10 }, regions: [{ index: 0, candidate_indices: [0, 1], bounds: { x: 0, y: 0, width: 5, height: 5 } }],
+    candidates: [{ index: 0, location: 0, title: '<b>x</b> 求 $x^2$ ![a](javascript:1)' }, { index: 1, location: 0, title: '乙' }] });
+  const out = String(candidatesView(s));
+  assert.match(out, /结果 1/); assert.match(out, /结果 2/); assert.match(out, /zybKeep/);
+  assert.match(out, /&lt;b&gt;/); assert.doesNotMatch(out, /<b>x/); assert.doesNotMatch(out, /javascript|<img/);
+  assert.match(String(titleHtml('[图片 1] ![[p.png]]')), /\[图片 2\]/);
+});
+
+test('加入错题本按钮随 AI 识别与入库状态切换，识别结果须人工确认', () => {
+  const s = newZybState();
+  bindSearch(s, { id: 'search-one', candidates: [{ index: 0, location: 0, title: '甲' }, { index: 1, location: 1, title: '乙' }] });
+  s.selected = 0;
+  bindCard(s, { ...record('r'), search_id: 'search-one', candidate: { index: 0, location: 0 } });
+  assert.match(String(confirmView(s)), /加入错题本/); assert.match(String(confirmView(s)), /确认后才保存/);
+  s.render.extraction = { question: { status: 'ok', mode: 'image' } };
+  assert.match(String(confirmView(s)), /确认 AI 识别结果/);
+  s.result = { uid: '几何1' };
+  const done = String(confirmView(s));
+  assert.match(done, /查看已加入的内容/); assert.match(done, /继续下一题/);
 });

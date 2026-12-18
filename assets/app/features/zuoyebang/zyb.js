@@ -1,4 +1,4 @@
-/** 作业帮工作区控制器；异步操作绑定来源，后台任务离页后仍可恢复。 */
+/** 作业帮工作区控制器：取图即搜、自动显示首题结果；异步操作绑定来源，后台任务离页后仍可恢复。 */
 import { get, post } from '../../core/api.js';
 import { uploadImage } from '../../core/uploads.js';
 import { render, morph } from '../../core/dom.js';
@@ -55,7 +55,10 @@ export function createZuoyebang(root, ctx) {
   function status(message, error = false) { S.message = message; S.error = error; paint(); }
   function paint() {
     if (!alive) { resumeActive?.(); return; }
-    for (const [id, renderView] of [['account', view.accountView], ['camera-controls', view.cameraView], ['upload', view.uploadView],
+    const cameraActive = S.camera.on || S.camera.pending, stage = view.stageOf(S), workspace = host.querySelector('.zyb-workspace');
+    workspace.dataset.stage = stage;
+    workspace.classList.toggle('is-camera', cameraActive);
+    for (const [id, renderView] of [['account', view.accountView], ['toolbar', view.toolbarView], ['camera-controls', view.cameraView], ['upload', view.uploadView],
       ['source-modes', view.sourceModesView], ['source-preview', view.sourcePreviewView], ['paste', view.pasteView],
       ['paper-tools', view.paperToolsView], ['queue', view.queueView], ['candidates', view.candidatesView], ['preview', view.previewView], ['confirm', view.confirmView], ['history', view.historyView], ['result', view.resultView]]) {
       morph(host.querySelector(`#zyb-${id}`), renderView(S));
@@ -64,8 +67,7 @@ export function createZuoyebang(root, ctx) {
     node.textContent = S.message;
     node.classList.toggle('is-error', S.error);
     node.setAttribute('role', S.error ? 'alert' : 'status');
-    const cameraActive = S.camera.on || S.camera.pending;
-    host.querySelector('#zyb-camera-source').hidden = S.sourceMode !== 'camera' || (!!S.file && !cameraActive);
+    host.querySelector('#zyb-camera-source').hidden = S.sourceMode !== 'camera' || ((!!S.file || stage === 'result') && !cameraActive);
     host.querySelector('#zyb-upload').hidden = S.sourceMode !== 'upload';
     host.querySelector('#zyb-source-preview').hidden = S.sourceMode === 'camera' && cameraActive;
     host.querySelector('.zyb-input').classList.toggle('has-image', !!S.file || !!S.search?.image);
@@ -108,6 +110,8 @@ export function createZuoyebang(root, ctx) {
     if (!validImage(file)) { status('请选择不超过8MB的 JPG、PNG 或 WebP 图片', true); return; }
     if (!await discardEdits() || !alive || !entered || entry !== entryEpoch || token !== revision || request !== inputRequest || S.busy || S.job) return;
     useImage(file, 'upload');
+    // 与原生拍照搜题一致：选图、拖入或粘贴后直接搜题；服务未就绪时保留图片待手动搜题。
+    if (S.session?.local_session_ready) await search();
   }
   function source(mode) {
     if (!['camera', 'upload'].includes(mode) || mode === S.sourceMode || S.busy === 'capture') return;
@@ -182,11 +186,11 @@ export function createZuoyebang(root, ctx) {
     if (job.type === 'render' && renderChanged()) { jobContext = null; await renderSelected(); return; }
     if (job.status === 'failed') { jobContext = null; remember(); status(job.error, true); void refresh(); return; }
     const record = job.result;
-    if (job.type === 'search') { bindSearch(S, record); status(record.candidates.length ? `找到 ${searchRegions(S).length} 个题目位置，点击题框或候选开始核对` : '未找到匹配题目，可保留原图继续录入'); }
+    if (job.type === 'search') { bindSearch(S, record); status(record.candidates.length ? `找到 ${searchRegions(S).length} 道题，已打开第 1 题的搜索结果` : '没有找到匹配题目，可按试卷原图加入错题本'); }
     else if (job.type === 'render' || job.type === 'source') {
       if (jobContext?.regenerate) {
         if (bindRegeneratedCard(S, record, jobContext.regenerate)) status('手机预览已生成，人工编辑已保留，请核对题目与答案');
-      } else { bindCard(S, record); status('预览已生成，请核对题目与答案'); }
+      } else { bindCard(S, record); status(S.result ? '这道题已在错题本中' : '与原题一致就点「加入错题本」，不一致可换一个结果'); }
     }
     else if (job.type === 'extract') {
       const snapshot = jobContext?.extraction || extractionSnapshot(S);
@@ -197,6 +201,27 @@ export function createZuoyebang(root, ctx) {
       }
     }
     jobContext = null; remember(); void refresh();
+    if (job.type === 'search') void autoPick();
+  }
+  /** 搜题完成后像原生搜题一样直接展示第一道有结果的题，不必先点题框和候选。 */
+  async function autoPick() {
+    if (!alive || !entered || !S.search || S.render || S.busy || S.job || Number.isInteger(S.selected)) return;
+    const rows = searchRegions(S), first = rows.find(row => row.candidate_indices?.length) || rows[0];
+    if (first) await region(first.index);
+  }
+  function step(delta) {
+    const rows = searchRegions(S), at = rows.findIndex(row => row.index === S.region);
+    if (rows.length) void region(rows[(at + delta + rows.length) % rows.length].index);
+  }
+  function nth(position) {
+    const candidates = S.search?.candidates.filter(candidate => Number(candidate.location) === S.region) || [];
+    if (candidates[position]) void select(candidates[position].index);
+  }
+  function retake() {
+    if (S.busy || S.job) return;
+    inputRequest += 1; S.sourceMode = 'camera'; remember();
+    if (!S.camera.on && !S.camera.pending) camera.toggle();
+    paint();
   }
   async function search() {
     if (S.busy || S.job || !S.file) return;
@@ -294,7 +319,7 @@ export function createZuoyebang(root, ctx) {
     S.busy = 'commit'; paint();
     try {
       const result = need(await post('/api/zuoyebang/commit', payload, { timeout: 120000 }));
-      S.result = result; S.dirty = false; if (S.search && S.region != null) S.savedLocations[S.region] = result.uid; remember(); status(`${result.uid} 已录入 OMRS`);
+      S.result = result; S.dirty = false; if (S.search && S.region != null) S.savedLocations[S.region] = result.uid; remember(); status(`${result.uid} 已加入错题本`);
       notifyHistoryChanged(); void reloadData(); ctx.bus.emit('catalog:reload');
     } catch (error) { status(`${error.message}；原题与当前编辑已保留，可重试`, true); }
     finally { S.busy = ''; paint(); }
@@ -307,7 +332,7 @@ export function createZuoyebang(root, ctx) {
       camera.stop();
       if (S.fileUrl) URL.revokeObjectURL(S.fileUrl);
       S.file = null; S.fileUrl = '';
-      if (result.record.kind === 'search') bindSearch(S, result.record);
+      if (result.record.kind === 'search') { bindSearch(S, result.record); S.role = 'question'; remember(); status('已恢复保存的搜索结果'); void autoPick(); return; }
       else {
         const parent = result.record.search_id ? await get(`/api/zuoyebang/record?id=${encodeURIComponent(result.record.search_id)}`) : null;
         if (!alive || token !== revision) return;
@@ -351,7 +376,9 @@ export function createZuoyebang(root, ctx) {
   function resume() { if (alive && entered) { paint(); void refresh(); if (S.job) void poll(); else if (!S.render) void renderSelected(); } }
   resumeActive = resume;
   return { enter, leave, search, select, region, keep,
-    next: () => { const rows = searchRegions(S), at = rows.findIndex(row => row.index === S.region); if (rows.length) void region(rows[(at + 1) % rows.length].index); },
+    next: () => step(1), prev: () => step(-1), nth, retake,
+    pick: () => { if (!S.busy && !S.job) host.querySelector('#zyb-image')?.click(); },
+    canReview: () => !!S.render && !S.busy && !host.querySelector('.zyb-recognition[open]'), renderId: () => S.render?.id || '',
     boxes: value => { S.showBoxes = value; remember(); paint(); },
     adjust: () => { if (!S.busy && !S.job && regionBounds(S)) { S.adjusting = !S.adjusting; S.showBoxes = true; paint(); } },
     capture, source, paste, render: renderSelected, regenerate, extract, account, login, settings: openSettings, commit, history: openHistory,

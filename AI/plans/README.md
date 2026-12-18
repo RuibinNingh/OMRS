@@ -128,6 +128,7 @@ AI/plans/<计划名>/
 
 | 计划 | 状态 | 说明 |
 |---|---|---|
+| `ux-pwa-redesign/` | P2 作业帮原生化已实现 v2.20.0（未提交）；P1 待执行 | 长期登录、PWA、作业帮原生搜题、AI 侧栏与导航重组、手机底部导航；见progress.md |
 | `mastery-value/` | 已交付并推送，生产已升级v2.18.1 | 恢复掌握度、池内基础价值与三页改版；原验收及后续发布事实见 progress.md |
 | `adaptive-schedule/` | 已发布 v2.17.0 并推送 GitHub | 双层调度：记忆层与执行层、今日推荐页面与全站回忆口径；执行者Codex完整模式，见progress.md |
 | `feedback-closeout/` | 隔离候选实现完成 | 原题号、单题跳过和结单。执行者 Codex，见 `feedback-closeout/progress.md` |

@@ -13,11 +13,14 @@ def close_review(page):
 
 
 def verify_wide_preview(page, output, check):
-    for width in (1500, 1501, 1920, 2550):
+    # 结果栏内容宽度≥680px（容器查询）时题目与答案并排，否则标签切换；1440px 桌面默认并排。
+    for width in (1161, 1440, 1920, 2550):
         page.set_viewport_size({'width': width, 'height': 1000})
         cards = page.locator('.zyb-preview-card:visible')
-        check(f'{width}px预览按可用屏宽切换单双栏', cards.count() == (2 if width > 1500 else 1) and page.locator('.zyb-preview-tabs').is_visible() == (width <= 1500))
-        if width > 1500:
+        inner = page.locator('.zyb-review').evaluate('(el)=>{const s=getComputedStyle(el);return el.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)}')
+        wide = inner >= 680
+        check(f'{width}px预览按结果栏宽度切换单双栏', cards.count() == (2 if wide else 1) and page.locator('.zyb-preview-tabs').is_visible() == (not wide) and wide == (width >= 1440))
+        if wide:
             left, right = [cards.nth(i).bounding_box() for i in range(2)]
             check(f'{width}px题目答案并排且页面无横溢', abs(left['y'] - right['y']) < 1 and left['x'] + left['width'] < right['x'] and not page.evaluate('document.documentElement.scrollWidth > innerWidth + 1'))
         check(f'{width}px确认前页面只显示单一识别入口', page.locator('#zyb-confirm button').count() == 1 and page.locator('[data-zyb-field]').count() == 0)

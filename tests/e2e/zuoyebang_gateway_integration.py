@@ -227,9 +227,13 @@ def main():
                 original = png()
                 page.locator('#zyb-image').set_input_files({
                     'name': 'SYNTHETIC-original.png', 'mimeType': 'image/png', 'buffer': original})
-                page.get_by_role('button', name='开始搜题', exact=True).click()
-                page.locator('.zyb-candidate').first.wait_for(timeout=20000)
-                check('实际网关返回3个候选并按2个位置分组', page.locator('.zyb-candidate').count() == 2 and page.locator('[data-action="zuoyebang.zybRegion"]').count() == 2)
+                # 选图后已就绪即自动搜题；未就绪时才需要手动点「开始搜题」。
+                page.wait_for_timeout(300)
+                start = page.get_by_role('button', name='开始搜题', exact=True)
+                if start.count() and start.is_visible() and start.is_enabled():
+                    start.click()
+                page.locator('.zyb-candidate.on').first.wait_for(timeout=20000)
+                check('实际网关返回3个候选并按2个位置分组', page.locator('[data-action="zuoyebang.zybSelect"]').count() == 2 and page.locator('[data-action="zuoyebang.zybRegion"]').count() == 2)
                 check('网关解码坐标经OMRS归一化后显示两个题框', page.locator('#zyb-paper rect.crp-box').count() == 2)
                 with Image.open(io.BytesIO(sent_images[0])) as sent:
                     check('官方边界只调用一次并发送同尺寸JPEG副本',
@@ -245,23 +249,25 @@ def main():
                 if render_button.is_visible() and render_button.is_enabled():
                     render_button.click()
                 page.wait_for_function("() => document.querySelector('#zyb-rendered-image')?.naturalWidth === 1080", timeout=60000)
-                page.get_by_role('button', name='答案与解析', exact=True).click()
-                page.wait_for_function("() => document.querySelector('#zyb-rendered-image')?.naturalHeight > 3000")
-                raw = context.request.get(omrs_base + page.locator('#zyb-rendered-image').get_attribute('src')).body()
+                # 结果栏够宽时题目与答案并排，窄时需先切到答案；统一读取答案卡片中的图片。
+                if page.locator('.zyb-preview-tabs').is_visible():
+                    page.get_by_role('button', name='答案与解析', exact=True).click()
+                page.wait_for_function("() => document.querySelector('[data-preview-role=answer] img')?.naturalHeight > 3000")
+                raw = context.request.get(omrs_base + page.locator('[data-preview-role=answer] img').get_attribute('src')).body()
                 with Image.open(io.BytesIO(raw)) as image:
                     check('两服务联调仍生成1080宽完整答案长图', image.width == 1080 and image.height > 3000)
                 page.locator('[data-action="zuoyebang.zybReview"]').click()
                 page.wait_for_function("() => !JSON.parse(sessionStorage.getItem('omrs-zuoyebang-workspace')).job && !document.querySelector('#zyb-dialog-foot [aria-busy=true]')")
                 page.locator('[data-zyb-field="subject"]').fill('数学')
                 page.locator('[data-zyb-field="category"]').fill('双服务验收')
-                page.get_by_role('button', name='录入 OMRS', exact=True).click()
+                page.get_by_role('button', name='确认加入错题本', exact=True).click()
                 page.locator('.zyb-result').wait_for(timeout=20000)
                 questions = list((temp / 'vault' / '错题' / '数学').rglob('双服务验收[0-9]*.md'))
                 check('人工核对入库只创建一题', len(questions) == 1)
                 open_app(page, omrs_base, 'zuoyebang')
-                page.get_by_role('button', name='已录入题库', exact=True).wait_for()
+                page.get_by_role('button', name='已在错题本', exact=True).wait_for()
                 check('刷新恢复回执并防重复创建',
-                      page.get_by_role('button', name='已录入题库', exact=True).is_disabled()
+                      page.get_by_role('button', name='已在错题本', exact=True).is_disabled()
                       and len(list((temp / 'vault' / '错题' / '数学').rglob('双服务验收[0-9]*.md'))) == 1)
 
                 panel.click('[data-tab="history"]')

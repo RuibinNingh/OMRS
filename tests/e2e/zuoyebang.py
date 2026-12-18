@@ -134,38 +134,44 @@ def main():
                 dimensions = page.locator('#zyb-video').evaluate('(el)=>[el.videoWidth,el.videoHeight]')
                 page.evaluate("() => window.zybTestTrack=document.querySelector('#zyb-video').srcObject.getVideoTracks()[0]")
                 page.get_by_role('button', name='拍照搜题', exact=True).click()
-                page.locator('.zyb-candidate').first.wait_for()
+                page.locator('.zyb-candidate.on').first.wait_for(timeout=60000)
                 page.wait_for_function("() => document.querySelector('.zyb-source-image')?.naturalWidth>0")
                 check('拍照直接搜题并保留原始分辨率照片', page.locator('.zyb-source-image').evaluate('(el)=>[el.naturalWidth,el.naturalHeight]') == dimensions)
-                check('拍照后关闭摄像头且不预选候选', page.evaluate("() => window.zybTestTrack.readyState==='ended'") and page.locator('.zyb-candidate.on').count() == 0)
-                page.get_by_role('button', name='重拍', exact=True).click()
+                check('拍照后关闭摄像头并自动打开首题第一个结果', page.evaluate("() => window.zybTestTrack.readyState==='ended'") and page.locator('.zyb-candidate.on').count() == 1 and page.locator('.zyb-workspace').get_attribute('data-stage') == 'result')
+                check('有结果后取图入口收进页头工具条', page.locator('#zyb-upload').is_hidden() and page.locator('#zyb-toolbar').get_by_role('button', name='换一张', exact=True).is_visible())
+                first_search = page.evaluate("() => JSON.parse(sessionStorage.getItem('omrs-zuoyebang-workspace')).search_id")
+                page.get_by_role('button', name='拍照', exact=True).click()
                 page.wait_for_function("() => document.querySelector('#zyb-video').srcObject?.active")
                 page.evaluate("() => window.zybTestTrack=document.querySelector('#zyb-video').srcObject.getVideoTracks()[0]")
-                page.get_by_role('button', name='上传图片', exact=True).click()
-                check('切上传模式释放摄像头并保留已拍原图', page.evaluate("() => window.zybTestTrack.readyState==='ended'") and page.locator('.zyb-source-image').is_visible() and page.locator('#zyb-camera-source').is_hidden())
+                page.get_by_role('button', name='关闭摄像头', exact=True).click()
+                check('页头重拍可关闭摄像头并保留已搜原图', page.evaluate("() => window.zybTestTrack.readyState==='ended'") and page.locator('#zyb-paper-image').is_visible() and page.locator('#zyb-camera-source').is_hidden())
+                saved_search = "() => JSON.parse(sessionStorage.getItem('omrs-zuoyebang-workspace')).search_id"
                 page.evaluate('''data => {
                   window.zybClipboardFile = new File([new Uint8Array(data)], 'pasted.png', {type:'image/png'});
                   const transfer = new DataTransfer(); transfer.items.add(window.zybClipboardFile);
                   document.querySelector('[data-action="zuoyebang.zybPaste"]').dispatchEvent(new ClipboardEvent('paste', {clipboardData:transfer,bubbles:true,cancelable:true}));
                 }''', list(png()))
-                page.wait_for_function("() => document.querySelector('#zyb-source-preview').textContent.includes('pasted.png')")
-                check('粘贴图片共用上传模式并清除旧候选', page.locator('[data-action="zuoyebang.zybSource"][data-arg="upload"]').get_attribute('aria-pressed') == 'true' and page.locator('.zyb-candidate').count() == 0)
+                page.wait_for_function("(old) => { const s = JSON.parse(sessionStorage.getItem('omrs-zuoyebang-workspace')); return s.search_id && s.search_id !== old && s.render_id; }", arg=first_search, timeout=60000)
+                pasted_search = page.evaluate(saved_search)
+                check('粘贴图片切上传模式并直接搜题、打开首题结果', page.locator('[data-action="zuoyebang.zybSource"][data-arg="upload"]').get_attribute('aria-pressed') == 'true' and page.locator('.zyb-candidate.on').count() == 1)
                 page.evaluate("() => Object.defineProperty(navigator,'clipboard',{configurable:true,value:{read:async()=>{throw new Error('denied')}}})")
-                page.get_by_role('button', name='粘贴图片', exact=True).click()
+                page.locator('#zyb-toolbar').get_by_role('button', name='粘贴', exact=True).click()
                 page.wait_for_function("() => document.querySelector('#zyb-status').textContent.includes('Ctrl / ⌘ + V')")
-                check('剪贴板拒绝时保留图片并提供键盘粘贴', 'pasted.png' in page.locator('#zyb-source-preview').inner_text())
+                check('剪贴板拒绝时保留当前搜索并提供键盘粘贴', page.evaluate(saved_search) == pasted_search and page.locator('.zyb-candidate.on').count() == 1)
                 page.evaluate("() => Object.defineProperty(navigator,'clipboard',{configurable:true,value:{read:()=>new Promise(resolve=>window.zybClipboardResolve=resolve)}})")
-                page.get_by_role('button', name='粘贴图片', exact=True).click()
-                page.get_by_role('button', name='摄像头', exact=True).click()
+                page.locator('#zyb-toolbar').get_by_role('button', name='粘贴', exact=True).click()
+                page.get_by_role('button', name='拍照', exact=True).click()
+                page.wait_for_function("() => document.querySelector('#zyb-video').srcObject?.active")
                 page.evaluate("() => window.zybClipboardResolve([{types:['image/png'],getType:async()=>window.zybClipboardFile}])")
-                page.wait_for_timeout(100)
-                check('迟到剪贴板不切回已离开的来源模式', page.locator('[data-action="zuoyebang.zybSource"][data-arg="camera"]').get_attribute('aria-pressed') == 'true')
+                page.wait_for_timeout(300)
+                check('迟到剪贴板不打断已切换的拍照模式', page.locator('[data-action="zuoyebang.zybSource"][data-arg="camera"]').get_attribute('aria-pressed') == 'true' and page.evaluate(saved_search) == pasted_search)
+                page.get_by_role('button', name='关闭摄像头', exact=True).click()
                 page.evaluate("() => Object.defineProperty(navigator,'clipboard',{configurable:true,value:{read:async()=>[{types:['image/png'],getType:async()=>window.zybClipboardFile}]}})")
-                page.get_by_role('button', name='粘贴图片', exact=True).click()
-                page.wait_for_function("() => document.querySelector('[data-action=\"zuoyebang.zybSource\"][data-arg=\"upload\"]').getAttribute('aria-pressed')==='true'")
-                check('粘贴按钮读取图片后自动切上传模式', 'clipboard-' in page.locator('#zyb-source-preview').inner_text())
+                page.locator('#zyb-toolbar').get_by_role('button', name='粘贴', exact=True).click()
+                page.wait_for_function("(old) => { const s = JSON.parse(sessionStorage.getItem('omrs-zuoyebang-workspace')); return s.search_id && s.search_id !== old && s.render_id; }", arg=pasted_search, timeout=60000)
+                check('粘贴按钮读取图片后切上传模式并直接搜题', page.locator('[data-action="zuoyebang.zybSource"][data-arg="upload"]').get_attribute('aria-pressed') == 'true')
                 page.evaluate("() => delete navigator.clipboard")
-                page.locator('#zyb-image').set_input_files(str(photo))
+                clip_search = page.evaluate(saved_search)
                 page.evaluate('''() => {
                   const original = window.fetch;
                   window.fetch = async (...args) => {
@@ -177,18 +183,19 @@ def main():
                     return response;
                   };
                 }''')
-                page.get_by_role('button', name='开始搜题', exact=True).click()
+                page.locator('#zyb-image').set_input_files(str(photo))
                 page.wait_for_function('() => window.zybDelayedJob === true')
                 page.evaluate("() => window.__omrs.router.go('questions')")
                 page.wait_for_selector('#panel-questions.active')
                 page.evaluate("() => window.__omrs.router.go('zuoyebang')")
                 page.wait_for_selector('#panel-zuoyebang.active')
-                page.locator('.zyb-candidate').first.wait_for()
-                check('任务创建响应迟到新挂载仍恢复后台搜题', page.locator('#zyb-status').inner_text().startswith('找到'))
-                check('WebP原图通过专用分块上传完成搜题', page.locator('#zyb-status').inner_text().startswith('找到'))
-                check('候选按位置独立返回并保留题干答案对应', page.locator('.zyb-candidate').count() == 3)
-                check('返回候选后不自动选择第一条', page.locator('.zyb-candidate.on').count() == 0)
-                page.locator('.zyb-candidate').first.click()
+                page.wait_for_function("(old) => { const s = JSON.parse(sessionStorage.getItem('omrs-zuoyebang-workspace')); return s.search_id && s.search_id !== old; }", arg=clip_search, timeout=60000)
+                page.locator('.zyb-candidate.on').first.wait_for(timeout=60000)
+                webp_search = context.request.get(base + '/api/zuoyebang/record?id=' + page.evaluate(saved_search)).json()['record']
+                check('选图后自动搜题，任务响应迟到新挂载仍恢复后台搜题', webp_search['kind'] == 'search')
+                check('WebP原图通过专用分块上传完成搜题', 'webp' in json.dumps(webp_search['image']))
+                check('候选按位置独立返回并保留题干答案对应', page.locator('[data-action="zuoyebang.zybSelect"]').count() == 3)
+                check('返回结果后自动选择第一条并提供原图选项', page.locator('.zyb-candidate.on[data-arg="0"]').count() == 1 and page.locator('[data-action="zuoyebang.zybKeep"]').count() == 1)
                 page.wait_for_function("() => document.querySelector('#zyb-rendered-image')?.naturalWidth===1080", timeout=60000)
                 check('预览图片来自真实后端1080渲染', page.locator('#zyb-rendered-image').get_attribute('src').startswith('/api/zuoyebang/image'))
                 check('点选候选自动生成预览且没有额外渲染按钮', page.get_by_role('button', name='渲染所选题目', exact=True).count() == 0)
@@ -203,7 +210,7 @@ def main():
                   const width = selector => document.querySelector(selector).getBoundingClientRect().width;
                   return {workspace:width('.zyb-workspace'),host:width('#panel-zuoyebang'),left:width('.zyb-source'),right:width('.zyb-review'),editor:width('#zyb-confirm')};
                 }''')
-                check('整卷原图与核对区并列且右侧核对内容位于右栏', layout['left'] > layout['right'] and layout['editor'] < layout['right'])
+                check('原图在左、结果栏在右且更宽，确认条位于结果栏内', layout['left'] < layout['right'] and layout['editor'] < layout['right'])
                 check('工作区铺满可用宽度不留整体右侧空白', abs(layout['workspace'] - layout['host']) < 1)
                 verify_wide_preview(page, output, check)
                 # 独立标签页避免跨断点的滚动恢复干扰真实滚轮验收。
@@ -214,12 +221,13 @@ def main():
                     scroll_page.add_init_script("sessionStorage.setItem('omrs-zuoyebang-workspace', " + json.dumps(snapshot) + ");")
                     open_app(scroll_page, base, 'zuoyebang')
                     scroll_page.wait_for_function("() => document.querySelector('#zyb-rendered-image')?.naturalWidth===1080")
-                    workspace = scroll_page.locator('.zyb-workspace').bounding_box()
-                    scroll_page.mouse.move(workspace['x'] + 2, 450)
+                    # 桌面两栏各自滚动：滚轮放在结果栏页头（避开长图自身的滚动框）；窄屏为文档滚动。
+                    anchor = scroll_page.locator('.zyb-qnav' if width > 1160 else '.zyb-workspace').bounding_box()
+                    scroll_page.mouse.move(anchor['x'] + 2, anchor['y'] + 20 if width > 1160 else 450)
                     scroll_page.mouse.wheel(0, 600)
                     try:
                         scroll_page.wait_for_function('''() => document.scrollingElement.scrollTop > 20
-                          || document.querySelector('.zyb-workspace').scrollTop > 20''', timeout=3000)
+                          || document.querySelector('.zyb-review').scrollTop > 20''', timeout=3000)
                         scrolled = True
                     except PlaywrightTimeoutError:
                         scroll_page.screenshot(path=str(output / f'scroll-failed-{width}.png'))
@@ -230,10 +238,13 @@ def main():
                       const r = document.querySelector('[data-action="zuoyebang.zybReview"]').getBoundingClientRect();
                       return r.top >= 0 && r.bottom <= innerHeight;
                     }''')
-                    check(f'{width}px滚到底部可见确认识别按钮', True)
+                    check(f'{width}px滚到底部可见加入错题本按钮', True)
                     scroll_page.screenshot(path=str(output / f'scroll-bottom-{width}.png'))
                     scroll_page.close()
                 page.bring_to_front()
+                # 1161px 时结果栏较窄，题目与答案改为标签切换。
+                page.set_viewport_size({'width': 1161, 'height': 1000})
+                check('结果栏较窄时用题目／答案标签切换', page.locator('.zyb-preview-tabs').is_visible() and page.locator('.zyb-preview-card:visible').count() == 1)
                 page.get_by_role('button', name='答案与解析', exact=True).click()
                 page.wait_for_function("() => document.querySelector('#zyb-rendered-image')?.naturalHeight>3000")
                 image_url = page.locator('#zyb-rendered-image').get_attribute('src')
@@ -252,6 +263,8 @@ def main():
                 page.get_by_role('button', name='展开', exact=True).click()
                 check('展开完整长图复用已生成图片', page.locator('.ui-image-viewer img').get_attribute('src') == image_url)
                 page.get_by_role('button', name='关闭预览', exact=True).click()
+                page.get_by_role('button', name='题目', exact=True).click()
+                page.set_viewport_size({'width': 1440, 'height': 1000})
                 page.evaluate('''() => {
                   const original = window.fetch; window.zybRenderRequests = [];
                   window.fetch = async (...args) => {
@@ -288,7 +301,6 @@ def main():
                 check('科目分类复用AI补空流程', page.locator('[data-zyb-field="subject"]').input_value() == '数学' and page.locator('[data-zyb-field="category"]').input_value() == '平面几何')
                 expected_answer = verify_text(page, output, check)
                 close_review(page)
-                page.get_by_role('button', name='题目', exact=True).click()
                 page.locator('.zyb-preview-card.is-current .zyb-viewport').evaluate('(el)=>el.scrollTop=0')
                 for theme in ('light', 'dark'):
                     for width in (1440, 1024, 390, 320):
@@ -309,7 +321,7 @@ def main():
                 page.set_viewport_size({'width': 1440, 'height': 1000})
                 open_review(page)
                 with page.expect_request('**/api/zuoyebang/commit') as committed:
-                    page.get_by_role('button', name='录入 OMRS', exact=True).click()
+                    page.get_by_role('button', name='确认加入错题本', exact=True).click()
                 check('提交发送完整图片原文而非显示占位符', committed.value.post_data_json['sections']['answer']['text'] == expected_answer)
                 page.locator('.zyb-result').wait_for()
                 markdown = next((vault / '错题' / '数学').rglob('平面几何[0-9]*.md')).read_text()
@@ -318,15 +330,14 @@ def main():
                 check('正式题目只有一份', len(list((vault / '错题').rglob('平面几何[0-9]*.md'))) == 1)
                 open_app(page, base, 'zuoyebang')
                 page.locator('.zyb-result').wait_for()
-                check('刷新恢复渲染、首次提交内容和已入库回执', page.get_by_role('button', name='已录入题库', exact=True).is_disabled())
+                check('刷新恢复渲染、首次提交内容和已入库回执', page.get_by_role('button', name='已在错题本', exact=True).is_disabled())
                 verify_submitted_text(page, expected_answer, check)
                 close_review(page)
                 page.locator('[data-action="zuoyebang.zybSelect"][data-arg="1"]').click()
                 page.wait_for_function("() => JSON.parse(sessionStorage.getItem('omrs-zuoyebang-workspace')).selected===1")
                 check('切候选清空上一题入库回执并绑定新选择', page.locator('.zyb-candidate.on').get_attribute('data-arg') == '1' and page.locator('.zyb-result').count() == 0)
                 page.wait_for_function("() => document.querySelector('#zyb-rendered-image')?.naturalWidth===1080", timeout=60000)
-                page.get_by_role('button', name='答案与解析', exact=True).click()
-                page.get_by_role('button', name='HTML', exact=True).click()
+                page.locator('[data-preview-role=answer] [data-action="zuoyebang.zybHtml"]').click()
                 check('新候选答案没有混入上一题解析', '候选二答案' in page.locator('.zyb-code').inner_text() and '三角形' not in page.locator('.zyb-code').inner_text())
                 def fail_render(route):
                     if route.request.post_data_json.get('type') == 'render':
@@ -335,7 +346,7 @@ def main():
                 page.route('**/api/zuoyebang/jobs', fail_render)
                 page.locator('[data-action="zuoyebang.zybSelect"][data-arg="2"]').click()
                 page.get_by_role('button', name='重试渲染', exact=True).wait_for()
-                check('渲染失败保留候选并清空旧题预览', page.locator('.zyb-candidate').count() == 3 and page.locator('#zyb-rendered-image').count() == 0 and page.locator('.zyb-candidate.on').get_attribute('data-arg') == '2')
+                check('渲染失败保留候选并清空旧题预览', page.locator('[data-action="zuoyebang.zybSelect"]').count() == 3 and page.locator('#zyb-rendered-image').count() == 0 and page.locator('.zyb-candidate.on').get_attribute('data-arg') == '2')
                 page.unroute('**/api/zuoyebang/jobs', fail_render)
                 page.get_by_role('button', name='重试渲染', exact=True).click()
                 page.wait_for_function("() => document.querySelector('#zyb-rendered-image')?.naturalWidth===1080", timeout=60000)
