@@ -78,7 +78,7 @@ def main():
             page.on("console", lambda m: m.type == "error" and errors.append((m.location.get('url', '') + ' ' + m.text)[:300]))
             page.goto(f"{base}/#/assistant", wait_until="networkidle")
             page.wait_for_selector(".ast-empty", timeout=8000)
-            check("侧栏入口在启用后显示", page.is_visible('.tab[data-tab="assistant"]'))
+            check("顶栏 AI 入口在启用后显示", page.is_visible('.topbar-ai'))
             check("空状态列出四级权限", page.locator(".ast-perm__row").count() == 4)
 
             def say(text):
@@ -95,7 +95,7 @@ def main():
                     drawer.locator('[data-drawer-close]').click()
                     page.wait_for_function("() => !document.querySelector('.ast-review-panel[open]')")
                 else:
-                    page.click('.tab[data-tab="assistant"]')
+                    page.evaluate("window.__omrs.router.go('assistant')")
                 page.wait_for_selector('#ast-input')
 
             def open_waiting_review(gate):
@@ -310,14 +310,15 @@ def main():
                   not page.locator('#st-draft-force-crop').is_checked())
             page.uncheck("#st-agent-enabled")
             page.click("[data-action='settings.saveAgent']")
-            page.wait_for_function("() => document.querySelector('.tab[data-tab=\"assistant\"]').hidden", timeout=5000)
-            check("设置里关闭后侧栏入口隐藏", api(base, "/api/agent/status")["enabled"] is False)
+            page.wait_for_function("() => document.documentElement.dataset.ai === 'off' && !document.querySelector('.topbar-ai').offsetParent", timeout=5000)
+            check("设置里关闭后 AI 入口隐藏", api(base, "/api/agent/status")["enabled"] is False)
             page.check("#st-agent-enabled")
             page.select_option('#st-draft-crop-mode', 'manual')
             page.check('#st-draft-train-default')
             page.click("[data-action='settings.agentTest']")
             page.wait_for_function("() => document.getElementById('st-agent-status')?.textContent.includes('连接正常')", timeout=10000)
-            check("测试连接成功且入口恢复", page.is_visible('.tab[data-tab="assistant"]'))
+            page.wait_for_function("() => document.documentElement.dataset.ai === 'on'", timeout=5000)
+            check("测试连接成功且入口恢复", page.is_visible('.topbar-ai'))
             check("测试连接显示图片直传结果", "图片直传正常" in page.locator('#st-agent-status').text_content())
             cfg = api(base, '/api/config')
             check("手动框选与训练默认开关已持久化", cfg['draft_crop_mode'] == 'manual' and cfg['draft_train_default'] is True)

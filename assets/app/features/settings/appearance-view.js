@@ -4,6 +4,12 @@ import { html } from '../../core/html.js';
 
 export const appearanceView = () => html`<section class="st-section" id="st-sec-appearance" role="tabpanel" aria-labelledby="st-tab-appearance">
           <header class="st-head"><h2>外观与显示</h2><p>只保存在当前浏览器，切换后立即生效，不影响其他设备。</p></header>
+          <div class="card st-card st-install-card">
+            <div class="st-row">
+              <div class="st-row-text"><div class="st-row-label">安装为应用</div><div class="hint" id="st-install-hint">正在检查浏览器是否支持安装…</div></div>
+              <button class="ui-btn ui-btn--primary" type="button" id="st-install-app" data-action="settings.installApp" disabled>安装 OMRS</button>
+            </div>
+          </div>
           <div class="card st-card">
             <div class="st-row">
               <div class="st-row-text"><div class="st-row-label">主题</div><div class="hint">首次打开默认深色。题目截图多为浅底，白天可切到浅色阅读。</div></div>

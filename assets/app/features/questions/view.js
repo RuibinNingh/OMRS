@@ -143,6 +143,7 @@ function batchBar(env) {
   <button type="button" class="ui-btn ui-btn--sm" data-action="questions.batchLabels">打标记${kbd('L')}</button>
   <button type="button" class="ui-btn ui-btn--sm" data-action="questions.batchSuspend">停用 / 恢复</button>
   <button type="button" class="ui-btn ui-btn--sm" data-action="questions.batchExport">导出 A4</button>
+  <button type="button" class="ui-btn ui-btn--sm ai-only" data-action="questions.batchAi" title="在 AI 侧栏按错因或知识点归类选中的题">${icon('sparkle')}AI 归类</button>
   <span class="qlb-batch__sep" aria-hidden="true"></span>
   <button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-action="questions.clearSelection">清空${kbd('Esc')}</button>
 </div>`;

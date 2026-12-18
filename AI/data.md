@@ -13,7 +13,7 @@
 
 Vault根的`.omrs-maintenance/`保存生命周期锁、世代、恢复预检与journal，独立于可交换的`错题/`；Git与`错题/`一起忽略该维护目录，防止把暂存的个人数据或恢复材料纳入源码提交。备份与恢复边界见`AI/backup.md`。
 
-锁屏入口的 WebGL 场景只读取静态资源，不写入 Vault、Ledger、配置和题目文件；PIN 会话仍由 `auth.json` 与进程内存会话管理。动画强度和短期降档记录只保存在当前浏览器，键名与有效期见 `AI/frontend/shell.md`；自定义背景继续读取既有入口背景配置。
+锁屏入口的 WebGL 场景只读取静态资源，不写入 Vault、Ledger、配置和题目文件；PIN 会话仍由 `auth.json`、进程内存会话与记住此设备的 `sessions.json` 管理。动画强度和短期降档记录只保存在当前浏览器，键名与有效期见 `AI/frontend/shell.md`；自定义背景继续读取既有入口背景配置。
 
 框选服务源码位于services/boxdetect，独立私有目录保存管理员摘要、Key摘要、请求原图／回执及模型选择；不访问题库或重写训练managed指针。OMRS连接Key独立存在 `错题/.omrs/boxdetect/service.json`，不进入通用配置响应。训练与旧受管格式见 `AI/data/storage.md` §8，新服务存储见同文档§12，协议见 `AI/boxdetect.md`。
 
@@ -296,7 +296,7 @@ SQLite `active_config` 是完整运行时事实源，`config.json` 是镜像和�
 
 入口自定义媒体位于 `错题/.omrs/entry-background/`，文件名由服务端生成并按当前资源 ID 加白名单扩展名保存。每次只保留一个当前自定义媒体；替换成功后删除旧媒体，切回黑洞保留该媒体以便再次切回。它位于 `.omrs` 内，随现有完整备份与恢复流程一起打包，不进入题目图片压缩任务。
 
-`错题/.omrs/auth.json` 保存远端 PIN 的随机盐、PBKDF2-SHA256 哈希和空闲分钟数；写入时使用临时文件替换并设为仅文件所有者可读写。会话令牌只保留在服务进程内，进程重启后失效。`错题/.omrs/mcp_keys.json` 保存 MCP Key 的 SHA-256 摘要、key_id、名称、scope、创建 / 到期 / 吊销 / 最近使用时间等元数据，不保存明文，文件权限为 0600；同目录锁文件串行化 Web/CLI 生命周期更新，明文只由创建接口返回一次。`GET /api/config` 不返回 `ai_api_key` 或 PIN 哈希，仅提供已配置状态；备份包含 `错题/.omrs/`，因此备份下载仅供本机、显式豁免的直连局域网设备及已登录远端使用。
+`错题/.omrs/auth.json` 保存远端 PIN 的随机盐、PBKDF2-SHA256 哈希、空闲分钟数与长期登录时长（`remember_idle_days` 7–90、`remember_absolute_days` 30–365，非法值回默认 30／90）；写入时使用临时文件替换并设为仅文件所有者可读写。临时会话令牌只保留在服务进程内，重启后失效。`错题/.omrs/sessions.json`（0600，原子替换）保存「记住此设备」的长期会话：`{version:1, sessions:{<令牌SHA-256>: {id, issued, last_activity, warning_ack, generation, pin_verified_at, device_name, last_ip}}}`，不含令牌明文和 UA 原文；改／停用 PIN 与整库恢复清空它，全库备份不包含它。`错题/.omrs/mcp_keys.json` 保存 MCP Key 的 SHA-256 摘要、key_id、名称、scope、创建 / 到期 / 吊销 / 最近使用时间等元数据，不保存明文，文件权限为 0600；同目录锁文件串行化 Web/CLI 生命周期更新，明文只由创建接口返回一次。`GET /api/config` 不返回 `ai_api_key` 或 PIN 哈希，仅提供已配置状态；备份包含 `错题/.omrs/`，因此备份下载仅供本机、显式豁免的直连局域网设备及已登录远端使用。
 
 ---
 

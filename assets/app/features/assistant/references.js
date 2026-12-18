@@ -3,6 +3,7 @@ import { escape } from '../../core/html.js';
 import { get } from '../../core/api.js';
 import { businessToday, dayKey } from '../../core/date.js';
 import { itemsNow } from '../../domain/data.js';
+import { setAiAvailable } from '../../domain/ai-context.js';
 
 const today = () => dayKey(businessToday());
 export function refRenderer(code) {
@@ -15,13 +16,18 @@ export function refRenderer(code) {
   if (/^CMT-\d{6}$/.test(code)) return `<span class="ast-ref ast-ref--commit">${escape(code)}</span>`;
   return `<code>${escape(code)}</code>`;
 }
-/** 侧栏入口：未启用时隐藏；运行中显示活动点，等确认时显示角标。main.js 启动时调用一次。 */
+/**
+ * AI 入口状态：按 /api/agent/status 设置 <html data-ai="on|off">（未启用时 .ai-only 入口隐藏，见 domain/ai-context.js）；
+ * 运行中给带 data-ai-status 的入口（顶栏 AI 按钮、手机底栏 AI 键）加活动点，等确认时加警示角标。返回状态。
+ */
 export async function syncAssistantNav(doc = document, status) {
   const st = status || (await get('/api/agent/status')).data;
-  const tab = doc.querySelector('.tab[data-tab="assistant"]');
-  if (!tab || !st) return;
-  tab.hidden = !st.enabled;
+  if (!st) return null;
+  if ('enabled' in st) setAiAvailable(!!st.enabled, doc);
   const active = (st.active || [])[0];
-  tab.classList.toggle('is-live', !!active);
-  tab.classList.toggle('is-waiting', active?.status === 'waiting');
+  doc.querySelectorAll('[data-ai-status]').forEach(el => {
+    el.classList.toggle('is-live', !!active);
+    el.classList.toggle('is-waiting', active?.status === 'waiting');
+  });
+  return st;
 }

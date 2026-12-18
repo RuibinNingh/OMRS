@@ -102,7 +102,7 @@ html[data-theme="dark"][data-invert-img="1"] #ib-stage-drafts .ib-stage-img img 
 .drf-error { background: var(--danger-soft); color: var(--danger-fg); }
 .drf-message { background: var(--accent-soft); color: var(--fg-1); }
 .drf-success { color: var(--success); font-weight: var(--weight-semibold); }
-.drf-footer { position: sticky; bottom: 0; z-index: var(--z-sticky); justify-content: space-between; padding: var(--sp-3) 0; border-top: 1px solid var(--border-1); background: var(--surface-1); }
+.drf-footer { position: sticky; bottom: var(--bottom-safe); z-index: var(--z-sticky); justify-content: space-between; padding: var(--sp-3) 0; border-top: 1px solid var(--border-1); background: var(--surface-1); }
 .drf-footer-actions { margin-inline-start: auto; }
 .drf-format-check { min-width: 0; flex: 1 1 220px; color: var(--fg-3); font-size: var(--text-sm); }
 .drf-format-check .ui-btn { height: auto; min-height: var(--ctl-sm); max-width: 100%; color: var(--warning-fg); white-space: normal; text-align: left; }

@@ -1,13 +1,13 @@
 # 请求安全与远端 PIN
 
 > **速查**
-> - 职责：本机免 PIN、远端 PIN 会话、来源校验、报告隔离与题目路径边界
-> - 入口：`omrs/security.py`、`omrs/server.py`、`omrs/path_safety.py`
-> - 不变量：免 PIN 只看 TCP 对端地址，代理请求一律须 PIN；会话只保存在进程内存中
-> - 必跑测试：`tests/test_http_boundaries.py`、`tests/test_security.py`、`tests/app/settings.test.mjs`
+> - 职责：本机免 PIN、远端 PIN 会话（含记住此设备）、二次验证、PWA 公开资源、来源校验、报告隔离与题目路径边界
+> - 入口：`omrs/security.py`、`omrs/server.py`、`omrs/http/auth.py`、`omrs/http/pwa.py`、`omrs/path_safety.py`
+> - 不变量：免 PIN 只看 TCP 对端地址，代理请求一律须 PIN；临时会话只在进程内存，记住的会话只落盘令牌 SHA-256
+> - 必跑测试：`tests/test_http_boundaries.py`、`tests/test_security.py`、`tests/test_auth_devices.py`、`tests/app/settings.test.mjs`、`tests/e2e/pwa_login.py`
 > - 相关：`AI/api.md`、`AI/frontend/settings.md`
 
-> 对应源文件：`omrs/security.py`、`omrs/server.py`、`omrs/path_safety.py`。
+> 对应源文件：`omrs/security.py`、`omrs/server.py`、`omrs/http/auth.py`、`omrs/http/pwa.py`、`omrs/path_safety.py`。
 
 错因写入只定位稳定question_id对应的受控题目文件，沿用题目路径、非链接和身份校验；日期记录正文采用引用块，内部Markdown标题不能越过系统分节。网页渲染仍转义HTML，元数据注释不进入可见正文或导出。问题域MCP权限与人工审核要求不因正文改存Markdown而放宽；追加／修订的审批快照绑定文件哈希，旧整段cause入口不能覆盖日期化历史。恢复只接受精确文件所有权、摘要及当前世代，外部冲突保留现场；协议见`AI/problems.md`。
 
@@ -37,13 +37,23 @@ MCP新题SVG源码与文件均复用正式题目的静态白名单、256KiB及�
 
 服务端从 TCP 连接取得地址；只有代理的连接地址在 `OMRS_TRUSTED_PROXIES` 中，才读取其覆写的 `X-Real-IP` 和 `X-Forwarded-Proto`。默认可信代理地址为 `127.0.0.1,::1`，可用逗号分隔的环境变量覆盖。代理必须覆写 `Host`、客户端 IP 和协议头；缺少有效代理头时，非本机 Host 按远端处理。免 PIN 网段只允许 RFC1918 IPv4 与 IPv6 ULA，拒绝公网与不规范 CIDR。Nginx 配置见根 `README.md`。
 
+锁屏入口读到 `session_active` 时不再要求输 PIN，只显示「进入 OMRS」按钮；带 hash 或 `?source=pwa` 时自动进入。PWA 桌面图标的 `start_url` 是 `/?source=pwa`：会话有效（未设 PIN 时则为本机或免 PIN 网段）才由服务端 302 到 `/?unlocked=1&source=pwa`，之后仍由 `_authorize` 判定；否则照常显示锁屏入口。浏览器直接打开 `/` 仍先显示入口。
+
+PWA 公开资源无需登录：`/manifest.webmanifest`、`/sw.js`（`no-cache`、`Service-Worker-Allowed: /`）、`/offline` 与 `/pwa/icon-*.png`，内容是 `assets/app/pwa/` 下的固定文件，不含 Vault 信息；`/assets/app/pwa/` 本身仍按普通资产授权。`POST /share-target` 只在 SW 未接管时到达服务端：不读正文、不写数据，303 到 `/m?shared=unavailable`。SW 只缓存 `/offline`、一枚图标与 `/assets/_v/` 内容寻址资产，不缓存导航 HTML 与任何 `/api/`；系统分享的图片暂存在浏览器 Cache Storage，`/m` 用同源请求上传后删除，24 小时未取的由 SW 清理。
+
 匿名静态资源白名单精确包含 `/assets/app/entry-background.js`、`/assets/app/core/entry-quality.js` 与 `/assets/vendor/` 下的 `entry-scene.js`、`entry-math-atlas.svg`、`entry-fallback.webp`、`entry-poster.webp`，不使用目录前缀豁免。背景控制器不读取业务API；设备线索和强度偏好只在浏览器内处理，不能代替服务端PIN或会话授权。静态／动画下载挂起或失败时，访问状态检查与登录仍可独立完成。
 
 ## 2. PIN 与会话
 
-PIN 的随机盐和 PBKDF2-SHA256 哈希存于 `错题/.omrs/auth.json`，不通过配置 API 返回。登录每个 Vault/客户端 IP 在15分钟内最多失败5次；同一键串行校验，等待校验最多2秒后返回503，其它IP不等此客户端的PBKDF2。失败次数在同一个原子校验段内更新，计数和闲置校验锁及时释放。设置页远端修改 PIN 或空闲时间时校验的当前 PIN 与登录共用同一失败计数。成功后服务端持有随机会话令牌的哈希，浏览器仅保存 `HttpOnly; SameSite=Strict; Path=/` Cookie；HTTPS 时追加 `Secure`。重启、恢复题库、退出、更换或停用 PIN 会使会话失效；只改空闲时间不注销会话，新上限在下一次请求时生效。尚未设置 PIN 时，免 PIN 网段设备可直接设置首个 PIN，已设置后远端修改一律须验证当前 PIN。登录页的 `next` 参数按 `new URL()` 解析，只接受同源地址，其余回到 `/`。
+PIN 的随机盐和 PBKDF2-SHA256 哈希存于 `错题/.omrs/auth.json`，不通过配置 API 返回。登录每个 Vault/客户端 IP 在15分钟内最多失败5次；同一键串行校验，等待校验最多2秒后返回503，其它IP不等此客户端的PBKDF2。失败次数在同一个原子校验段内更新，计数和闲置校验锁及时释放。设置页远端修改 PIN 或空闲时间时校验的当前 PIN 与登录共用同一失败计数。成功后服务端持有随机会话令牌的哈希，浏览器仅保存 `HttpOnly; SameSite=Strict; Path=/` Cookie；HTTPS 时追加 `Secure`。恢复题库、退出、更换或停用 PIN 会使会话失效；重启只让临时会话失效，记住的会话从磁盘读回。只改空闲时间或长期登录时长不注销会话，新上限在下一次请求时生效。尚未设置 PIN 时，免 PIN 网段设备可直接设置首个 PIN，已设置后远端修改一律须验证当前 PIN。登录页的 `next` 参数按 `new URL()` 解析，只接受同源地址，其余回到 `/`。
 
-默认空闲时间为 30 分钟，可在设置页选择 5–240 分钟；绝对最长时间为 12 小时。后台轮询不续期，桌面和手机页只在点击、键盘、触摸、滚轮或滚动时按分钟节流调用 `POST /api/auth/activity`；监听挂在 `document` 的捕获阶段，页面内部滚动容器里的滚动同样计入。手机页 `/m` 遇到 401 时跳转 `/login?next=/m`，并停止处理剩余上传。框选标注页 `/annotate` 与主页同样经 `_authorize`（未登录的远端跳 `/login?next=/annotate`），页内请求 401 时由 `core/api` 跳登录页。远端 HTTP 登录成功后提示传输风险，同一会话确认一次；使用 HTTPS 不提示。停用 PIN 仅可在关闭 `allow_external` 后由本机操作。
+登录表单的「记住此设备」默认勾选（`POST /api/auth/login` 的 `remember`，缺省 false 兼容旧客户端）。勾选为长期会话：闲置上限默认 30 天（7–90）、绝对上限默认 90 天（30–365），存于 `auth.json` 的 `remember_idle_days`、`remember_absolute_days`，非法值回默认；Cookie `Max-Age` 等于绝对上限。长期会话写入 `错题/.omrs/sessions.json`（0600、原子替换），键为令牌 SHA-256，只存 id、签发与活动时间、Vault 世代、上次输入 PIN 时间、设备名和最近 IP；`last_activity` 至少间隔 5 分钟落盘。文件缺失或损坏当作空并写诊断日志；`issued` 在未来（时钟回拨）或世代不符的会话视为失效并清理。改 PIN、停用 PIN 与整库恢复清空该文件；备份不含它。
+
+设备名由 User-Agent 摘要为「系统 · 浏览器」，不保存原始 UA，可在设置页改名（≤40 字）。`GET /api/auth/devices` 列出本 Vault 仍有效的长期与临时会话；`POST /api/auth/devices/revoke` 按 `id` 退出单台或以 `others:true` 退出当前以外全部，`/api/auth/devices/rename` 改名。本机直连请求也会解析 Cookie 以标出当前设备。
+
+二次验证：远端会话距上次输入 PIN（`pin_verified_at`）满 12 小时后，备份导出／导入／恢复、`GET /api/source/export`、创建 MCP Key，以及改变 `allow_external` 或免 PIN 网段的 `POST /api/config` 返回 403 `error:"reauth_required"`。`POST /api/auth/reauth {pin}` 与登录共用失败计数，成功只刷新该字段、不另发令牌。改 PIN 与长期登录时长走 `/api/auth/pin`，远端已须校验当前 PIN，校验通过视同重新验证。本机直连与免 PIN 网段没有会话，不触发。
+
+临时会话（不勾选）默认空闲时间为 30 分钟，可在设置页选择 5–240 分钟；绝对最长时间为 12 小时。后台轮询不续期，桌面和手机页只在点击、键盘、触摸、滚轮或滚动时按分钟节流调用 `POST /api/auth/activity`；监听挂在 `document` 的捕获阶段，页面内部滚动容器里的滚动同样计入。手机页 `/m` 遇到 401 时跳转 `/login?next=/m`，并停止处理剩余上传。框选标注页 `/annotate` 与主页同样经 `_authorize`（未登录的远端跳 `/login?next=/annotate`），页内请求 401 时由 `core/api` 跳登录页。远端 HTTP 登录成功后提示传输风险，同一会话确认一次；使用 HTTPS 不提示。停用 PIN 仅可在关闭 `allow_external` 后由本机操作。
 
 ## 3. 请求与报告
 
@@ -51,7 +61,7 @@ MCP Key 是独立凭据，不继承 PIN、Cookie 或管理员权限。密钥摘�
 
 所有 POST 在读取请求体前检查 `Sec-Fetch-Site` 和 `Origin`；跨站浏览器请求返回 403。无这些浏览器头的本地 CLI 请求仍可使用；远端请求还需有效会话。会写投影的扫描入口是 `POST /api/scan`，GET 返回 405。`GET /api/config` 不回显 `ai_api_key`，只给出 `ai_api_key_configured`。`GET /api/auth/session` 公开返回的 `instance_id` 不含秘密；`GET /api/status` 的 `listen_external` 同样不含秘密，但该接口仍沿用远端PIN会话授权，非豁免远端匿名访问返回401。
 
-报告保存原始 HTML；浏览时加 `Content-Security-Policy: sandbox allow-scripts allow-downloads allow-popups`，脚本在不含 OMRS 同源权限的环境中运行。服务端仅给报告中的静态 `/api/image?name=` 附件文件名加签名链接，签名限单张图片、当前会话和会话时限；原始报告文件不改。远端题图响应禁止浏览器缓存，本机题图维持原缓存策略。源码包、备份和完整 Vault 路径仅供本机、显式豁免的直连局域网设备或已登录远端访问。
+报告保存原始 HTML；浏览时加 `Content-Security-Policy: sandbox allow-scripts allow-downloads allow-popups`，脚本在不含 OMRS 同源权限的环境中运行。服务端仅给报告中的静态 `/api/image?name=` 附件文件名加签名链接，签名限单张图片与当前会话，过期取会话绝对过期与当前整点后 12 小时的较早者；原始报告文件不改。远端题图响应禁止浏览器缓存，本机题图维持原缓存策略。源码包、备份和完整 Vault 路径仅供本机、显式豁免的直连局域网设备或已登录远端访问。
 
 MCP 的同步草稿操作与 Web/助手共用主进程全局写锁，草稿初始化/迁移在内层模块锁内串行；图片下载不持有这些领域锁，事务不跨 `await`。
 

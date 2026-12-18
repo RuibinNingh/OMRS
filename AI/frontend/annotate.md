@@ -48,3 +48,7 @@
 ## 原图分块传输
 
 文件选择、拖放和粘贴统一通过 `core/uploads.js` 上传原始 Blob，逐图 start／16MiB chunk／complete，再向 `/api/annotate/upload-refs` 提交引用与名称。保留文件字节和 MIME，传输失败保留失败提示，不把未完成的引用交给标注库。
+
+## 窄屏提示
+
+`annotate.html` 在 `#an-app` 前有静态段落 `.an-mobile-hint`「建议在电脑上使用」，只在 ≤760px 显示（`annotate.css`），页面照常可用。

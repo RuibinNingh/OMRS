@@ -188,7 +188,8 @@
 | `assets/app/features/catalog/` | `AI/frontend/dashboard.md`（目录）|
 | `assets/app/features/reports/` | `AI/frontend/records.md`（报告）|
 | `assets/app/features/ai-review/` | `AI/frontend/ai-review.md`（审核中心）|
-| `assets/app/features/assistant/` | `AI/frontend/assistant.md`（AI 助手页）|
+| `assets/app/features/assistant/` | `AI/frontend/assistant.md`（AI 助手页与 AI 侧栏）|
+| `assets/app/features/palette/` | `AI/frontend/shell.md`（命令面板）|
 | `assets/app/features/settings/` | `AI/frontend/settings.md` |
 | `assets/app/features/create/` | `AI/frontend/create.md`，流程细节同时更新 `AI/inbox.md` |
 | `assets/app/features/zuoyebang/` | `AI/frontend/zuoyebang.md`，流程与接口同时更新 `AI/zuoyebang.md` |
@@ -201,7 +202,7 @@
 | `assets/app/domain/question/` | `AI/frontend/qview.md` |
 | `assets/app/domain/labels/` | `AI/frontend/library.md`（标记芯片、颜色、选择器与管理的数据部分）|
 | `assets/app/domain/` | `AI/frontend/architecture.md`（过渡期适配器）|
-| `assets/app/core/`、`assets/app/main.js`、`assets/app/shell.js`、`assets/app/styles/shell.css`、`tests/app/`、`tests/e2e/` | `AI/frontend/architecture.md`（外壳样式同时更新 `AI/frontend/shell.md`） |
+| `assets/app/core/`、`assets/app/main.js`、`assets/app/shell.js`、`assets/app/mobile-nav.js`、`assets/app/styles/shell.css`、`tests/app/`、`tests/e2e/` | `AI/frontend/architecture.md`（外壳样式与手机底栏同时更新 `AI/frontend/shell.md`） |
 | `tests/visual/`、`tests/fixtures/`、`tests/browser_runtime.py` | `AI/environment.md` |
 | 报告、优化、跨模块架构 | 对应 `AI/*.md`，并复核 `AI/README.md` 的索引与项目摘要 |
 | 用户可见行为、启动/安装命令、目录、依赖或版本 | 同步根 `README.md` |

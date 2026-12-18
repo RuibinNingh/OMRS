@@ -1,0 +1,4 @@
+/* 工具层（最高层）：跨层生效的显隐规则。
+   .ai-only：AI 入口（顶栏 AI 键、底栏 AI 键、题目弹窗与题库批量的 AI 动作、命令面板提示）在助手未启用时隐藏；
+   <html data-ai> 由 features/assistant/references.js 按 /api/agent/status 设置，状态未知时同样隐藏。 */
+html:not([data-ai="on"]) .ai-only { display: none; }

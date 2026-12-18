@@ -25,7 +25,7 @@
 
 框选设置由settings内的boxdetect控制器拥有，训练表单仅写训练策略；`/train`与独立服务面板 `/boxdetect/`职责分开。服务面板资产位于services/boxdetect，不引入主站feature依赖；同源入口使用本仓库资产，外部服务仅提供数据。`tests/e2e/boxdetect_panel.py`覆盖设置、Key、检测与历史链路；原settings/create/trainpanel/traincontrol浏览器门禁分别维护页面回归。
 
-工作台页面的浏览器验收须检查实际滚动可达性；Playwright点击时自动滚入元素不能替代滚轮验证。`tests/e2e/zuoyebang.py` 覆盖桌面限高与窄屏文档滚动，并检查确认识别按钮进入视口。其`zuoyebang_dialog.py`专项验证并排预览、识别工作窗、模态分类建议和底部录入操作；窗口保持在页面宿主内，复用既有事件委托和表单监听，离页关闭模态并保留恢复标记。
+工作台页面的浏览器验收须检查实际滚动可达性；Playwright点击时自动滚入元素不能替代滚轮验证。`tests/e2e/zuoyebang.py` 覆盖取图即搜与自动选中首个结果、桌面双栏各自滚动（滚轮放在结果栏页头）与窄屏文档滚动，并检查加入错题本按钮进入视口。其`zuoyebang_dialog.py`按结果栏内容宽度验证单双栏预览，以及确认 AI 识别结果窗、模态分类建议和底部加入操作；窗口保持在页面宿主内，复用既有事件委托和表单监听，离页关闭模态并保留恢复标记。
 
 作业帮手机题图回归由该脚本调用zuoyebang_mobile.py，真实恢复旧版手机版的合成预览，验证重新生成期间编辑／刷新、草稿移交和旧资产保全；Node回归同时覆盖无layout字段的记录。版本与兼容规则见 `AI/frontend/zuoyebang.md`。
 
@@ -36,21 +36,22 @@
 ```
 assets/app/
 ├── main.js            启动入口（见 §2）
-├── shell.js           外壳：路由生命周期 → 顶栏标题、侧栏高亮、面板显隐、工作台布局；暴露 window.__omrs
+├── shell.js           外壳：路由生命周期 → 顶栏标题、两级导航高亮、面板显隐、工作台布局；暴露 window.__omrs
+├── mobile-nav.js      手机底栏高亮、「拍照」「更多」面板（AI/frontend/shell.md）
 ├── core/              与业务无关的底座：html、dom、events、keys、store、bus、router、api、format
 ├── ui/                无业务组件
 ├── styles/            tokens、index（@layer 总入口）、base、ui、shell、gallery
-├── domain/            跨页业务模块：data、sessions、drafts、taxonomy、history、items、entry-date、exporting、scan、question/、labels/、board/
-└── features/          主外壳页面：dashboard/、data/、schedule/、board/、questions/、instant/、feedback/、history/、catalog/、reports/、settings/、create/、assistant/、ai-review/、problems/、zuoyebang/；独立页面：annotate/、trainpanel/
+├── domain/            跨页业务模块：data、sessions、ai-context、drafts、taxonomy、history、items、entry-date、exporting、scan、question/、labels/、board/
+└── features/          主外壳页面：dashboard/、data/、schedule/、board/、questions/、instant/、feedback/、history/、catalog/、reports/、settings/、create/、assistant/、ai-review/、problems/、zuoyebang/；非路由的外壳组件：palette/（命令面板）；独立页面：annotate/、trainpanel/
 ```
 
-依赖方向由 `tests/check_ui.py` 的 R7 强制：`core` 只依赖 `core`；`ui` 依赖 `ui`、`core`；`domain` 依赖 `domain`、`ui`、`core`；`features/<页>` 只依赖本页、`domain`、`ui`、`core`，页面之间禁止互相 import，跨页联动走 bus。根目录的 `main.js`、`shell.js` 是装配层，不受 R7 限制，也不放业务逻辑。
+依赖方向由 `tests/check_ui.py` 的 R7 强制：`core` 只依赖 `core`；`ui` 依赖 `ui`、`core`；`domain` 依赖 `domain`、`ui`、`core`；`features/<页>` 只依赖本页、`domain`、`ui`、`core`，页面之间禁止互相 import，跨页联动走 bus。根目录的 `main.js`、`shell.js`、`mobile-nav.js` 是装配层，不受 R7 限制，也不放业务逻辑。页面要把「当前对象」交给 AI 侧栏或唤起它时，经 `domain/ai-context.js` 的登记表（`provideAiContext`、`askAi`），不 import `features/assistant/`。
 
 ## 2. 启动顺序
 
 主页面入口是 HTML 的 `type="module"` 脚本 `main.js`，无需构建。先安装图标、提示、题目 DOM 与展示板窗口监听并启动活动跟踪，再 `startShell(window,pages)` 创建 bus/store/router、登记页面契约。
 
-外壳创建后连接审核中心、草稿、统计、Session、历史和标记领域服务，绑定标记选择器事件与全局 Esc。先调用 `router.start()` 安装 hash 监听并稳定当前页面，再并行加载初始标记 / 统计 / Session，随后同步助手入口；设置变更通过 `agent:config` 再同步。独立的 `/annotate`、`/train` 使用各自入口，不在主外壳的页面登记表中。
+外壳创建后连接审核中心、草稿、统计、Session、历史和标记领域服务，绑定标记选择器事件与全局 Esc。随后安装 AI 侧栏（`installAssistantDock`：Ctrl/⌘+J、`askAi` 唤起、同步 AI 入口状态）、命令面板（`installPalette`，Ctrl/⌘+K）与手机底栏动作（`installMobileNav`），再调用 `router.start()` 安装 hash 监听并稳定当前页面，最后并行加载初始标记 / 统计 / Session；设置变更通过 `agent:config` 再同步 AI 入口。三者都不在启动时请求对话或调模型。独立的 `/annotate`、`/train` 使用各自入口，不在主外壳的页面登记表中。
 
 助手浏览器验收点击当前等待调用的聊天卡，并按持久 `tool.waiting.operation_id` 核对原位详情与聊天地址不变；自动写记录卡不参与待确认定位。中心使用服务器拥有的版本与状态，客户端卡片不能自行恢复批准权限。
 
@@ -100,7 +101,8 @@ assets/app/
 | `core/store.js` | `createStore(initial)` → `get / set / subscribe(fn, selector) / batch` | 选择器订阅只在选中值变化时回调 |
 | `core/bus.js` | `createBus()` → `on / once / off / emit` | 单个监听出错不影响其余监听 |
 | `core/router.js` | `createRouter({ win, fallback, onEnter })`、`parseHash()` | 见 §3 |
-| `core/api.js` | `request(path, o)`、`get`、`post` → `{ ok, status, data, error }` | 永不抛出；错误取服务端 `msg` / `error`；网络失败 `network`、超时 `timeout`；远端 401 跳登录页 |
+| `core/api.js` | `request(path, o)`、`get`、`post` → `{ ok, status, data, error }` | 永不抛出；错误取服务端 `msg` / `error`；网络失败 `network`、超时 `timeout`；远端 401 跳登录页；403 `reauth_required` 交 `setReauthHandler`（main 装 `domain/reauth.js` 的 PIN 框），通过后重放一次，取消为 `reauth_cancelled`；下载用 `fetchWithReauth` |
+| `core/pwa.js` | `initPwa`、`installState`、`promptInstall`、`onInstallChange` | 仅安全上下文注册 `/sw.js`；记住浏览器安装提示供设置页使用 |
 | `core/date.js` | `parseDay`、`daysBetween`、`businessToday`、`dayKey` | 严格日历日期；日序号天差；业务今天 Asia/Shanghai |
 | `core/uploads.js` | `uploadImage`、`uploadFiles`、`imageValue` | 原始字节以最多 16MiB 分块，失败不提交领域写入 |
 | `core/config-status.js` | `configSavedStatus` | 已发布但镜像待同步或第三方冲突显示警示回执，明确参数生效及冲突文件保留 |
@@ -150,6 +152,8 @@ assets/app/
 
 WebGL场景、公式atlas、原参考图与压缩静态图放在 `assets/vendor/entry-*`，按需加载；第三方Three.js代码不进入应用分层门禁。匿名仅允许四份确切vendor资源及上述两份入口JS，其他应用模块仍鉴权。锁屏HTML与文本可协商gzip。`tests/bench_web_load.py` 测工作台，`tests/bench_entry_load.py` 单独测入口；两者均用临时Vault和真实Chromium模拟网络，耗时不设固定门禁。入口专项同时记录真实PIN输入、浏览器进程CPU、实际绘制帧、像素和贴图预算；软件WebGL不能推导实体设备耗电。
 
+PWA 的 `assets/app/pwa/sw.js` 只缓存 `/offline` 与 `/assets/_v/` 内容寻址资产，见新版本即清旧版本条目；导航只走网络，HTML 与 `/api/` 不进缓存。`tests/e2e/pwa_login.py` 验证缓存边界、离线页、可安装性、分享目标与长期登录。
+
 ## 8. 审核中心、草稿与录入页状态
 
 `domain/ai-review.js`持有详情／修订／决定请求、导航、原位面板端口与去重计数，不保存表单。main.js装配面板，助手只调用domain端口。`ai-review:changed {ids}`通知刷新，成功读取发`ai-review:counts`；角标每十秒及聚焦／切页重取，失败保留旧值。中心拥有筛选、分页、编辑与请求代次。`batch.js`冻结选择和预览，逐项调用现有接口；守卫保护批次与脏输入，卸载停止未送出操作。展开、等待与结果状态由控制器持有，详见`AI/frontend/ai-review.md`。
@@ -174,47 +178,17 @@ WebGL场景、公式atlas、原参考图与压缩静态图放在 `assets/vendor/
 
 ## 9. 独立训练面板
 
-独立训练面板 `/train` 由 `features/trainpanel/store.js` 持有实验快照、选择状态与指标；按块 morph 更新实验视图并保留未变更的 DOM。纯模型与增量读取测试见 `tests/app/trainpanel.test.mjs`；`tests/e2e/trainpanel.py` 用假实验目录审计四档状态，`tests/e2e/boxdetect.py` 使用外部真实模型和临时 Vault 复核收件箱及面板。
-
-训练评测的audits.js独立持有筛选、分页、选中案例与复核表单；列表轮询不重绘详情。异步详情和历史都校验请求序号；卸载后拒绝更新。Node验证提交绑定案例/revision，trainpanel E2E验证真实HTTP保存与刷新历史，不调用外部模型。
-
-`features/trainpanel/control.js` 和 `try.js` 保留兼容实现，但当前训练页入口不挂载服务控制或实时测试；服务连接和已登记本机进程控制在设置页，模型管理和整图测试在 `/boxdetect/`。`tests/app/traincontrol.test.mjs` 验证兼容模块的请求绑定与评测分母文案，`tests/e2e/traincontrol.py` 验证设置中的固定进程控制。
+独立训练面板 `/train` 的数据所有者、评测复核、兼容模块与测试分工见 `AI/frontend/trainpanel.md`「服务分工与验证」。
 
 助手页面的回归与状态契约见 `AI/frontend/assistant.md`。
 
 路由单测的窗口替身按 URL 解析历史地址并保留 pathname/search/hash，覆盖锁屏入口查询串与当前页恢复；MCP 草稿/设置浏览器验收使用实际页面导航。
-
-## MCP 扩展验收
-
-真实 SDK 与临时 Web 共用测试 Vault，验证查询扩展、密钥权限和计划进度。
-
-运行记录跳转草稿的浏览器验收等待详情业务内容载入后再检查来源与正文，不把详情加载容器当作完成信号；具体等待条件见 `AI/environment.md`「已知坑」。
-
-展示板 Web/MCP 版本冲突用真实浏览器验证：本地留白保留，服务端其它客户端备注保留，自动/关页重试停止，主动重新读取需要网页确认。
-
-板领域载荷按写入范围携带已读取版本，改名还携带目录版本。详情控制器的本地字段编辑使在途读取失效，避免冲突后旧响应擦除本地值；`tests/app/board-locked.test.mjs` 用受控交错固定该边界，板浏览器仍检查真实 409 和主动重读。
-
-MCP 确认 hash 在 core/api.js 的401跳转和 PIN 登录 destination 中保留；history 页面自行解析 operation 查询参数。所有新增动态视图继续使用 html/morph 和页面动作代理。
-
-扩展验收通过tests/e2e/mcp_expansion.py在真实服务上的下载并离线打开HTML；历史关联仍走domain端口和Web下载，无新增全局或直接HTML注入。
-
-扩展浏览器另重启自身测试服务：待确认操作与原密钥继续有效；移除本测试导出文件后，下载按 SQLite 恢复副本重建原字节。实例仍用临时 Vault/随机高端口并清除生产控制环境变量。
 
 ## 领域身份与异步验证
 
 `domain/question/ref.js` 是客户端稳定引用入口；新写操作、批量选择和导出以 `question_id` 为准，UID 只展示与兼容。菜单、确认框、Markdown 编辑器和选板浮层均在首个 await 前冻结 ID；qview 挂载及缓存检查对应身份。`domain/sessions.js::sessionEntries` 读取权威固定条目，unresolved 的人工绑定复用共享单题选择器。
 
 即时练习控制器带卸载状态、请求序号、取消信号与轮次版本，反馈控制器保留失败输入并按身份合并；晚到读取不能覆盖新挂载，晚到写入只刷新所属领域。`tests/app/audit-controllers.test.mjs` 直接实例化实际控制器，`tests/app/audit-identity-uploads.test.mjs` 验证 UID 重用、固定条目序号、分块字节、上海午夜与分页归约。
-
-## MCP 调度验收覆盖
-
-设置页新增默认关闭的 session:create 授权，复用既有弹窗、权限映射和组件，不引入全局入口。tests/e2e/mcp_review_sessions.py 用真实官方 SDK 与临时 Vault 验证网页授权、创建计划可见、反馈进度与撤销重试；既有 mcp_expansion.py 同步新增权限默认和编辑检查，settings.test.mjs 验证权限映射与呈现。
-
-浏览器测试需要直接调用领域模块时，从 performance resource 记录取得页面实际加载的版本化模块 URL；不得用未版本化路径导入另一个未连接服务的模块实例。对话内审批回归见 `tests/e2e/assistant_review.py`，覆盖实际变更数量、草稿保存失败、未保存保护、单份入库和双主题多宽度。
-
-## 公式定界符兼容
-
-题目与聊天的公式定界符转换由 `domain/question/math-text.js` 共享；`tests/app/math-delimiters.test.mjs` 与后端读取同一份合成夹具，验证代码保护和缓存。`tests/e2e/math_delimiters.py` 通过真实 MCP、审核页面、题库详情和离线导出验证完整答案，使用临时 Vault 与随机端口。
 
 ## 标记整理工具
 
@@ -226,10 +200,6 @@ MCP 确认 hash 在 core/api.js 的401跳转和 PIN 登录 destination 中保留
 
 助手三模式回归由 `tests/app/assistant-permissions.test.mjs` 与 `tests/e2e/assistant_permissions.py` 验证：移交/回执重放、默认手动、切换、普通重启、中心后续批准/拒绝、原运行撤销入口和五档双主题菜单布局。浏览器超时场景只在隔离服务中缩短等待，正式时限保持600秒。
 
-## 共享请求ID与回归入口
-
-core/request-id.js统一练习、训练控制和标记撤销的安全随机请求ID；统一使用getRandomValues生成16字节、32个十六进制字符的ID；练习请求另加PR-前缀。详情失效同时隔离pending请求。测试的草稿／助手真实导航帮助函数放在tests/e2e_navigation.py，不向生产页面注入状态。
-
 ## SVG 上传与跨页读取
 
 `core/uploads.js::uploadImage` 在完成响应包含svg时附带服务端检查元数据；普通位图返回形状保持不变。正式题目共享图片入口使用原始SVG，AI接口按需转PNG，导出保持向量，见 `AI/question-svg.md`。`tests/e2e/question_svg.py` 在隔离服务中实际验收各入口及离线PDF，不以单元测试替代页面验收。
@@ -240,11 +210,4 @@ main登记problems页面；domain/problems统一读写API和受管附件，domai
 
 错因控制器与模板为`domain/question/reflections.js`、`reflections-view.js`：默认历史，Markdown读取与分页；页签复用编辑框，序号与卸载守卫隔离迟到响应。`notes.js`仅移除展示中的错因。编辑器带content_hash保存，派发`omrs:question-markdown`刷新历史，卸载解绑。布局、草稿、选区和失败见`tests/e2e/reflection_layout.py`；默认日期与时间区分见`tests/e2e/reflection_dates.py`；旧错因、原位编辑和导出见`tests/e2e/notes_markdown.py`。
 
-## 局域网HTTP请求编号回归
-
-问题接口和错因草稿统一调用`core/request-id.js`，安全随机源为getRandomValues。`tests/e2e/problems_http.py`把`http://omrs-lan.test/**`代理到合成Vault的随机回环服务，保持原Host、Origin、PIN登录与Cookie，不替换浏览器crypto；明确检查非安全上下文、randomUUID不可用及getRandomValues可用。
-
-提醒素材的控制器分工、对话框与浏览器回归见`AI/frontend/review.md`。
-
-
-`domain/items.js` 校验answer-v1后读取掌握度，共享严格低掌握与按池排序；`core/format.js::formatMastery`向下显示整数。综合验收 `tests/e2e/mastery_value.py` 测四宽度，OMRS_E2E_SHOTS存图；复核短日共享。
+跨页面的浏览器验收（MCP 扩展与调度、公式定界符、共享请求 ID、局域网 HTTP 请求编号）见 `AI/frontend/verification.md`。

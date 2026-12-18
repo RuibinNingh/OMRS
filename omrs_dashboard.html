@@ -7,6 +7,7 @@
 <link rel="icon" type="image/svg+xml" sizes="32x32" href="assets/app/omrs-favicon.svg?v=20260928-icon">
 <link rel="icon" type="image/svg+xml" sizes="512x512" href="assets/app/omrs-icon.svg?v=20260928-icon">
 <link rel="apple-touch-icon" sizes="512x512" href="assets/app/omrs-icon.svg?v=20260928-icon">
+<link rel="manifest" href="/manifest.webmanifest">
 <script src="assets/app/theme-boot.js"></script>
 <link rel="stylesheet" href="assets/vendor/fonts/fonts.css?v=20260920-local">
 <link rel="stylesheet" href="assets/app/styles/tokens.css?v=20260925-p6r1">
@@ -44,48 +45,53 @@
       <button class="sidebar-collapse" data-action="app.collapse" title="折叠 / 展开侧栏" aria-label="折叠或展开侧栏"><svg class="nav-ico" aria-hidden="true"><use href="#i-menu"/></svg></button>
     </div>
     <nav class="sidebar-nav" aria-label="主导航">
-      <a class="tab sidebar-create" data-tab="create" href="#/create"><svg class="nav-ico" aria-hidden="true"><use href="#i-plus"/></svg><span>录入题目</span></a>
-      <div class="sidebar-groups">
-        <section class="nav-group" aria-labelledby="nav-study">
-          <h2 class="nav-group-title" id="nav-study">学习</h2>
-          <a class="tab active" data-tab="dashboard" href="#/dashboard"><svg class="nav-ico" aria-hidden="true"><use href="#i-home"/></svg><span>仪表盘</span></a>
-          <a class="tab" data-tab="schedule" href="#/schedule"><svg class="nav-ico" aria-hidden="true"><use href="#i-calendar"/></svg><span>复习调度</span></a>
-          <a class="tab" data-tab="instant" href="#/instant"><svg class="nav-ico" aria-hidden="true"><use href="#i-play"/></svg><span>即时练习</span></a>
-          <a class="tab" data-tab="feedback" href="#/feedback"><svg class="nav-ico" aria-hidden="true"><use href="#i-check"/></svg><span>反馈录入</span></a>
-        </section>
-        <section class="nav-group" aria-labelledby="nav-organize">
-          <h2 class="nav-group-title" id="nav-organize">题目与整理</h2>
-          <a class="tab" data-tab="questions" href="#/questions"><svg class="nav-ico" aria-hidden="true"><use href="#i-folder"/></svg><span>题目库</span></a>
-          <a class="tab" data-tab="problems" href="#/problems"><svg class="nav-ico" aria-hidden="true"><use href="#i-target"/></svg><span>问题</span></a>
-          <a class="tab" data-tab="board" href="#/board"><svg class="nav-ico" aria-hidden="true"><use href="#i-board"/></svg><span>展示板</span></a>
-          <a class="tab" data-tab="catalog" href="#/catalog"><svg class="nav-ico" aria-hidden="true"><use href="#i-tree"/></svg><span>目录</span></a>
-        </section>
-        <section class="nav-group" aria-labelledby="nav-capture">
-          <h2 class="nav-group-title" id="nav-capture">助手与录入</h2>
-          <a class="tab" data-tab="assistant" href="#/assistant" hidden><svg class="nav-ico" aria-hidden="true"><use href="#i-sparkle"/></svg><span>AI 助手</span></a>
-          <a class="tab" data-tab="ai-review" href="#/ai-review"><svg class="nav-ico" aria-hidden="true"><use href="#i-check"/></svg><span>审核中心</span><span id="nav-review-count" class="ui-badge ui-badge--accent" aria-live="polite" hidden></span></a>
-          <a class="tab" data-tab="zuoyebang" href="#/zuoyebang"><svg class="nav-ico" aria-hidden="true"><use href="#ic-search"/></svg><span>作业帮</span></a>
-        </section>
-        <section class="nav-group" aria-labelledby="nav-reflect">
-          <h2 class="nav-group-title" id="nav-reflect">回顾</h2>
-          <a class="tab" data-tab="data" href="#/data"><svg class="nav-ico" aria-hidden="true"><use href="#i-chart"/></svg><span>数据复盘</span></a>
-          <a class="tab" data-tab="reports" href="#/reports"><svg class="nav-ico" aria-hidden="true"><use href="#i-file"/></svg><span>报告</span></a>
-          <a class="tab" data-tab="history" href="#/history"><svg class="nav-ico" aria-hidden="true"><use href="#i-clock"/></svg><span>历史记录</span></a>
-        </section>
-      </div>
-      <a class="tab" data-tab="settings" href="#/settings"><svg class="nav-ico" aria-hidden="true"><use href="#i-settings"/></svg><span>设置</span></a>
+      <a class="nav-primary" data-group="today" href="#/dashboard"><svg class="nav-ico" aria-hidden="true"><use href="#i-home"/></svg><span class="nav-label">今天</span></a>
+      <a class="nav-primary" data-group="capture" href="#/create"><svg class="nav-ico" aria-hidden="true"><use href="#i-plus"/></svg><span class="nav-label">录入</span><span id="nav-review-count" class="ui-badge ui-badge--accent nav-badge" aria-live="polite" hidden></span></a>
+      <a class="nav-primary" data-group="library" href="#/questions"><svg class="nav-ico" aria-hidden="true"><use href="#i-folder"/></svg><span class="nav-label">题库</span></a>
+      <a class="nav-primary" data-group="review" href="#/data"><svg class="nav-ico" aria-hidden="true"><use href="#i-chart"/></svg><span class="nav-label">回顾</span></a>
+      <a class="nav-primary nav-primary--end" data-group="settings" href="#/settings"><svg class="nav-ico" aria-hidden="true"><use href="#i-settings"/></svg><span class="nav-label">设置</span></a>
     </nav>
-    <div class="sidebar-foot" id="sidebar-foot">v2.19.0 · 本地服务</div>
+    <div class="sidebar-foot" id="sidebar-foot">v2.20.0 · 本地服务</div>
   </aside>
   <main class="content">
     <div class="topbar">
       <button class="topbar-hamburger" data-action="app.drawer" aria-label="打开菜单"><svg class="nav-ico" aria-hidden="true"><use href="#i-menu"/></svg></button>
       <h1 class="topbar-title" id="topbar-title">仪表盘</h1>
+      <nav class="subnav" aria-label="二级导航">
+        <div class="subnav-group" data-group="today" data-label="今天">
+          <a class="tab" data-tab="dashboard" href="#/dashboard">仪表盘</a>
+          <a class="tab" data-tab="schedule" href="#/schedule">复习调度</a>
+          <a class="tab" data-tab="instant" href="#/instant">即时练习</a>
+          <a class="tab" data-tab="feedback" href="#/feedback">反馈录入</a>
+        </div>
+        <div class="subnav-group" data-group="capture" data-label="录入" hidden>
+          <a class="tab" data-tab="create" href="#/create">录入题目</a>
+          <a class="tab" data-tab="zuoyebang" href="#/zuoyebang">作业帮</a>
+          <a class="tab" data-tab="ai-review" href="#/ai-review">审核中心</a>
+        </div>
+        <div class="subnav-group" data-group="library" data-label="题库" hidden>
+          <a class="tab" data-tab="questions" href="#/questions">题目库</a>
+          <a class="tab" data-tab="problems" href="#/problems">问题</a>
+          <a class="tab" data-tab="board" href="#/board">展示板</a>
+          <a class="tab" data-tab="catalog" href="#/catalog">目录</a>
+        </div>
+        <div class="subnav-group" data-group="review" data-label="回顾" hidden>
+          <a class="tab" data-tab="data" href="#/data">数据复盘</a>
+          <a class="tab" data-tab="reports" href="#/reports">报告</a>
+          <a class="tab" data-tab="history" href="#/history">历史记录</a>
+        </div>
+        <div class="subnav-group" data-group="settings" data-label="设置" hidden>
+          <a class="tab" data-tab="settings" href="#/settings">设置</a>
+        </div>
+      </nav>
       <div class="topbar-actions">
+        <button type="button" class="topbar-search" data-action="palette.open" aria-label="搜索或问 AI" aria-keyshortcuts="Control+K Meta+K" title="搜索页面、题目或问 AI（Ctrl/⌘+K）"><svg class="ui-icon" aria-hidden="true"><use href="#ic-search"/></svg><span class="topbar-search__text">搜索或问 AI</span><kbd class="topbar-search__kbd">Ctrl K</kbd></button>
+        <button type="button" class="ui-btn topbar-ai ai-only" data-action="assistant.dock" data-ai-status aria-controls="ai-dock" aria-expanded="false" aria-keyshortcuts="Control+J Meta+J" title="AI 侧栏（Ctrl/⌘+J）"><svg class="ui-icon" aria-hidden="true"><use href="#ic-sparkle"/></svg><span class="topbar-label">AI</span></button>
         <button type="button" class="ui-btn ui-btn--primary topbar-action" data-tab="create" data-action="app.create"><svg class="ui-icon" aria-hidden="true"><use href="#ic-plus"/></svg><span class="topbar-label">录入题目</span></button>
       </div>
     </div>
 
+    <p class="mobile-hint" id="mobile-hint" role="note" hidden><svg class="ui-icon" aria-hidden="true"><use href="#ic-monitor"/></svg><span data-hint-text></span></p>
     <div class="panel active" id="panel-dashboard"></div>
     <div class="panel" id="panel-assistant"></div>
     <div class="panel" id="panel-ai-review"></div>
@@ -103,6 +109,14 @@
     <div class="panel" id="panel-history"><div id="hist-app"></div></div>
     <div class="panel" id="panel-reports"><div id="rp-app"></div></div>
   </main>
+  <aside class="ai-dock" id="ai-dock" aria-label="AI 侧栏" hidden></aside>
+  <nav class="bottom-nav" aria-label="手机导航">
+    <a class="bottom-nav__item" data-bottom="today" data-group="today" href="#/dashboard"><svg class="ui-icon" aria-hidden="true"><use href="#ic-home"/></svg><span>今天</span></a>
+    <a class="bottom-nav__item" data-bottom="search" href="#/questions"><svg class="ui-icon" aria-hidden="true"><use href="#ic-search"/></svg><span>搜题</span></a>
+    <button type="button" class="bottom-nav__ai ai-only" data-action="assistant.dock" data-ai-status aria-controls="ai-dock" aria-expanded="false"><span class="bottom-nav__ai-mark"><svg class="ui-icon" aria-hidden="true"><use href="#ic-sparkle"/></svg></span><span>AI</span></button>
+    <button type="button" class="bottom-nav__item" data-bottom="capture" data-action="app.capture" aria-haspopup="dialog"><svg class="ui-icon" aria-hidden="true"><use href="#ic-camera"/></svg><span>拍照</span></button>
+    <button type="button" class="bottom-nav__item" data-bottom="more" data-action="app.more" aria-haspopup="dialog"><svg class="ui-icon" aria-hidden="true"><use href="#ic-more-h"/></svg><span>更多</span></button>
+  </nav>
 </div>
 
 <script type="module" src="assets/app/main.js?v=20260927-p6-create-cards"></script>

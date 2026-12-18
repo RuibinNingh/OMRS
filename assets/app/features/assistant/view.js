@@ -2,6 +2,7 @@
  * 助手页视图：纯函数，输入页面状态 S 输出 html``；index.js 按区域 morph（rail / head / stream / dock / insp）。
  * 已结束的运行带 data-hash（运行 id + 版本），morph 整棵跳过，公式不重算。
  */
+import { refLabel } from '../../domain/ai-context.js';
 import { html, raw, each, cls } from '../../core/html.js';
 import { icon } from '../../ui/icon.js';
 import { renderMd, plainOf } from './md.js';
@@ -148,7 +149,8 @@ export function userView(item, i, S = {}) {
   const images = item.images || [];
   const long = item.text?.length > 360;
   const expanded = S.longOpen?.has(String(i));
-  return html`<div class="ast-user" data-key="u-${i}" data-hash="u${i}:${item.text?.length || 0}:${images.map(image => image.sha || image.ref).join(',')}:${expanded ? 1 : 0}"><span class="ast-user__m">你 · ${hhmm(item.at)}</span>
+  const refs = item.context?.refs || [];
+  return html`<div class="ast-user" data-key="u-${i}" data-hash="u${i}:${item.text?.length || 0}:${refs.length}:${images.map(image => image.sha || image.ref).join(',')}:${expanded ? 1 : 0}"><span class="ast-user__m">你 · ${hhmm(item.at)}${refs.length ? html`<span class="ast-user__ctx" title="这条消息附带的页面上下文">${icon('link')}${refs.map(refLabel).join('、')}</span>` : ''}</span>
     ${images.length ? html`<div class="ast-user__images">${images.map((image, n) => html`<button type="button" class="ast-image" data-action="assistant.openSentImage" data-arg="${i}|${n}" aria-label="预览 ${image.ref || `IMG-${n + 1}`}"><img src="${imageSrc(image)}" alt="${image.ref || `IMG-${n + 1}`}" loading="lazy"><span>${image.ref || `IMG-${n + 1}`}</span></button>`)}</div>` : ''}
     ${item.text ? html`<div class="ast-user__b${long && !expanded ? ' is-clamped' : ''}">${item.text}</div>${long ? html`<button type="button" class="ast-user__expand" data-action="assistant.toggleLong" data-arg="${i}" aria-expanded="${expanded ? 'true' : 'false'}">${expanded ? '收起' : '展开全文'}</button>` : ''}` : ''}</div>`;
 }

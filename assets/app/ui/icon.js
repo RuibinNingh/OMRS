@@ -69,6 +69,9 @@ const PATHS = {
   print: 'M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5a1 1 0 0 1-1 1h-2M7 14h10v6H7z',
   sparkle: 'M12 4l1.8 4.7 4.7 1.8-4.7 1.8L12 17l-1.8-4.7-4.7-1.8 4.7-1.8z',
   target: `${RING}${C(12, 12, 4.5)}M12 12h.01`,
+  phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',
+  monitor: 'M4 5h16v11H4zM9 20h6M12 16v4',
+  camera: `M4 8h3l1.5-2.5h7L17 8h3v11H4z${C(12, 13, 3.5)}`,
 };
 
 export const ICON_NAMES = Object.freeze(Object.keys(PATHS));

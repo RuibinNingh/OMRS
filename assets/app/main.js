@@ -17,7 +17,9 @@ import { page as settingsPage } from './features/settings/index.js';
 import { page as zuoyebangPage } from './features/zuoyebang/index.js';
 import { page as createPage } from './features/create/index.js';
 import { page as boardPage } from './features/board/index.js';
-import { page as assistantPage, syncAssistantNav } from './features/assistant/index.js';
+import { page as assistantPage, installAssistantDock } from './features/assistant/index.js';
+import { installPalette } from './features/palette/index.js';
+import { installMobileNav } from './mobile-nav.js';
 import { connectSessions, refreshSessions } from './domain/sessions.js';
 import { connectData, reloadData } from './domain/data.js';
 import { connectHistory } from './domain/history.js';
@@ -29,12 +31,16 @@ import { bindTooltips } from './ui/tooltip.js';
 import { registerKeys } from './core/keys.js';
 import { startActivityTracking } from './core/activity.js';
 import { connectDrafts } from './domain/drafts.js';
+import { initPwa } from './core/pwa.js';
+import { installReauth } from './domain/reauth.js';
 
 installIcons(document);
 bindTooltips(document);
 bindQuestionDom(document);
 installBoardWindow(window);
 void startActivityTracking(document);
+initPwa(window);
+installReauth();
 const pages = [problemsPage, dashboardPage, dataPage, schedulePage, historyPage, catalogPage, reportsPage,
   reviewPage, settingsPage, createPage, zuoyebangPage, boardPage, questionsPage, instantPage, feedbackPage, assistantPage];
 const { router, bus } = startShell(window, pages);
@@ -51,9 +57,10 @@ registerKeys('global', { escape: { inInput: true, inDialog: true, handler: () =>
   if (managerOpen()) { closeManager(); return true; }
   return false;
 } } });
+installAssistantDock({ router, bus, doc: document });
+installPalette({ router, doc: document, win: window });
+installMobileNav({ router, doc: document, win: window });
 applyChrome(router.page(router.resolve(window.location.hash)), document);
 router.start();
 try { await Promise.all([loadLabels(), reloadData(), refreshSessions()]); }
 catch (error) { console.error('[omrs] 初始数据加载出错', error); }
-syncAssistantNav(document).catch(() => {});
-bus.on('agent:config', () => syncAssistantNav(document).catch(() => {}));

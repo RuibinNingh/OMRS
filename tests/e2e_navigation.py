@@ -3,11 +3,15 @@ import time
 
 
 def open_drafts(page):
-    tab = page.locator('.sidebar-nav [data-tab="ai-review"]')
-    tab.wait_for(state='attached')
-    if not tab.is_visible():
-        page.locator('.topbar-hamburger[data-action="app.drawer"]').click()
-    tab.click()
+    # 审核中心在一级「录入」下：先点一级入口，再点顶栏二级标签；窄屏走底栏「更多」面板
+    primary = page.locator('.sidebar-nav .nav-primary[data-group="capture"]')
+    primary.wait_for(state='attached')
+    if primary.is_visible():
+        primary.click()
+        page.locator('.subnav .tab[data-tab="ai-review"]').click()
+    else:
+        page.locator('.bottom-nav [data-action="app.more"]').click()
+        page.locator('.more-sheet [data-go="ai-review"]').click()
     page.locator('#panel-ai-review.active').wait_for(state='visible')
     kind = page.locator('[data-change="ai-review.type"]')
     kind.wait_for(state='attached')

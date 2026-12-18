@@ -1,4 +1,4 @@
-"""P1 主路径 E2E：hash 路由、刷新停留、前进后退、旧 onclick、外壳（折叠、手机抽屉与标题）、静态资源 304；
+"""P1 主路径 E2E：hash 路由、刷新停留、前进后退、旧 onclick、外壳（两级导航、折叠、手机底栏与面板）、静态资源 304；
 DP4：顶栏只留「录入题目」，「重新扫描」在仪表盘 / 题库 / 目录三页。
 
     python3 tests/e2e/shell_router.py         # 全部通过退出码 0；没有 playwright 退出码 2
@@ -37,7 +37,8 @@ PAGES = {"dashboard": ("仪表盘", False), "data": ("数据复盘", False), "qu
          "ai-review": ("审核中心", True), "history": ("历史记录", False), "reports": ("报告", False), "settings": ("设置", False)}
 STATE = """() => ({ hash: location.hash, title: document.getElementById('topbar-title').textContent,
   docTitle: document.title, panel: document.querySelector('.content > .panel.active')?.id,
-  current: document.querySelector('.sidebar-nav .tab[aria-current="page"]')?.dataset.tab,
+  current: document.querySelector('.subnav .tab[aria-current="page"]')?.dataset.tab,
+  group: document.querySelector('.nav-primary[aria-current]')?.dataset.group,
   workbench: document.querySelector('.content').classList.contains('is-workbench') })"""
 
 
@@ -58,17 +59,20 @@ def run_checks(page, base, vault, results):
     open_app(page, base)
     st = ev(STATE)
     check("首次打开落到 #/dashboard", st["hash"] == "#/dashboard" and st["panel"] == "panel-dashboard", str(st))
-    check("文档标题与侧栏 aria-current", st["docTitle"] == "仪表盘 · OMRS" and st["current"] == "dashboard")
-    check("没有待审操作时审核中心侧栏角标隐藏", ev("document.getElementById('nav-review-count').hidden && getComputedStyle(document.getElementById('nav-review-count')).display === 'none'"))
-    groups = page.locator('.nav-group').evaluate_all("els => els.map(group => ({title: group.querySelector('h2').textContent, pages: [...group.querySelectorAll('[data-tab]')].map(link => link.dataset.tab)}))")
-    check("侧栏按四项任务分组且审核入口常驻", groups == [
-        {"title": "学习", "pages": ["dashboard", "schedule", "instant", "feedback"]},
-        {"title": "题目与整理", "pages": ["questions", "problems", "board", "catalog"]},
-        {"title": "助手与录入", "pages": ["assistant", "ai-review", "zuoyebang"]},
+    check("文档标题、二级标签与一级入口 aria-current", st["docTitle"] == "仪表盘 · OMRS" and st["current"] == "dashboard" and st["group"] == "today")
+    check("没有待审操作时「录入」一级入口角标隐藏", ev("document.getElementById('nav-review-count').hidden && getComputedStyle(document.getElementById('nav-review-count')).display === 'none'"))
+    primary = ev("[...document.querySelectorAll('.sidebar-nav .nav-primary')].map(a => [a.dataset.group, a.querySelector('.nav-label').textContent])")
+    groups = page.locator('.subnav-group').evaluate_all("els => els.map(group => ({title: group.dataset.label, pages: [...group.querySelectorAll('[data-tab]')].map(link => link.dataset.tab)}))")
+    check("侧栏收为 5 个一级入口，二级页面按组放在顶栏", primary == [["today", "今天"], ["capture", "录入"], ["library", "题库"], ["review", "回顾"], ["settings", "设置"]] and groups == [
+        {"title": "今天", "pages": ["dashboard", "schedule", "instant", "feedback"]},
+        {"title": "录入", "pages": ["create", "zuoyebang", "ai-review"]},
+        {"title": "题库", "pages": ["questions", "problems", "board", "catalog"]},
         {"title": "回顾", "pages": ["data", "reports", "history"]},
-    ] and page.locator('[data-tab="ai-review"]').is_visible(), str(groups))
-    check("桌面录入仅显示顶栏入口", page.locator('.sidebar-create').is_hidden()
-          and page.locator('.topbar-action[data-tab="create"]').is_visible())
+        {"title": "设置", "pages": ["settings"]},
+    ], f"{primary} {groups}")
+    check("顶栏只显示当前分组的二级标签，h1 留给读屏", ev("[...document.querySelectorAll('.subnav .tab')].filter(t => t.offsetParent).map(t => t.dataset.tab).join()") == "dashboard,schedule,instant,feedback"
+          and ev("document.querySelector('.topbar').hasAttribute('data-subnav')"))
+    check("桌面录入有顶栏按钮，搜索框常驻", page.locator('.topbar-action[data-tab="create"]').is_visible() and page.locator('.topbar-search').is_visible())
     check("init() 由 main.js 调用，reloadData 同步到 store", ev("!!window.__omrs && !!window.__omrs.store.get().data")
           and ev("!!document.querySelector('#panel-dashboard [data-dash-ready]')"))
     bad = []
@@ -79,8 +83,11 @@ def run_checks(page, base, vault, results):
             bad.append(f"{pid}:{st}")
     check("13 个页面都能按地址直接进入（刷新停留）", not bad, "; ".join(bad[:2]))
     open_app(page, base)
-    page.click('a.tab[data-tab="questions"]')
-    check("点侧栏链接同步切页", ev(STATE)["panel"] == "panel-questions" and ev("location.hash") == "#/questions")
+    # 上面逐页打开只改 hash，一级入口已记住各组上次停留的页面；刷新清空记忆，从分组首页开始
+    page.reload(wait_until="networkidle")
+    page.wait_for_function("!!window.__omrs && window.__omrs.router.current() === 'dashboard'")
+    page.click('a.nav-primary[data-group="library"]')
+    check("点一级入口同步切到分组首页", ev(STATE)["panel"] == "panel-questions" and ev("location.hash") == "#/questions" and ev(STATE)["group"] == "library")
     page.click('a.tab[data-tab="board"]')
     page.go_back()
     page.wait_for_function("location.hash === '#/questions'")
@@ -109,12 +116,15 @@ def run_checks(page, base, vault, results):
     check("刷新后停在原页", ev(STATE)["panel"] == "panel-questions")
     ev("window.__omrs.router.go('history')")
     check("旧 window.__omrs.router.go() 仍可用并写地址", ev(STATE)["panel"] == "panel-history" and ev("location.hash") == "#/history")
-    page.click('a.tab[data-tab="dashboard"]')
+    page.click('a.nav-primary[data-group="library"]')
+    check("一级入口回到分组里上次停留的页面", ev(STATE)["panel"] == "panel-questions"
+          and ev("document.querySelector('a.nav-primary[data-group=\"library\"]').getAttribute('href')") == "#/questions")
+    page.click('a.nav-primary[data-group="today"]')
     page.click("#panel-dashboard [data-action=\"dashboard.go\"][data-arg=\"history\"]")
     check("仪表盘「完整时间线」按钮（data-action）切到历史记录", ev(STATE)["panel"] == "panel-history")
     page.goto(f"{base}/#/nope", wait_until="networkidle")
     check("未知地址回到仪表盘", ev(STATE)["panel"] == "panel-dashboard" and ev("location.hash") == "#/dashboard")
-    page.click('a.tab[data-tab="board"]')
+    ev("window.__omrs.router.go('board')")
     ev("location.hash = '#'")
     settle(page, "location.hash === '#/board'")
     check("非路由 hash 不切页并恢复地址", ev(STATE)["panel"] == "panel-board" and ev("location.hash") == "#/board")
@@ -123,12 +133,12 @@ def run_checks(page, base, vault, results):
     width = "Math.round(document.querySelector('.sidebar').getBoundingClientRect().width)"
     page.click(".sidebar-collapse")
     settle(page, f"{width} === 58")
-    collapsed = ev("[document.documentElement.dataset.sidebar, Math.round(document.querySelector('.sidebar').getBoundingClientRect().width), document.querySelector('.tab[data-tab=\"board\"]').dataset.tooltip]")
-    check("图标栏隐藏分组标题", page.locator('.nav-group-title:visible').count() == 0)
+    collapsed = ev("[document.documentElement.dataset.sidebar, Math.round(document.querySelector('.sidebar').getBoundingClientRect().width), document.querySelector('.nav-primary[data-group=\"library\"]').dataset.tooltip]")
+    check("图标栏隐藏入口文字", settle(page, "[...document.querySelectorAll('.nav-label')].every(l => getComputedStyle(l).opacity === '0')"))
     page.click(".sidebar-collapse")
     settle(page, f"{width} === 232")
-    expanded = ev("[Math.round(document.querySelector('.sidebar').getBoundingClientRect().width), document.querySelector('.tab[data-tab=\"board\"]').hasAttribute('data-tooltip')]")
-    check("侧栏折叠为 58px 图标栏并挂提示，展开恢复", collapsed == ["collapsed", 58, "展示板"] and expanded == [232, False], f"{collapsed} / {expanded}")
+    expanded = ev("[Math.round(document.querySelector('.sidebar').getBoundingClientRect().width), document.querySelector('.nav-primary[data-group=\"library\"]').hasAttribute('data-tooltip')]")
+    check("侧栏折叠为 58px 图标栏并挂提示，展开恢复", collapsed == ["collapsed", 58, "题库"] and expanded == [232, False], f"{collapsed} / {expanded}")
     # DP4：顶栏只剩「录入题目」；三页工具栏各有一个「重新扫描」，点击走 /api/scan，期间按钮置忙
     ev("window.__omrs.router.go('dashboard')")
     top = ev("[...document.querySelectorAll('.topbar-actions .topbar-action')].map(b => b.textContent.trim())")
@@ -161,22 +171,38 @@ def run_checks(page, base, vault, results):
 
 
 def run_mobile(browser, base, results):
-    context = browser.new_context(viewport={"width": 390, "height": 844})
+    context = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True)
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     open_app(page, base, "questions")
-    title = page.evaluate("(() => { const t = document.getElementById('topbar-title'); return [t.textContent, t.clientWidth >= t.scrollWidth, Math.round(t.getBoundingClientRect().width)]; })()")
+    tabs = page.evaluate("[...document.querySelectorAll('.subnav .tab')].filter(t => t.offsetParent).map(t => [t.textContent, t.classList.contains('active')])")
     buttons = page.evaluate("[...document.querySelectorAll('.topbar-action')].map(b => [Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().height)])")
-    results.append(("手机：标题完整不被按钮挤压", title[0] == "题目库" and title[1] and title[2] >= 120, str(title)))
+    results.append(("手机：顶栏显示当前分组的二级标签，当前页高亮", tabs[:1] == [["题目库", True]] and len(tabs) == 4, str(tabs)))
     results.append(("手机：顶栏只有一个 40×40 图标按钮（录入题目）", buttons == [[40, 40]], str(buttons)))
-    page.click(".topbar-hamburger")
-    settle(page, "document.body.classList.contains('drawer-open') && getComputedStyle(document.querySelector('.sidebar')).visibility === 'visible'")
-    opened = page.evaluate("[document.body.classList.contains('drawer-open'), getComputedStyle(document.querySelector('.sidebar')).visibility]")
-    page.click('a.tab[data-tab="schedule"]')
-    settle(page, "location.hash === '#/schedule' && !document.body.classList.contains('drawer-open')")
-    after = page.evaluate("[location.hash, document.body.classList.contains('drawer-open')]")
-    results.append(("手机：抽屉打开、点导航切页后自动关闭", opened == [True, "visible"] and after == ["#/schedule", False], f"{opened} / {after}"))
+    shell = page.evaluate("""() => ({ sidebar: getComputedStyle(document.querySelector('.sidebar')).display, hamburger: getComputedStyle(document.querySelector('.topbar-hamburger')).display,
+      bottom: [...document.querySelectorAll('.bottom-nav > *')].filter(e => e.offsetParent).map(e => e.textContent.trim()),
+      search: document.querySelector('.bottom-nav [data-bottom="search"]').classList.contains('active'),
+      overflow: document.documentElement.scrollWidth > innerWidth + 1 })""")
+    results.append(("手机：侧栏与汉堡键收起，底栏今天 / 搜题 / 拍照 / 更多（助手未启用不显示 AI），题库高亮「搜题」",
+                    shell["sidebar"] == "none" and shell["hamburger"] == "none" and shell["bottom"] == ["今天", "搜题", "拍照", "更多"]
+                    and shell["search"] and not shell["overflow"], str(shell)))
+    page.tap('.bottom-nav [data-action="app.more"]')
+    page.wait_for_selector('.more-sheet [data-go="schedule"]')
+    page.tap('.more-sheet [data-go="schedule"]')
+    moved = settle(page, "location.hash === '#/schedule' && !document.querySelector('dialog[open]') && document.querySelector('.bottom-nav [data-bottom=\"today\"]').classList.contains('active')")
+    results.append(("手机：「更多」面板列出全部页面，点后切页并关闭面板、底栏高亮「今天」", moved, page.evaluate("location.hash")))
+    page.tap('.bottom-nav [data-action="app.capture"]')
+    page.wait_for_selector('.capture-sheet [data-go="zuoyebang"]')
+    options = page.locator('.capture-sheet [data-go]').evaluate_all("els => els.map(e => e.dataset.go)")
+    page.tap('.capture-sheet [data-go="zuoyebang"]')
+    results.append(("手机：「拍照」给出收件箱上传、作业帮、完整录入，选作业帮进入搜题页",
+                    options == ["/m", "zuoyebang", "create"] and settle(page, "location.hash === '#/zuoyebang'"), str(options)))
+    page.evaluate("window.__omrs.router.go('board')")
+    hint = page.evaluate("[document.getElementById('mobile-hint').hidden, document.getElementById('mobile-hint').textContent]")
+    page.evaluate("window.__omrs.router.go('dashboard')")
+    gone = page.evaluate("document.getElementById('mobile-hint').hidden")
+    results.append(("手机：展示板顶部提示「建议在电脑上使用」，离开后消失", hint[0] is False and "建议在电脑上使用" in hint[1] and gone, str(hint)))
     results.append(("手机：页面无脚本错误", not errors, "; ".join(errors[:2])))
     context.close()
 
@@ -193,7 +219,7 @@ def check_etag(base, results):
 
 
 def run_sidebar_layout(browser, base, results):
-    """真滚轮检查矮窗导航与固定设置；手机沿用桌面折叠偏好仍显示完整分组。"""
+    """各尺寸、两种主题下：桌面 5 个一级入口与设置都在视口内；手机改用底栏，底栏固定在视口底部、不遮挡最后一屏内容。"""
     for theme in ("light", "dark"):
         for width, height in ((1440, 900), (1024, 640), (390, 844), (320, 640)):
             mobile = width <= 760
@@ -205,39 +231,21 @@ def run_sidebar_layout(browser, base, results):
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
             open_app(page, base, "questions")
-            if mobile:
-                page.click('.topbar-hamburger')
-                settle(page, "getComputedStyle(document.querySelector('.sidebar')).visibility === 'visible' && document.querySelector('.sidebar').getBoundingClientRect().left >= -0.5")
-            prefix = f"侧栏 {theme} {width}×{height}"
-            visible = page.locator('.nav-group-title:visible').all_text_contents()
-            results.append((prefix + "：分组、设置与录入可达", visible == ["学习", "题目与整理", "助手与录入", "回顾"]
-                            and page.locator('.sidebar-nav [data-tab="settings"]').is_visible()
-                            and page.locator('.sidebar-create').is_visible() == mobile, str(visible)))
-            before = page.locator('.sidebar-nav [data-tab="settings"]').bounding_box()
-            region = page.locator('.sidebar-groups')
-            scrollable = region.evaluate('el => el.scrollHeight > el.clientHeight + 1')
-            region.hover()
-            page.mouse.wheel(0, 2400)
-            if scrollable:
-                settle(page, "(() => { const el = document.querySelector('.sidebar-groups'); return el.scrollTop + el.clientHeight >= el.scrollHeight - 1; })()")
-            reached = page.evaluate("""() => {
-                const group = document.querySelector('.sidebar-groups');
-                const box = group.getBoundingClientRect();
-                const last = group.querySelector('[data-tab="history"]').getBoundingClientRect();
-                const brand = document.querySelector('.sidebar-brand').getBoundingClientRect();
-                const settings = document.querySelector('.sidebar-nav [data-tab="settings"]').getBoundingClientRect();
-                return last.top >= box.top - 1 && last.bottom <= box.bottom + 1
-                    && brand.top >= 0 && settings.bottom <= innerHeight
-                    && document.documentElement.scrollWidth <= innerWidth + 1;
+            prefix = f"导航 {theme} {width}×{height}"
+            layout = page.evaluate("""() => {
+                const box = el => el.getBoundingClientRect();
+                const inView = el => { const r = box(el); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight + 0.5; };
+                const primary = [...document.querySelectorAll('.nav-primary')];
+                const bottom = document.querySelector('.bottom-nav');
+                return { primary: primary.filter(inView).length, sidebar: getComputedStyle(document.querySelector('.sidebar')).display,
+                         bottom: getComputedStyle(bottom).display, bottomAtEdge: Math.abs(box(bottom).bottom - innerHeight) < 1,
+                         pad: parseFloat(getComputedStyle(document.querySelector('.content')).paddingBottom) >= box(bottom).height || getComputedStyle(bottom).display === 'none',
+                         overflow: document.documentElement.scrollWidth > innerWidth + 1 };
             }""")
-            after = page.locator('.sidebar-nav [data-tab="settings"]').bounding_box()
-            fixed = all(abs(before[key] - after[key]) < 1 for key in ('x', 'y', 'width', 'height'))
-            results.append((prefix + "：滚轮到最后一组，品牌与设置不移位", reached and fixed,
-                            f"reached={reached}, before={before}, after={after}"))
-            if mobile:
-                page.click('.sidebar-create')
-                results.append((prefix + "：抽屉录入关闭菜单并进入录入页",
-                                settle(page, "location.hash === '#/create' && !document.body.classList.contains('drawer-open')"), ""))
+            ok = (layout["sidebar"] == "none" and layout["bottom"] == "grid" and layout["bottomAtEdge"] and layout["pad"]) if mobile \
+                else (layout["primary"] == 5 and layout["bottom"] == "none")
+            results.append((prefix + ("：底栏固定在底部、内容区留出底栏高度" if mobile else "：5 个一级入口与设置都在视口内"),
+                            ok and not layout["overflow"], str(layout)))
             results.append((prefix + "：脚本错误为零", not errors, "; ".join(errors[:2])))
             context.close()
 

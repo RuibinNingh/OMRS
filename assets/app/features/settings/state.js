@@ -85,3 +85,11 @@ export function pinControlState(state) {
 }
 
 export function sectionOf(value) { return SECTIONS.includes(value) ? value : SECTIONS[0]; }
+
+/** 长期登录时长校验，与服务端 security._remember_policy 同一口径；合法时返回空串。 */
+export function rememberPolicyError(idleDays, absoluteDays) {
+  if (!Number.isInteger(idleDays) || idleDays < 7 || idleDays > 90) return '记住的设备闲置上限须为 7 到 90 之间的整数天。';
+  if (!Number.isInteger(absoluteDays) || absoluteDays < 30 || absoluteDays > 365) return '记住的设备最长有效期须为 30 到 365 之间的整数天。';
+  if (idleDays > absoluteDays) return '闲置上限不能超过最长有效期。';
+  return '';
+}

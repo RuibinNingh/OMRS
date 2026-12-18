@@ -135,7 +135,7 @@ tool.waiting 附 permission、operation_id、revision 与 expires_at；移交后
 
 GET：`/api/agent/status`（开关、是否配置好与缺什么、是否假模型、模型、兼容、上下文窗口、预算、消息上限、确认时限、工具级别表、进行中的运行）；`/api/agent/conversations`；`/api/agent/conversation?id=`（按运行排的条目：发起消息（附图时带 `images:[{ref, sha, width, height}]`，缩略图走 `/api/drafts/image?sha=`）+ 运行元数据与事件，进行中的运行带 `live`）；`/api/agent/events?run=&after=&wait=`（最多等25秒；活动及结束都从持久事件表读取，`compacted:false`）。
 
-POST：`/api/agent/conversation/create`、`/api/agent/conversation/delete`（软删除，运行中 409）、`/api/agent/message`（`{conversation_id, text, images?}` → `{run_id, steered}`；未启用 403、未配置或图片不合格 400、并发、消息上限或运行中带图插话 409）、`/api/agent/confirm`（`{run_id, call_id, token, decision}`；码不符 400、没有等待中的调用 409）、`/api/agent/abort`、`/api/agent/test`（用已保存配置发一次带 `ping` 工具的非流式请求，返回耗时与是否调用了工具；`agent_vision` 开时再发一张 8×8 白图，多返回 `vision_ok` 与 `vision_error`）、`/api/agent/run/revert`（`{run_id, dry_run}`，见 §9）。confirm 内部取得短租约、写锁、确认对象锁与审核 SQLite 事务，持久决定成功才发唤醒事件；run/revert 自取写锁应用撤销。网络和确认等待不持外层长锁，豁免理由见 `omrs/locking.py`。
+POST：`/api/agent/conversation/create`、`/api/agent/conversation/delete`（软删除，运行中 409）、`/api/agent/message`（`{conversation_id, text, images?, context?}` → `{run_id, steered}`；未启用 403、未配置、图片或上下文不合格 400、并发、消息上限或运行中带图插话 409）、`/api/agent/confirm`（`{run_id, call_id, token, decision}`；码不符 400、没有等待中的调用 409）、`/api/agent/abort`、`/api/agent/test`（用已保存配置发一次带 `ping` 工具的非流式请求，返回耗时与是否调用了工具；`agent_vision` 开时再发一张 8×8 白图，多返回 `vision_ok` 与 `vision_error`）、`/api/agent/run/revert`（`{run_id, dry_run}`，见 §9）。confirm 内部取得短租约、写锁、确认对象锁与审核 SQLite 事务，持久决定成功才发唤醒事件；run/revert 自取写锁应用撤销。网络和确认等待不持外层长锁，豁免理由见 `omrs/locking.py`。
 
 权限 GET `/api/agent/permission-mode?id=<conversation_id>` 返回 conversation 的 id/permission_mode；POST 同路径接受 `{conversation_id,mode}`，mode 为 manual/hold/danger，返回 conversation 与处理的待审数量 handled。POST `/api/agent/review/defer` 接受 `{operation_id,expected_revision}`，返回公共 item；重复移交不产生新提案。以上写接口沿用 Web 身份和同源校验，模式设置来源及自动决定身份由服务器推导。
 
@@ -208,3 +208,9 @@ MCP导出复用现有只读图片列表和受限原图读取，内置助手不�
 `list_schedule_reminders`为read级，仅查元信息；`create_schedule_reminder`为prepare级，接收name/svg/request_id，按对话范围幂等新增静态SVG素材。创建执行打印规范与容量检查，不设默认、不删除素材、不改变计划；用户在复习调度预览选用。prepare计调用预算，不计正式业务写预算或生成待审请求；库配额限制新增容量。
 
 网页「AI生成提醒」直接使用已启用助手的模型与兼容配置，只返回已校验预览，不创建对话运行或自动保存；用户点击保存后才入素材库。模型网络请求不持业务写锁，未完成输出及不合格SVG明确失败。
+
+### 页面上下文（`omrs/agent/context.py`，v2.20.0 起）
+
+`POST /api/agent/message` 可带可选 `context: {page, refs:[{kind, id}]}`，由 AI 侧栏的上下文芯片与就地 AI 动作生成。`page` 匹配 `^[a-z][a-z0-9-]{0,31}$`；`kind` 白名单为 `question`（题号）、`session`（复习 Session）、`zuoyebang_render`（作业帮渲染 id）、`filter`（题库筛选文字）；`id` 为 1–200 字单行文本，去重后最多 20 条；对象只能含这些键，否则 400。
+
+校验后的上下文以 `_context` 存在本条用户消息上（以 `_` 开头的元数据不进模型消息）；每次请求模型时由 `with_context` 在该消息正文前加「[页面上下文]」结构化前缀，只列标识、不展开正文，模型需要内容时自己调用已有只读工具。插话（steer）同样加前缀。`GET /api/agent/conversation` 的发起消息条目带 `context`，前端在气泡上显示。测试见 `tests/test_agent_context.py`。

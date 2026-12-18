@@ -48,6 +48,8 @@
 .ast-stream { display: flex; flex-direction: column; gap: var(--sp-5); max-width: var(--ast-stream-w); margin: 0 auto; padding: var(--sp-5) var(--sp-4) var(--sp-6); }
 .ast-user { display: grid; gap: var(--sp-1); align-self: flex-end; max-width: min(84%, 36rem); }
 .ast-user__m { display: inline-flex; align-items: center; gap: var(--sp-1); justify-self: end; color: var(--fg-3); font-size: var(--text-2xs); }
+.ast-user__ctx { display: inline-flex; align-items: center; gap: var(--sp-0_5); max-width: 22rem; overflow: hidden; color: var(--fg-2); text-overflow: ellipsis; white-space: nowrap; }
+.ast-user__ctx::before { content: "·"; margin-right: var(--sp-0_5); color: var(--fg-3); }
 .ast-user__b { padding: var(--sp-2) var(--sp-3); color: var(--fg-1); background: var(--ast-user-bg); border-radius: var(--r-lg) var(--r-lg) var(--r-xs) var(--r-lg); font-size: var(--text-sm); line-height: var(--leading-read); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ast-user__b.is-clamped { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 6; }
 .ast-user__expand { justify-self: end; padding: var(--sp-1); color: var(--accent); background: transparent; border: 0; cursor: pointer; font: inherit; font-size: var(--text-xs); }

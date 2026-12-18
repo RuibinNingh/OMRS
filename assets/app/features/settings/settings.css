@@ -162,3 +162,23 @@ html[data-theme="dark"][data-invert-img="1"] .gallery-preview img { filter: inve
 
 .st-banner-preview{display:block;width:100%;height:auto;margin-top:var(--sp-4);border:1px solid var(--border-1);border-radius:var(--r-md)}
 #st-banner-editor>label{display:grid;gap:var(--sp-2);margin-block:var(--sp-3)}
+
+/* 访问与安全 · 已登录设备 */
+.st-devices-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.st-devices { display: grid; margin: var(--sp-3) 0 0; padding: 0; list-style: none; border: 1px solid var(--border-1); border-radius: var(--r-md); }
+.st-device { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); }
+.st-device + .st-device { border-top: 1px solid var(--border-1); }
+.st-device.is-current { background: var(--surface-2); }
+.st-device-icon { display: inline-flex; color: var(--fg-2); }
+.st-device-main { display: grid; gap: var(--sp-1); min-width: 0; }
+.st-device-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.st-device-name strong { color: var(--fg-1); font-size: var(--text-md); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.st-device-meta { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); color: var(--fg-3); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.st-device-actions { display: flex; gap: var(--sp-1); }
+.st-device-revoke { color: var(--danger-fg); }
+.st-devices-empty { margin-top: var(--sp-3); }
+@media (max-width: 760px) {
+  .st-device { grid-template-columns: auto minmax(0, 1fr); }
+  .st-device-actions { grid-column: 1 / -1; justify-content: flex-end; }
+  .st-device-actions .ui-btn { min-height: var(--ctl-lg); }
+}

@@ -1,0 +1,47 @@
+/* AI 侧栏（Dock）：>1160px 并排在内容区右侧（内容区让出宽度）；761–1160px 盖在右侧；≤760px 全屏。
+   里面是助手控制器的 .ast：单栏，对话列表与运行详情在侧栏内部做抽屉；隐藏整页才需要的主导航键。 */
+.ai-dock { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; flex: none; flex-direction: column; width: var(--ai-dock-w); height: 100vh; height: 100dvh; border-left: 1px solid var(--border-1); background: var(--surface-1); animation: ai-dock-in var(--dur-3) var(--ease-out); }
+.ai-dock[hidden] { display: none; }
+[data-theme="dark"] .ai-dock { background: var(--surface-0); }
+.ai-dock__panel { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.ai-dock__head { display: flex; flex: none; align-items: center; gap: var(--sp-2); min-height: var(--ctl-lg); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--border-1); }
+.ai-dock__mark { display: grid; flex: none; place-items: center; width: var(--ctl-sm); height: var(--ctl-sm); border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+.ai-dock__title { flex: 1; min-width: 0; margin: 0; font-size: var(--text-md); font-weight: var(--weight-semibold); }
+.ai-dock__ctx { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--sp-1); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--border-1); color: var(--fg-3); font-size: var(--text-xs); }
+.ai-dock__ctx[hidden] { display: none; }
+.ai-dock__ctx-label { margin-right: var(--sp-1); }
+.ai-chip { display: inline-flex; align-items: center; gap: var(--sp-0_5); max-width: 100%; padding: 0 var(--sp-0_5) 0 var(--sp-2); border: 1px solid var(--border-1); border-radius: var(--r-pill); background: var(--surface-2); color: var(--fg-1); font-size: var(--text-xs); line-height: var(--leading-ui); }
+.ai-chip__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-chip__x { display: inline-grid; flex: none; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--fg-3); cursor: pointer; }
+.ai-chip__x:hover { background: var(--border-1); color: var(--fg-1); }
+.ai-chip__x:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--focus-ring); }
+.ai-chip__x .ui-icon { width: 12px; height: 12px; }
+.ai-dock__body { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
+
+.ai-dock .ast, .ai-dock .ast[data-rail="open"], .ai-dock .ast[data-insp="open"] { --ast-stream-w: 100%; grid-template-columns: minmax(0, 1fr); gap: 0; height: 100%; }
+.ai-dock .ast-card.ast-main { border: 0; border-radius: 0; background: transparent; }
+.ai-dock .ast-app-toggle, .ai-dock .ast-hide-sm, .ai-dock .ast-head__meta { display: none; }
+.ai-dock .ast-head { padding: var(--sp-1_5) var(--sp-2); }
+.ai-dock .ast-stream { gap: var(--sp-4); padding: var(--sp-3) var(--sp-3) var(--sp-4); }
+.ai-dock .ast-welcome { gap: var(--sp-4); margin: var(--sp-4) auto; }
+.ai-dock .ast-perm { grid-template-columns: minmax(0, 1fr); }
+.ai-dock .ast-meter__cache { display: none; }   /* 窄面板里发送键不换行；缓存比例在运行详情里仍可看 */
+.ai-dock .ast .ast-rail, .ai-dock .ast .ast-insp { position: absolute; top: 0; bottom: 0; z-index: var(--z-sticky); display: flex; width: min(320px, 88%); box-shadow: var(--elev-3); visibility: hidden; transition: transform var(--dur-3) var(--ease-out), visibility var(--dur-3); }
+.ai-dock .ast .ast-rail { left: 0; transform: translateX(calc(-100% - var(--sp-4))); }
+.ai-dock .ast .ast-insp { right: 0; transform: translateX(calc(100% + var(--sp-4))); }
+.ai-dock .ast[data-rail="open"] .ast-rail, .ai-dock .ast[data-insp="open"] .ast-insp { transform: none; visibility: visible; }
+.ai-dock .ast[data-rail="open"] .ast-scrim, .ai-dock .ast[data-insp="open"] .ast-scrim { position: absolute; inset: 0; z-index: var(--z-sticky); display: block; background: var(--scrim); }
+
+@keyframes ai-dock-in { from { opacity: 0; transform: translateX(var(--sp-6)); } }
+@media (prefers-reduced-motion: reduce) { .ai-dock { animation: none; } }
+
+/* 761–1160px：盖在内容右侧，不挤压页面 */
+@media (max-width: 1160px) {
+  .ai-dock { position: fixed; top: 0; right: 0; bottom: 0; z-index: var(--z-drawer); width: min(var(--ai-dock-w), 92vw); height: auto; box-shadow: var(--elev-3); }
+}
+/* ≤760px：全屏，盖住底栏 */
+@media (max-width: 760px) {
+  .ai-dock { left: 0; width: auto; border-left: 0; }
+  .ai-dock__head .ui-btn { min-width: 44px; min-height: 44px; }
+  .ai-dock__expand span { display: none; }
+}

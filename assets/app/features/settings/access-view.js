@@ -31,7 +31,16 @@ export const accessView = () => html`<section class="st-section" id="st-sec-acce
               <div class="form-group">
                 <label for="st-pin-idle">空闲多久后需重新登录</label>
                 <div class="st-inline"><input id="st-pin-idle" class="ui-input st-num" type="number" min="5" max="240" step="5" value="30"><span class="hint">分钟（5–240）</span></div>
-                <div class="hint">登录最长有效 12 小时。只有点击、键盘、触摸、滚轮和滚动会延长空闲时间，后台刷新不算。</div>
+                <div class="hint">只对没勾选「记住此设备」的临时登录生效，最长 12 小时。只有点击、键盘、触摸、滚轮和滚动会延长空闲时间，后台刷新不算。</div>
+              </div>
+              <div class="form-group">
+                <label for="st-remember-idle">记住的设备：多久不用后需重新登录</label>
+                <div class="st-inline"><input id="st-remember-idle" class="ui-input st-num" type="number" min="7" max="90" step="1" value="30"><span class="hint">天（7–90）</span></div>
+              </div>
+              <div class="form-group">
+                <label for="st-remember-absolute">记住的设备：最长有效期</label>
+                <div class="st-inline"><input id="st-remember-absolute" class="ui-input st-num" type="number" min="30" max="365" step="1" value="90"><span class="hint">天（30–365）</span></div>
+                <div class="hint">登录时勾选「记住此设备」即为长期登录，服务重启后仍有效。距上次输入 PIN 超过 12 小时后，备份、源码下载、访问设置和 MCP Key 仍会要求重新输入 PIN。</div>
               </div>
             </div>
             <div class="st-actions">
@@ -41,6 +50,19 @@ export const accessView = () => html`<section class="st-section" id="st-sec-acce
               <button class="ui-btn ui-btn--danger" type="button" id="st-pin-disable" data-action="settings.disablePin" hidden>停用 PIN</button>
             </div>
             <div id="st-pin-action-status" class="st-status" role="status"></div>
+          </div>
+
+          <div class="card st-card st-devices-card">
+            <div class="st-devices-head">
+              <div class="card-title">已登录设备</div>
+              <button class="ui-btn ui-btn--ghost ui-btn--sm" type="button" data-action="settings.devicesRefresh">刷新</button>
+            </div>
+            <p class="hint st-lead">每次输入 PIN 登录算一台设备。丢了手机或在别人电脑上登录过，可以在这里把它退出。</p>
+            <div id="st-devices-list" aria-live="polite"><p class="hint">正在读取设备…</p></div>
+            <div class="st-actions">
+              <button class="ui-btn ui-btn--danger" type="button" id="st-devices-others" data-action="settings.devicesRevokeOthers" disabled>退出其他所有设备</button>
+            </div>
+            <div id="st-devices-status" class="st-status" role="status"></div>
           </div>
 
           <div class="card st-card">

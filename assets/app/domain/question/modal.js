@@ -1,5 +1,6 @@
 /**
  * 题目弹窗（P5 第 3 轮起换成 ui/dialog 外壳；原 omrs_dashboard.html 的 .modal-overlay#modal）：翻页条 + 一个 qview 挂载点。
+ * 头部右侧：「AI 讲解 / 找同类题 / 整理错因」（.ai-only，助手未启用时隐藏；点后关弹窗、在 AI 侧栏新对话发送）与「＋错因」。
  * - <dialog id="modal"> 用 ui/overlay 的 openModal 打开：进浏览器顶层、焦点陷阱、Esc 与点遮罩关闭、背景滚动锁定、
  *   关闭后焦点回到触发元素；调用方可传 returnFocus(uid)，把焦点交给「最后看的那一题」（题库页交给它的行并移动游标）。
  * - 叠在上面的旧浮层（标记选择器、选板浮层、标记管理）经 ui/overlay 的 hostGuest 放进本对话框，不会被 inert；
@@ -14,6 +15,7 @@ import { registerKeys } from '../../core/keys.js';
 import { icon } from '../../ui/icon.js';
 import { openModal, topModal, guestOpen } from '../../ui/overlay.js';
 import { qvRender, qvUnmount, qvContext } from './mount.js';
+import { askAi } from '../ai-context.js';
 
 const OPTS = { layout: 'split', actions: ['edit', 'board', 'labels', 'suspend', 'delete'] };
 let nav = { list: [], index: -1 };
@@ -27,7 +29,14 @@ const template = () => html`<dialog class="ui-dialog ui-dialog--xl qv-dialog" id
 <span class="qv-nav__pos" id="qv-nav-pos" aria-live="polite"></span>
 <button type="button" class="ui-btn ui-btn--sm qv-nav__btn" data-qv-nav="next" aria-label="下一题" aria-keyshortcuts="ArrowRight" title="下一题（→）"><span>下一题</span>${icon('chevron-right')}</button>
 </nav>
+<div class="qv-dialog__tools">
+<div class="qv-ai ai-only" role="group" aria-label="问 AI">
+<button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" data-qv-ai="explain" title="在 AI 侧栏讲解这道题">${icon('sparkle')}AI 讲解</button>
+<button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" data-qv-ai="similar" title="让 AI 在题库里找同类题">找同类题</button>
+<button type="button" class="ui-btn ui-btn--sm ui-btn--ghost" data-qv-ai="cause" title="让 AI 结合练习记录整理错因">整理错因</button>
+</div>
 <button type="button" class="ui-btn ui-btn--sm" data-qv-reflection>＋错因</button>
+</div>
 <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm ui-dialog__close" data-dialog-cancel aria-label="关闭" title="关闭（Esc）">${icon('x')}</button>
 </header>
 <div class="qv-dialog__body">
@@ -62,12 +71,25 @@ async function show(key) {
   return detail;
 }
 
+/** 题目弹窗的就地 AI 动作：预置提示词＋题目引用，关掉弹窗后在 AI 侧栏新对话里发送（写入仍走审批）。 */
+const AI_PROMPTS = {
+  explain: uid => `请讲解题目 ${uid}：先读题和答案，说明考点、关键步骤和容易错的地方。`,
+  similar: uid => `请在题库里找和 ${uid} 同类的题（同考点或同错因），列出题号并说明相似在哪。`,
+  cause: uid => `请结合 ${uid} 的练习记录和已有错因，帮我整理这道题的错因；需要写入时先给出草稿，等我确认。`,
+};
+function askAboutQuestion(uid, kind) {
+  if (!uid || !AI_PROMPTS[kind]) return;
+  askAi(AI_PROMPTS[kind](uid), { refs: [{ kind: 'question', id: uid }], fresh: true });
+}
+
 function open(returnFocus) {
   const el = toElement(template());
   const self = { el, stage: el.querySelector('.qv-dialog__stage'), returnFocus };
   el.addEventListener('click', event => {
     const step = event.target.closest?.('[data-qv-nav]');
     if (step) { navGo(step.dataset.qvNav === 'prev' ? -1 : 1); return; }
+    const ai = event.target.closest?.('[data-qv-ai]');
+    if (ai) { askAboutQuestion(nav.list[nav.index], ai.dataset.qvAi); return; }
     if (event.target.closest?.('[data-qv-reflection]')) self.reflections?.toggle();
     if (event.target.closest?.('[data-dialog-cancel]')) closeModal();
   });

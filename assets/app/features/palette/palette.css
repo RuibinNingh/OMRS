@@ -1,0 +1,26 @@
+/* 命令面板 .cmdk：<dialog> 铺满视口充当遮罩，面板离顶部 96px；窄屏贴顶全宽。关闭时 is-closing 淡出（ui/overlay 等动画结束再移除）。 */
+.cmdk { box-sizing: border-box; position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: calc(var(--sp-12) * 2) var(--sp-4) var(--sp-4); border: 0; background: var(--scrim); color: var(--fg-1); overflow: hidden; }
+.cmdk::backdrop { background: transparent; }
+.cmdk[open] { display: flex; justify-content: center; align-items: flex-start; animation: ui-fade-in var(--dur-2) var(--ease-out); }
+.cmdk.is-fallback { z-index: var(--z-modal); }
+.cmdk.is-closing { animation: ui-fade-out var(--dur-1) var(--ease-in-out) forwards; }
+.cmdk__panel { box-sizing: border-box; display: flex; flex-direction: column; width: min(640px, 100%); max-height: min(560px, 76vh); border: 1px solid var(--border-1); border-radius: var(--r-lg); background: var(--surface-1); box-shadow: var(--elev-3); overflow: hidden; animation: ui-pop-in var(--dur-2) var(--ease-out); }
+.cmdk__field { display: flex; flex: none; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-4); border-bottom: 1px solid var(--border-1); color: var(--fg-3); }
+.cmdk__input { flex: 1; min-width: 0; height: var(--ctl-lg); padding: 0; border: 0; outline: none; background: transparent; color: var(--fg-1); font: inherit; font-size: var(--text-md); }
+.cmdk__list { flex: 1; min-height: 0; padding: var(--sp-1_5); overflow-y: auto; overscroll-behavior: contain; }
+.cmdk__opt { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); min-height: var(--ctl-lg); padding: 0 var(--sp-3); border-radius: var(--r-md); color: var(--fg-2); font-size: var(--text-sm); cursor: pointer; }
+.cmdk__opt.is-active { background: var(--accent-soft); color: var(--fg-1); }
+.cmdk__opt--ai { margin-top: var(--sp-1); border: 1px dashed var(--border-2); color: var(--fg-1); }
+.cmdk__opt--ai.is-active { border-style: solid; }
+.cmdk__ico { display: grid; place-items: center; width: var(--ctl-sm); height: var(--ctl-sm); border-radius: var(--r-sm); background: var(--surface-2); color: var(--fg-2); }
+.cmdk__opt--ai .cmdk__ico { background: var(--accent); color: var(--on-accent); }
+.cmdk__label { min-width: 0; overflow: hidden; color: var(--fg-1); font-weight: var(--weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+.cmdk__hint { min-width: 0; overflow: hidden; color: var(--fg-3); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
+.cmdk__type { color: var(--fg-3); font-size: var(--text-2xs); }
+.cmdk__empty { margin: 0; padding: var(--sp-6) var(--sp-4); color: var(--fg-3); font-size: var(--text-sm); text-align: center; }
+.cmdk__foot { display: flex; flex: none; flex-wrap: wrap; gap: var(--sp-4); padding: var(--sp-2) var(--sp-4); border-top: 1px solid var(--border-1); color: var(--fg-3); font-size: var(--text-2xs); }
+@media (max-width: 760px) {
+  .cmdk { padding: var(--sp-2); }
+  .cmdk__panel { max-height: 70dvh; }
+  .cmdk__hint, .cmdk__foot { display: none; }
+}

@@ -191,7 +191,7 @@ const RESULT_TONE = { 已击杀: 'success', 真不会: 'danger' };
 function results(s) {
   if (!s.lastSubmit.length) return '';
   return html`<section class="inst-res" data-key="res" aria-label="本次提交结果">
-    <h3 class="inst-rail__cap">本次提交</h3>
+    <div class="inst-res__head"><h3 class="inst-rail__cap">本次提交</h3><button type="button" class="ui-btn ui-btn--ghost ui-btn--sm ai-only" data-action="instant.aiSummary" title="在 AI 侧栏总结这次练习">${icon('sparkle')}AI 小结</button></div>
     ${nextReviewSummary(s.lastSubmit) ? html`<p class="inst-res__meta">${nextReviewSummary(s.lastSubmit)}</p>` : ''}
     <ul class="inst-res__list">${each(s.lastSubmit, (r, i) => `${r.uid}:${i}`, (r, i) => {
       const ok = r.status === 'ok';

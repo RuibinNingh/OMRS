@@ -29,6 +29,8 @@ charts.js 使用 SVG：损失四线（训练／验证 box、cls），验证 mAP5
 
 `/train`仅挂载实验、曲线和人工内容复核，链接 `/boxdetect/` 管理服务；不挂载在线模型控制和实时测试。整图测试、Key、原图历史与模型应用见 `AI/frontend/box-panel.md`。兼容 `/api/trainpanel/try` 仍可供旧调用方使用，包括显式todo积累，但当前训练页不展示该表单，协议见 `AI/api/extensions.md`。
 
+纯模型与增量读取测试见 `tests/app/trainpanel.test.mjs`；评测复核的Node测试验证提交绑定案例/revision，异步详情和历史校验请求序号，卸载后拒绝更新。`features/trainpanel/control.js` 和 `try.js` 保留兼容实现但不挂载，`tests/app/traincontrol.test.mjs` 验证其请求绑定与评测分母文案。
+
 `tests/e2e/trainpanel.py` 使用临时Vault和假实验，检查入口、10秒内刷新、中断判断、人工复核、职责分离，以及正常／空／读取失败／加载四档 × 浅深主题 × 桌面手机审计。`tests/e2e/boxdetect_panel.py`覆盖独立服务整条浏览器流程，`tests/e2e/traincontrol.py`用测试后端覆盖设置中的固定进程控制，不操作真实systemd。真实模型专项 `tests/e2e/boxdetect.py` 需要显式传入冻结训练副本与数据快照。
 
 ## 评测记录与人工复核
@@ -48,3 +50,7 @@ charts.js 使用 SVG：损失四线（训练／验证 box、cls），验证 mAP5
 设置 → AI 框选服务保存连接和调用Key，独立面板管理在线模型；训练顶栏继续分列实际在线模型与训练目录当前模型。查看实验、内容复核或训练完成均不改变服务模型。
 
 旧未迁移部署保留受管控制API及独立验收确认，当前训练页面不挂载其控制表单；保存新版连接后旧模型控制提交和启动恢复禁用，连接迁移不能与未完成旧操作并行。详情见 `AI/boxdetect.md`、`AI/security.md`。
+
+## 窄屏提示
+
+`trainpanel.html` 在 `#tp-app` 前有静态段落 `.tp-mobile-hint`「建议在电脑上使用」，只在 ≤760px 显示（`trainpanel.css`），页面照常可用。

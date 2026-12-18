@@ -137,8 +137,9 @@ def main():
                     tab.on('pageerror', lambda error: errors.append(str(error)))
                     open_app(tab, base, 'ai-review?operation=' + first['id'])
                     tab.locator('.arv-operation').wait_for()
-                check('独立中心紧邻助手且待审核包括两项提案和一份草稿',
-                      page.locator('[data-tab="assistant"] + [data-tab="ai-review"]').count() == 1
+                check('审核中心在一级「录入」下、角标挂在一级入口，待审核包括两项提案和一份草稿',
+                      page.locator('.subnav-group[data-group="capture"] [data-tab="ai-review"]').count() == 1
+                      and page.locator('.nav-primary[data-group="capture"] #nav-review-count').count() == 1
                       and support.api(base, '/api/ai-review/counts')['counts']['pending'] == 3)
                 check('未批准文件不变并显示题干前后对照与公式', path.read_text() == original
                       and page.locator('.arv-change').count() == 3 and page.locator('.arv-change .katex').count() > 0)

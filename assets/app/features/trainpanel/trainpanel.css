@@ -92,3 +92,6 @@
  .tc-model-label select { width: 100%; min-width: 0; min-height: var(--ctl-lg); }
  #tp-control summary { min-height: var(--ctl-lg); padding: var(--sp-3) 0; cursor: pointer; }
 }
+/* 窄屏（≤760px）顶部提示「建议在电脑上使用」（页面 html 里的静态段落），宽屏隐藏 */
+.tp-mobile-hint { display: none; }
+@media (max-width: 760px) { .tp-mobile-hint { display: block; margin: 0; padding: var(--sp-2) var(--sp-4); background: var(--warning-soft); color: var(--warning-fg); font-size: var(--text-sm); line-height: var(--leading-ui); } }

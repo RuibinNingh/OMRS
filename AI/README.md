@@ -1,6 +1,6 @@
 # AI 文件夹维护手册
 
-本文件夹是 OMRS 的 AI 协作知识库，供 Hermes Agent、Codex、Claude Code Web 等维护者快速建立上下文。当前工作区的代码、测试和配置是行为事实，Git 历史用于解释设计意图；本目录把这些事实整理成可检索、须随任务同步的文档。协作规则、代码到文档的映射以根目录 `AGENTS.md` 为准（P4 起映射表登记了 `assets/app/features/feedback/`）。
+本文件夹是 OMRS 的 AI 协作知识库，供 Hermes Agent、Codex、Claude Code Web 等维护者快速建立上下文。当前工作区的代码、测试和配置是行为事实，Git 历史用于解释设计意图；本目录把这些事实整理成可检索、须随任务同步的文档。协作规则、代码到文档的映射以根目录 `AGENTS.md` 为准（P4 起映射表登记了 `assets/app/features/feedback/`；v2.20.0 起登记了命令面板 `assets/app/features/palette/` 与手机底栏 `assets/app/mobile-nav.js`，均指向 `AI/frontend/shell.md`）。
 
 ---
 
@@ -33,6 +33,7 @@
 | 技术债与已知缺陷 | `optimization.md` |
 | 维护者环境、生产发布目录、可用工具、协作配方 | `environment.md` |
 | 主机备份、发布包、回滚资料与 SSD 缺盘保护 | `environment/artifacts.md` |
+| 本机检测生产服务、受管检测服务安装与隔离门禁 | `environment/boxdetect-service.md` |
 | 某版本改了什么 | `changelog.md` |
 | 跨多轮、多人接力的大任务（总纲、执行说明、进度、下一步） | `plans/README.md` → `plans/<计划>/progress.md` |
 | 全面实现检查：文档、仓库卫生、适度安全及功能链路 | `plans/omrs-full-review/progress.md` → 对应执行说明 |
@@ -104,7 +105,7 @@
 | 项 | 值 |
 |---|---|
 | 项目名 | OMRS（Obsidian Mistake Reconstruction System）|
-| 当前版本 | v2.19.0 |
+| 当前版本 | v2.20.0 |
 | 类型 | 个人错题本，Markdown + 本地 HTTP 服务 |
 | 后端入口 | `omrs_engine.py` |
 | 前端文件 | `omrs_dashboard.html`（结构）+ `assets/app/`（原生 ES Module：设计 token、UI 组件、domain 层及各页面 `features/`）+ `assets/vendor/`（本地字体与 KaTeX）|

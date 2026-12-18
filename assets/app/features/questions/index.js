@@ -17,6 +17,7 @@ import { allItems, filterAll, dueDays, facets, itemOf } from '../../domain/items
 import { editEntryDate, showsEntryDate } from '../../domain/entry-date.js';
 import { listLabels, openLabelPicker, openLabelManager, pickerOpen } from '../../domain/labels/index.js';
 import { boardQuickAdd, boardChooseAndAdd } from '../../domain/board/index.js';
+import { askAi, provideAiContext, AI_MAX_REFS } from '../../domain/ai-context.js';
 import * as S from './state.js';
 import { view } from './view.js';
 import { openBatchLabels, askViewName, manageViews } from './dialogs.js';
@@ -213,6 +214,18 @@ function createController(root, ctx) {
     async batchLabels() { if (!s.selected.size) return false; if (await openBatchLabels([...s.selected])) paint(); return true; },
     async batchSuspend() { if (s.selected.size && await batchSuspend([...s.selected])) { s.selected = new Set(); paint(); } },
     batchExport() { if (s.selected.size) exportA4([...s.selected]); },
+    batchAi() {
+      if (!s.selected.size) return false;
+      const uids = [...s.selected].map(key => questionItem(key)?.uid || key);
+      const more = uids.length > AI_MAX_REFS ? `（共选了 ${uids.length} 道，这里只附带前 ${AI_MAX_REFS} 道）` : '';
+      askAi(`请帮我把这些题按错因或知识点归类${more}：先读题，再给出分组建议和每组建议的标记；需要写入时走整批打标记，等我确认后再执行。`,
+        { refs: uids.slice(0, AI_MAX_REFS).map(id => ({ kind: 'question', id })), fresh: true });
+      return true;
+    },
+    aiFilter() {
+      const text = S.activeFilters(S.toItemFilters(s.filters)).map(f => f.label || f.chip).filter(Boolean).join('；');
+      return text ? [{ kind: 'filter', id: text.slice(0, 200) }] : [];
+    },
     async saveView() {
       s.menu = false; paint();
       const views = S.readViews(storage());
@@ -291,6 +304,7 @@ export const page = {
       ctx.bus.on('questions:preset', preset => { loadPreset(preset); ctl?.paint(); }),
       () => root.removeEventListener('click', onRootClick),
       () => document.removeEventListener('click', onDocClick),
+      provideAiContext('questions', () => ctl?.aiFilter() || []),
     ];
     ctl.paint();
     return () => { offs.forEach(off => off()); closeMenu(); s.menu = false; s.dateDraft = null; ctl = null; };
@@ -325,6 +339,7 @@ export const page = {
     batchLabels: () => ctl?.batchLabels(),
     batchSuspend: () => ctl?.batchSuspend(),
     batchExport: () => ctl?.batchExport(),
+    batchAi: () => ctl?.batchAi(),
     saveView: () => ctl?.saveView(),
     applyView: ({ arg }) => ctl?.applyView(arg),
     manageViews: () => ctl?.manageViews(),

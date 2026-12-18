@@ -28,7 +28,7 @@ def main():
             page.goto(f"http://127.0.0.1:{port}/?unlocked=1#/dashboard", wait_until="networkidle")
             page.wait_for_function("() => Boolean(window.__omrs?.router)")
             layers = page.evaluate("""() => [...document.styleSheets].filter(s => (s.href || '').includes('/app/styles/index.css')).flatMap(s => [...s.cssRules].filter(r => r instanceof CSSLayerBlockRule).map(r => r.name)).filter((v,i,a) => a.indexOf(v) === i)""")
-            results.append(("样式层", layers == ['vendor', 'base', 'ui', 'shell', 'domain', 'features']))
+            results.append(("样式层", layers == ['vendor', 'base', 'ui', 'shell', 'domain', 'features', 'utilities']))
             page.evaluate("""async () => { const { toast } = await import('/assets/app/ui/toast.js'); toast('本机集成提示'); }""")
             results.append(("原生提示", page.locator('.ui-toast').filter(has_text='本机集成提示').count() == 1))
             page.evaluate("""async () => { const { openLabelManager } = await import('/assets/app/domain/labels/index.js'); openLabelManager(); }""")
@@ -42,14 +42,15 @@ def main():
             page.evaluate("window.__omrs.router.go('instant')")
             pads = page.locator('#panel-instant .inst-bar select').evaluate_all("els => [...new Set(els.map(e => getComputedStyle(e).paddingTop))]")
             results.append(("即时练习选择框不裁字", pads == ['0px']))
-            tabs = page.locator('.sidebar-nav a.tab[data-tab]').evaluate_all("els => els.map(e => e.dataset.tab)")
+            tabs = page.locator('.subnav a.tab[data-tab]').evaluate_all("els => els.map(e => e.dataset.tab)")
             pages = page.evaluate("window.__omrs.router.pages().map(page => page.id)")
-            assistant_hidden = page.locator('.sidebar-nav a[data-tab="assistant"]').is_hidden()
+            # AI 助手不占导航，入口是顶栏 AI 键（助手未启用时隐藏）
+            assistant_hidden = page.locator('.topbar-ai').is_hidden() and page.locator('.subnav [data-tab="assistant"]').count() == 0
             for name in pages:
                 page.evaluate("name => window.__omrs.router.go(name)", name)
                 page.wait_for_function("name => document.querySelector('.content > .panel.active')?.id === 'panel-' + name", arg=name)
             results.append((f"{len(pages)} 页切换无脚本错误（含未启用时隐藏的 AI 助手）",
-                            sorted(tabs) == sorted(pages) and assistant_hidden and not errors))
+                            sorted(tabs + ['assistant']) == sorted(pages) and assistant_hidden and not errors))
             if errors:
                 print("\n".join(errors))
             if not os.environ.get('OMRS_TEST_CDP_URL'):

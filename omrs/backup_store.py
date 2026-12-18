@@ -57,7 +57,8 @@ def _files(root):
             if not stat.S_ISREG(info.st_mode):
                 raise ValueError(f"备份不支持链接或特殊文件：{name}")
             relative = os.path.relpath(path, root).replace(os.sep, "/")
-            if relative == ".omrs/backup_manifest.json":
+            # 备份清单自身与长期登录会话（设备凭据摘要）不进入备份，恢复也不会带回旧会话。
+            if relative in (".omrs/backup_manifest.json", ".omrs/sessions.json"):
                 continue
             result[relative] = (path, info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
     return result

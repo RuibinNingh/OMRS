@@ -1,17 +1,29 @@
-# 前端：AI 助手页
+# 前端：AI 助手页与 AI 侧栏
 
 > **速查**
-> - 职责：`#/assistant` 页面——对话列表、附图消息、运行轨迹、草稿卡片、确认与撤销、检查器、上下文用量
-> - 入口：`assets/app/features/assistant/index.js`（页面契约与控制器）、`attachments.js`（图片校验与缩放）、`interactions.js`（输入和拖放）、`mobile-layout.js`（可见视口）、`state.js`（事件归约）、`view.js` / `insp-view.js` / `tools-view.js`（视图）
+> - 职责：`#/assistant` 页面与任何页面右侧的 AI 侧栏——对话列表、附图消息、页面上下文芯片、运行轨迹、草稿卡片、确认与撤销、检查器、上下文用量；就地 AI 动作的唤起
+> - 入口：`assets/app/features/assistant/index.js`（页面契约、控制器槽、侧栏安装）、`controller.js`（控制器）、`dock.js` / `dock.css`（AI 侧栏）、`assets/app/domain/ai-context.js`（上下文与唤起登记表）、`attachments.js`（图片校验与缩放）、`interactions.js`（输入和拖放）、`mobile-layout.js`（可见视口）、`state.js`（事件归约）、`view.js` / `insp-view.js` / `tools-view.js`（视图）
 > - 不变量：模板不写 `style=`，条形、瀑布、火花线、用量环一律 SVG 属性；已结束的运行带 `data-hash` 整棵跳过 morph；人工批准绑定已展示版本；危险自动批准由服务器决定并显示真实来源
-> - 必跑测试：`tests/app/assistant-permissions.test.mjs`、`tests/e2e/assistant_permissions.py`、`tests/app/assistant.test.mjs`、`tests/app/assistant-history.test.mjs`、`tests/e2e/audit_identity.py`、`tests/e2e/assistant.py`、`tests/e2e/assistant_responses.py`、`tests/e2e/assistant_p3.py`、`tests/e2e/assistant_race.py`、`tests/e2e/assistant_review.py`、`tests/e2e/assistant_usage.py`
+> - 必跑测试：`tests/e2e/ai_dock.py`、`tests/app/ai-dock.test.mjs`、`tests/app/assistant-permissions.test.mjs`、`tests/e2e/assistant_permissions.py`、`tests/app/assistant.test.mjs`、`tests/app/assistant-history.test.mjs`、`tests/e2e/audit_identity.py`、`tests/e2e/assistant.py`、`tests/e2e/assistant_responses.py`、`tests/e2e/assistant_p3.py`、`tests/e2e/assistant_race.py`、`tests/e2e/assistant_review.py`、`tests/e2e/assistant_usage.py`
 > - 相关：`AI/agent.md`（接口、事件、权限）、`AI/frontend/settings.md`（AI 助手分区）、`AI/frontend/design-system.md`
 
 ## 结构
 
 聊天正文与摘要在 Markdown 分块前复用 `domain/question/math-text.js`：同一行成对的 `\(...\)` 转为 `$…$`，可跨行的 `\[...\]` 转为 `$$…$$`，公式命令原样交给 KaTeX。行内代码、围栏代码、已有美元公式、转义和未配对定界符保持原文；流式正文在定界符闭合后自动渲染。
 
-对话优先布局：左右栏默认收起，头部入口按需打开。桌面展开对话栏或检查器时分配侧栏宽度，≤1160px 变为带遮罩抽屉。对话列表（按上海业务日期的今天 / 昨天 / 更早分组，非法时间归到更早，运行中与等确认有活动点，写过数据的标「写入 N」）、中栏对话（头部、滚动区、底部输入区）、右栏检查器（默认收起，头部按钮或运行页脚的图表按钮打开）。≤1160px 时左右两栏变抽屉，共用一层遮罩；≤760px 时建议芯片改横向滚动。侧栏入口 `.tab[data-tab="assistant"]` 在 `agent_enabled` 为假时隐藏，运行中高亮图标、等确认时变警示色；`main.js` 启动后调 `syncAssistantNav`，设置页保存后经总线事件 `agent:config` 再同步一次。
+对话优先布局：左右栏默认收起，头部入口按需打开。桌面展开对话栏或检查器时分配侧栏宽度，≤1160px 变为带遮罩抽屉。对话列表（按上海业务日期的今天 / 昨天 / 更早分组，非法时间归到更早，运行中与等确认有活动点，写过数据的标「写入 N」）、中栏对话（头部、滚动区、底部输入区）、右栏检查器（默认收起，头部按钮或运行页脚的图表按钮打开）。≤1160px 时左右两栏变抽屉，共用一层遮罩；≤760px 时建议芯片改横向滚动。AI 入口状态见下节「AI 侧栏」。
+
+## AI 侧栏（v2.20.0 起）
+
+**控制器槽：** 整页与侧栏共用 `controller.js` 的 `createController(root, opts)`，`index.js` 只保留一个模块级槽 `C`，页面动作 `assistant.*` 都作用在它上面。进入 `#/assistant` 前侧栏 `suspend()`：收起并卸掉侧栏控制器，文档里始终只有一份 `.ast` 与 `#ast-input`；离开整页时清空面板。`#/assistant?conv=<id>` 打开指定对话。
+
+**打开与布局：** 外壳的 `<aside id="ai-dock">` 首次打开才挂控制器并读取对话，页面加载不请求对话、不调模型。入口是顶栏 AI 键、手机底栏 AI 键、Ctrl/⌘+J（输入框与对话框里也生效；题目弹窗开着时以当前题为上下文打开）、命令面板的「问 AI」。>1160px 时与内容区并排、内容区让出 `--ai-dock-w`（440px）；761–1160px 盖在右侧；≤760px 全屏。侧栏内的对话列表与运行详情变成面板内抽屉，头部有「在助手页展开」（跳 `#/assistant?conv=` 同一对话）与关闭。关上只隐藏，运行照常跟随，批准与撤销在侧栏里同样可用。
+
+**上下文芯片：** 打开或发送时取 `aiContextFor(当前页, 就地引用)`：页面挂载时经 `provideAiContext` 登记——题库为当前筛选（`filter`，按筛选芯片文字拼成一条）、复习调度为当前 Session（内置）、作业帮为当前显示的结果（`zuoyebang_render`，渲染 id，不触发识别）；就地动作带题目引用排在前面。芯片可逐个移除，没有引用时整行收起；发送时作为 `body.context = {page, refs}` 提交，成功后清掉就地引用。用户消息气泡的时间旁显示附带的引用（实时与历史都读 `item.context`）。`kind` 白名单、单行 id ≤200 字、去重、最多 20 条与服务端 `omrs/agent/context.py` 一致。
+
+**就地 AI 动作：** 其它页面经 `askAi(text, {refs, fresh})` 唤起，`fresh` 时当前对话已有内容就先新建对话再发送；写入类结果照常走审批与审核中心。题目弹窗头部「AI 讲解 / 找同类题 / 整理错因」（先关弹窗，手机只留「AI 讲解」）；题库多选「AI 归类」（选中的题作引用，超过 20 道在提示词里注明只附前 20 道）；即时练习「本次提交」的「AI 小结」（判定结果写进提示词）。
+
+**入口状态：** `references.js::syncAssistantNav` 按 `/api/agent/status` 设置 `<html data-ai="on|off">`（`utilities.css` 在非 on 时隐藏所有 `.ai-only`，状态未知时也隐藏），并给带 `data-ai-status` 的入口加 `is-live` / `is-waiting`。启动、设置页保存（总线 `agent:config`）与离开整页时同步；侧栏和整页都没挂、却有运行在跑时每 15 秒复查一次活动点。
 
 ## 状态与渲染
 

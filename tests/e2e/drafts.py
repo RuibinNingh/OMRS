@@ -197,7 +197,7 @@ def run(page, base, first, second, old, images, results):
     page.locator('[data-action="ai-review.draftEditFields"]').click()
     page.locator('[data-input="ai-review.draftField"][data-arg="note"]').fill('未保存的临时笔记')
     check('编辑备注进入未保存状态', wait(page, "() => document.querySelector('.drf-detail h2')?.textContent.includes('未保存')"))
-    page.locator('.topbar [data-tab="create"]').click()
+    page.locator('.topbar-action[data-tab="create"]').click()
     check('离开工作区出现三动作对话框', wait(page, "() => !!document.querySelector('dialog[open]')")
           and page.locator('dialog[open] button').filter(has_text='保存并离开').count() == 1
           and page.locator('dialog[open] button').filter(has_text='放弃修改并离开').count() == 1
@@ -205,7 +205,7 @@ def run(page, base, first, second, old, images, results):
     page.locator('dialog[open] button').filter(has_text='留在当前').click()
     check('选择留在当前保留本地修改', page.locator('#panel-ai-review').is_visible()
           and page.locator('[data-input="ai-review.draftField"][data-arg="note"]').input_value() == '未保存的临时笔记')
-    page.locator('.topbar [data-tab="create"]').click()
+    page.locator('.topbar-action[data-tab="create"]').click()
     page.locator('dialog[open] button').filter(has_text='保存并离开').click()
     check('保存后离开且刷新仍可读取', wait(page, "() => document.querySelector('#ib-stage-upload')?.classList.contains('on')")
           and api(base, '/api/drafts/item?id=' + old['id'])['draft']['note'] == '未保存的临时笔记')
@@ -324,7 +324,7 @@ def run_discard_queue(browser, base, vault, results):
                   and api(base, '/api/drafts/item?id=' + ids[-1])['draft']['status'] == 'discarded')
         check('最后一份丢弃后显示空队列并清空选中记忆', wait(page, "() => document.querySelector('.arv-queue')?.textContent.includes('没有待审核操作') && !document.querySelector('.drf-id')")
               and remembered() is None and api(base, '/api/drafts/counts')['counts']['review'] == 0)
-        page.locator('.topbar [data-tab="create"]').click()
+        page.locator('.topbar-action[data-tab="create"]').click()
         open_drafts(page)
         check('离开工作区后返回仍是空的待审核分类', wait(page, "() => document.querySelector('[data-action=\"ai-review.view\"][data-arg=\"pending\"]')?.getAttribute('aria-pressed') === 'true' && !document.querySelector('.drf-id')"))
         page.reload(wait_until='networkidle')

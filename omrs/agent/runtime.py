@@ -23,6 +23,7 @@ from ..locking import write_lock
 from ..vault_lifecycle import generation, lease, task, storage, VaultChanged
 from ..llm.openai_compat import estimate_tokens
 from .images import expand_images
+from . import context as page_context
 from .config import CONFIRM_TTL_SECONDS, MSG_CAP, RESULT_CHAR_CAP, make_client, settings
 from .loop import AgentLoop
 from .policy import PendingConfirm
@@ -596,7 +597,7 @@ class AgentRuntime:
             starter = self.store.starter_message(run["id"])
             if starter:
                 items.append({"type": "user", "item_key": "user:" + str(starter["_id"]),
-                              "text": starter.get("content", ""), "at": starter["_at"],
+                              "text": starter.get("content", ""), "at": starter["_at"], "context": starter.get("_context"),
                               "images": self._image_refs(conv_id, starter.get("_images"))})
             live = self.runs.get(run["id"])
             if live:
@@ -622,9 +623,13 @@ class AgentRuntime:
 
     # ── 发消息、插话、事件 ──
     @storage
-    def post_message(self, conv_id, text, images=None):
+    def post_message(self, conv_id, text, images=None, context=None):
         text = (text or "").strip()
         images = images or []
+        try:
+            context = page_context.normalize(context)
+        except ValueError as exc:
+            raise AgentError(400, str(exc))
         if not isinstance(images, list):
             raise AgentError(400, "images 必须是图片 data URL 数组")
         if len(images) > MAX_MESSAGE_IMAGES:
@@ -646,7 +651,7 @@ class AgentRuntime:
                     raise AgentError(409, "运行中不能插入图片，等这次回答结束再发")
                 sid = "st_" + secrets.token_hex(3)
                 with here.cond:
-                    here.steer.append({"id": sid, "text": text})
+                    here.steer.append({"id": sid, "text": (page_context.prefix(context) if context else "") + text})
                 here.emit("steer.queued", {"id": sid, "text": text, "at": now_iso()})
                 return {"run_id": here.id, "steered": True, "steer_id": sid}
             if len(self.active_runs()) >= s["limits"]["concurrent"]:
@@ -664,6 +669,8 @@ class AgentRuntime:
             self.runs[run.id] = run
             self.store.create_run(run.id, conv_id, s["model"])
             message = {"role": "user", "content": text}
+            if context:
+                message["_context"] = context
             if refs:
                 message["_images"] = list(dict.fromkeys(refs))
             self.store.add_message(conv_id, run.id, message)
@@ -694,7 +701,7 @@ class AgentRuntime:
             system = build_system_prompt(self.vault, s["limits"], s["draft_mode"])
             run.emit("run.start", {"run_id": run.id, "model": s["model"], "limits": s["limits"], "started_at": now_iso(),
                                    "context_window": s["compat"]["context_window"], "vision": s["vision"]})
-            messages = model_messages(expand_images(self.vault, run.conv_id, self.store.messages(run.conv_id),
+            messages = model_messages(expand_images(self.vault, run.conv_id, page_context.with_context(self.store.messages(run.conv_id)),
                                                     s["vision"], run.emit, run.abort, run.id))
 
             def take_steering(n):

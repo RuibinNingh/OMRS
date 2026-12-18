@@ -38,7 +38,7 @@
 .arv-draft-image { display: block; width: 100%; max-height: 60vh; }
 .arv-field { display: grid; gap: var(--sp-2); min-width: 0; font-size: var(--text-sm); }
 .arv-field .ui-textarea { resize: vertical; }
-.arv-decision { position: sticky; bottom: 0; z-index: var(--z-sticky); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--border-1); border-radius: var(--r-md); background: var(--surface-1); }
+.arv-decision { position: sticky; bottom: var(--bottom-safe); z-index: var(--z-sticky); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--border-1); border-radius: var(--r-md); background: var(--surface-1); }
 .arv-decision p { margin: 0; }
 .arv-mobile-back { display: none; }
 .arv #ib-stage-drafts .drf-detail { border: 0; padding: 0; background: transparent; }
@@ -87,7 +87,7 @@
 .arv-batch-entry { padding-block: var(--sp-3); border-top: 1px solid var(--border-1); min-width: 0; overflow-wrap: anywhere; }
 .arv-batch-entry > summary { cursor: pointer; min-height: var(--ctl-md); }
 .arv-batch-entry[open] { display: grid; gap: var(--sp-3); }
-.arv-batch-footer { position: sticky; bottom: 0; z-index: var(--z-sticky); justify-content: flex-end; padding-block: var(--sp-3); background: var(--surface-1); }
+.arv-batch-footer { position: sticky; bottom: var(--bottom-safe); z-index: var(--z-sticky); justify-content: flex-end; padding-block: var(--sp-3); background: var(--surface-1); }
 .arv-batch-danger { color: var(--warning-fg); padding: var(--sp-3); background: var(--warning-soft); border-radius: var(--r-md); }
 .arv-bulk-error { color: var(--danger-fg); font-size: var(--text-sm); }
 .arv-batch-result { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding-block: var(--sp-2); border-bottom: 1px solid var(--border-1); min-width: 0; overflow-wrap: anywhere; }

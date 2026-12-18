@@ -1,5 +1,5 @@
 /** 数据与存储：备份、占用、图片扫描与压缩任务。 */
-import { get, post } from '../../core/api.js';
+import { fetchWithReauth, get, post } from '../../core/api.js';
 import { uploadImage } from '../../core/uploads.js';
 import { downloadResponse } from '../../core/download.js';
 import { reloadData } from '../../domain/data.js';
@@ -96,7 +96,7 @@ export function createStorage(root) {
     backupBusy = true;
     note('svc-backup-status', '正在打包错题备份…', 'busy');
     try {
-      const response = await fetch('/api/backup/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', credentials: 'same-origin' });
+      const response = await fetchWithReauth('/api/backup/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       if (!response.ok) {
         let message = '导出备份失败';
         try { message = (await response.json()).msg || message; } catch { /* 非 JSON 错误体 */ }

@@ -73,7 +73,7 @@ def main():
                     page.wait_for_function('!!window.__omrs')
                     check('静态档保留真实PIN登录与工作台跳转', page.locator('#panel-dashboard').is_visible())
                     page.set_viewport_size({'width': 1440, 'height': 900})
-                    await_settings = page.locator('a[href="#/settings"]')
+                    await_settings = page.locator('.nav-primary[data-group="settings"]')
                     await_settings.click()
                     page.locator('#st-entry-quality').select_option('full')
                     check('设置页即时保存本浏览器偏好', page.evaluate("localStorage.getItem('omrs-entry-quality')") == 'full')

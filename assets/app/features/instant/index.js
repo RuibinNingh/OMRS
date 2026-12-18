@@ -15,6 +15,7 @@ import { itemsOf, filterPractice, facets, dueDays } from '../../domain/items.js'
 import { listLabels } from '../../domain/labels/index.js';
 import { ensureDetail, mountQuestion, invalidateQuestions, editQuestion } from '../../domain/question/index.js';
 import { reloadData } from '../../domain/data.js';
+import { askAi, AI_MAX_REFS } from '../../domain/ai-context.js';
 import * as S from './state.js';
 import { view } from './view.js';
 import { createPracticeTools, restoreReading } from './tools.js';
@@ -284,6 +285,13 @@ export const page = {
     return () => { offs.forEach(off => off()); ctl?.dispose(); ctl = null; };
   },
   actions: {
+    // 「本次提交」的 AI 小结：题号＋判定结果写进提示词，题目作为引用；在 AI 侧栏新对话里发送
+    aiSummary: () => {
+      const rows = s.lastSubmit.filter(r => r.status === 'ok').slice(0, AI_MAX_REFS);
+      if (!rows.length) return;
+      askAi(`请给我刚提交的这次即时练习写个小结：哪些题已掌握、哪些还要加强、下一步怎么复习。本次结果：${rows.map(r => `${r.uid}${r.label ? ` ${r.label}` : ''}`).join('，')}。`,
+        { refs: rows.map(r => ({ kind: 'question', id: r.uid })), fresh: true });
+    },
     load: () => ctl?.load(),
     clear: () => ctl?.clear(),
     clearFilters: () => ctl?.clearFilters(),

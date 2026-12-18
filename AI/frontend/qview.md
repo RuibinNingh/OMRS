@@ -80,7 +80,7 @@
 
 ### 4.1 题目弹窗（modal.js）
 
-`<dialog id="modal">` 由 `ui/overlay` 的 `openModal` 打开：进浏览器顶层、背景 inert（焦点陷阱）、Esc 与点遮罩关闭、背景滚动锁定。结构是 `.ui-dialog--xl` 面板、头部（`.qv-nav` 翻页条、「＋错因」、关闭按钮）与 `.qv-dialog__body` 正文；正文包含 `#modal-stage` 挂载点（`tabindex=-1`，打开时拿初始焦点）和错因区。面板限制在视口内，正文占据头部以下剩余高度；滚动布局见「快捷错因与草稿」。题面内部公式和表格仍在各自块内横滚。只有一题时翻页条隐藏；手机上翻页按钮只留图标（`aria-label` 仍是「上一题 / 下一题」），可点区域40×40。
+`<dialog id="modal">` 由 `ui/overlay` 的 `openModal` 打开：进浏览器顶层、背景 inert（焦点陷阱）、Esc 与点遮罩关闭、背景滚动锁定。结构是 `.ui-dialog--xl` 面板、头部（`.qv-nav` 翻页条；右侧 `.qv-dialog__tools` 里的「AI 讲解 / 找同类题 / 整理错因」与「＋错因」；关闭按钮）与 `.qv-dialog__body` 正文；正文包含 `#modal-stage` 挂载点（`tabindex=-1`，打开时拿初始焦点）和错因区。面板限制在视口内，正文占据头部以下剩余高度；滚动布局见「快捷错因与草稿」。题面内部公式和表格仍在各自块内横滚。只有一题时翻页条隐藏；手机上翻页按钮只留图标（`aria-label` 仍是「上一题 / 下一题」），可点区域40×40。
 
 `viewQ(uid, context, options)` 可用 `openReflection:true` 在当前详情加载并挂载错因区后直接打开录入框；迟到请求不操作新题。`mountQuestion()` 可选 `layout`、`actions` 和 `showAnswer`，未传时保留双栏与原工具集合。
 
@@ -146,3 +146,7 @@ Markdown编辑器携带原文content_hash保存，成功后派发题目身份通
 ## 掌握度与价值口径
 
 题目详情主指标为真实掌握度、池内基础价值和短到期文案；记忆预测独立作为次要信息。新题显示“新题”，已练0显示0%，合法零价值显示0。review-cycle.js的shortDate提供合法M/D或空串，dueLabel统一逾期、今日、未来与M/D复核，缺日期不补造；next-review.js的masteryChangeText仅对answer-v1反馈展示真实前后值，旧回执显示双“—”。
+
+## 题目弹窗的 AI 动作
+
+头部「AI 讲解」「找同类题」「整理错因」是 `.ai-only`（助手未启用时隐藏），点后以当前题为 `question` 引用、用预置提示词经 `domain/ai-context.js::askAi(…, {fresh:true})` 唤起 AI 侧栏：先关闭弹窗（模态背景不可交互），当前对话已有内容时新建对话再发送。整理错因只请 AI 给草稿，写入仍走审批。手机（≤760px）只留「AI 讲解」。弹窗开着时按 Ctrl/⌘+J 也以当前题为上下文打开侧栏。侧栏契约见 `AI/frontend/assistant.md`「AI 侧栏」。

@@ -133,3 +133,6 @@
 @media (prefers-reduced-motion: reduce) {
   .an-list { scroll-behavior: auto; }
 }
+/* 窄屏（≤760px）顶部提示「建议在电脑上使用」（页面 html 里的静态段落），宽屏隐藏 */
+.an-mobile-hint { display: none; }
+@media (max-width: 760px) { .an-mobile-hint { display: block; margin: 0; padding: var(--sp-2) var(--sp-4); background: var(--warning-soft); color: var(--warning-fg); font-size: var(--text-sm); line-height: var(--leading-ui); } }

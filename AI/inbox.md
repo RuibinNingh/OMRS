@@ -55,7 +55,7 @@ annotations.jsonl    append-only 事件：item.upload / regions.update / item.re
 | GET | `/api/inbox/dataset/stats` | 张数、框数按角色、版式分布、AI 建议/采纳/微调/拒绝（拒绝数来自 `meta`，老库首次从 annotations 回填一次）、微调平均 IoU、转文本决策与判断一致率、`blind`（盲标评估集：张数 / 已评估 / 隐藏 AI 框数 / IoU≥0.5 命中 / 平均 IoU）、`storage`（raw / crops 字节数、待清理的已丢弃张数） |
 | GET | `/api/inbox/dataset/export?format=omrs_jsonl\|yolo&raw=1` | zip：`labels.jsonl`（每图一行，归一化 regions）、`images/`、`annotations.jsonl`；yolo 另含 `labels/*.txt` + `classes.txt` |
 | POST | `/api/inbox/cleanup` | `{discarded_days?, crops?}`：删除丢弃超过 N 天（缺省 `inbox_discard_keep_days`）的原图（行保留、`file` 置空），`crops=true` 清空裁剪缓存；上传时也自动跑一次 |
-| GET | `/m` | 手机极简上传页 `assets/inbox_mobile.html`（需 `allow_external`；显式豁免网段直连免 PIN，其他远端需登录）；加载设计 token 和 base 样式，读取主站的 `omrs-theme` 浅色 / 深色设置；真实触摸、滚轮或滚动会刷新空闲会话；会话过期（401）时跳转 `/login?next=/m` 并停止剩余上传 |
+| GET | `/m` | 手机极简上传页 `assets/inbox_mobile.html`（需 `allow_external`；显式豁免网段直连免 PIN，其他远端需登录）；加载设计 token 和 base 样式，读取主站的 `omrs-theme` 浅色 / 深色设置；真实触摸、滚轮或滚动会刷新空闲会话；会话过期（401）时跳转 `/login?next=/m…`（保留查询串）并停止剩余上传；`?shared=<id>` 时从 Cache Storage `omrs-share` 读出 SW 暂存的分享图片，走同一上传流程，全部完成后删除暂存，`shared=empty`／`unavailable` 显示说明 |
 
 **job 单元格式**
 - 用户更新、重置、丢弃和录入缺少有效 `expected_revision` / `reset_epoch`，或它们与当前项不符时，返回 409 `{status:"error",code,msg,current_revision}`，不修改 `inbox.db`。同一图的后台结果只在代次、状态及相应版本/区域仍有效时写回；过期结果进入作业错误，不覆盖人工编辑。
@@ -107,7 +107,8 @@ extract 用途先检查模型 finish_reason；length/max_tokens 表示长度截�
 - 服务端裁图需要 Pillow（可选）；自动策略 / 无人值守流水线在没有 Pillow 时只对覆盖全图的框（整图即题目）有效，其余会以「自动转文本失败」中止并停在 boxed。
 - `local_http`与真实YOLOv8n ONNX服务已通过隔离浏览器链路验证；本机生产服务配置见AI/environment.md。检测能返回框不代表内容质量达标，使用时可人工校正。
 - 同仓检测实现与预检位于 `services/boxdetect/`，旧 tools/boxdetect 入口兼容；新版连接使用整图协议，由独立服务切片、推理和合框，保留一条原图历史；旧VLM／旧协议继续在OMRS切片。连接配置变化与Vault恢复后旧结果不发布，协议见 `AI/boxdetect.md`。
-- 待办：手机页作为 PWA share target（需 HTTPS）；`_blind_stats` 每次全量读盲标行（盲标样本通常很少，暂不优化）。
+- PWA 分享目标（v2.20.0 起）：安装后在相册「分享」给 OMRS，SW 拦截 `POST /share-target` 暂存图片并 303 到 `/m?shared=<id>`，需 HTTPS 或 localhost；HTTP 局域网访问没有 SW，可继续手动选图。
+- 待办：`_blind_stats` 每次全量读盲标行（盲标样本通常很少，暂不优化）。
 
 ## 8. 提供方与自动策略（v1.13.0）
 

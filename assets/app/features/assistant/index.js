@@ -1,343 +1,92 @@
-import { imageValue } from '../../core/uploads.js';
-import { refRenderer, syncAssistantNav } from './references.js';
-export { syncAssistantNav } from './references.js';
-import { createAssistantHistory } from './history.js';
 /**
- * AI 助手页（#/assistant）：对话列表、运行轨迹、确认与撤销、检查器。
- * 数据：/api/agent/*（AI/api.md）。发消息后长轮询 /api/agent/events 取增量事件，state.js 归约，view.js 渲染，
- * 各区域分别 morph。写入后经 domain 层刷新题目数据、Session 与题目缓存。见 AI/frontend/assistant.md。
+ * AI 助手：整页（#/assistant）与 AI 侧栏（dock.js）共用一个控制器槽 C——动作按页面 id 全局派发，同一时刻只挂一份 .ast。
+ * - 整页挂载前收起侧栏并卸掉侧栏控制器；#/assistant?conv=<id> 打开指定对话（侧栏「在助手页展开」）。离开整页时清空面板。
+ * - installAssistantDock(ctx) 由 main.js 调用：建侧栏、登记 Ctrl/⌘+J 与 askAi 唤起函数、同步 AI 入口状态（data-ai、活动点）。
+ * - 侧栏关着且有运行在跑时，每 15 秒查一次 /api/agent/status 更新活动点（不调模型）。
+ * 控制器见 controller.js，文档 AI/frontend/assistant.md。
  */
-import { html } from '../../core/html.js';
-import { morph } from '../../core/dom.js';
-import { get, post } from '../../core/api.js';
-import { icon } from '../../ui/icon.js';
-import { toast } from '../../ui/toast.js';
-import { dialog } from '../../ui/dialog.js';
-import { openImageViewer } from '../../ui/image-viewer.js';
-import { reloadData } from '../../domain/data.js';
-import { copyText, refreshSessions } from '../../domain/sessions.js';
-import { invalidateQuestions, viewQ } from '../../domain/question/index.js';
-import { publishDraftChange, setDraftActivity } from '../../domain/drafts.js';
-import { loadTaxonomy } from '../../domain/taxonomy.js';
-import { applyEvent, newRun, historyItems } from './state.js';
-import { setRefRenderer, toolTitle } from './tools-view.js';
-import { SUGS, dockView, headView, railView, streamView } from './view.js';
-import { inspView } from './insp-view.js';
-import { MAX_ATTACHMENTS, prepareImageFile, imageSrc } from './attachments.js';
-import { createDraftCards } from './draft-cards.js';
-import { createReviewCards } from './review-cards.js';
-import { createReviewPanel } from '../../domain/ai-review.js';
-import { bindAssistantInteractions } from './interactions.js';
-import { bindAssistantViewport } from './mobile-layout.js';
-import { createPermissions } from './permissions.js';
+import { createController } from './controller.js';
+import { createDock } from './dock.js';
+import { syncAssistantNav } from './references.js';
+export { syncAssistantNav } from './references.js';
+import { parseHash } from '../../core/router.js';
+import { registerKeys } from '../../core/keys.js';
+import { topModal } from '../../ui/overlay.js';
+import { viewQ, modalOpen, modalUid, closeModal } from '../../domain/question/index.js';
+import { aiAvailable, registerAsk } from '../../domain/ai-context.js';
 let C = null;
-function createController(root, { router, bus }) {
-  const S = { status: null, convs: [], convId: null, items: [], msgs: 0, attachments: [], imageNo: 1, open: new Set(), closed: new Set(), runSel: null,
-    liveRun: null, lastRun: null, popOpen: false, stick: true, inspOpen: false, railOpen: false, permissionMode: 'manual', permissionBusy: false,
-    uiVer: 0, draftVer: 0, draftCropMode: 'manual', drafts: {}, sugs: SUGS, alive: true, convRequest: 0,
-    listCursor: '', listMore: false, listBusy: false, historyCursor: '', historyMore: false, historyBusy: false, listRequest: 0,
-    attachmentGeneration: 0, pendingFiles: 0, longOpen: new Set(), traceClosed: new Set(), inputValue: '', inputActive: false, composing: false };
-  morph(root, html`<div class="ast" data-rail="closed" data-insp="closed">
-    <div class="ast-scrim" data-action="assistant.closeDrawers"></div>
-    <aside class="ast-card ast-rail" id="ast-rail" aria-label="对话列表"></aside>
-    <section class="ast-card ast-main" aria-label="对话"><header class="ast-head"><button type="button" class="ui-btn ui-btn--ghost ui-btn--icon ast-app-toggle" data-action="app.drawer" aria-label="打开主导航">${icon('menu')}</button><div id="ast-head"></div></header>
-      <div class="ast-scroll" id="ast-scroll"><div class="ast-stream" id="ast-stream" aria-live="polite"></div></div>
-      <div class="ast-dockwrap"><button type="button" class="ui-btn ui-btn--sm ast-jump" data-action="assistant.jump" hidden>${icon('arrow-down')}回到最新</button>
-      <div class="ast-dock" id="ast-dock"></div></div><div class="ast-drop" role="status" aria-live="polite">松开即可添加图片</div></section>
-    <aside class="ast-card ast-insp" id="ast-insp" aria-label="运行详情"></aside></div>`);
-  const $ = id => root.querySelector('#' + id);
-  const shell = root.querySelector('.ast');
-  const scroller = $('ast-scroll');
-  const main = root.querySelector('.ast-main');
-  const content = root.closest('.content');
-  content?.classList.add('is-assistant');
-  let frame = 0;
-  let ticker = 0;
-  setRefRenderer(refRenderer);
-  function paint() {
-    frame = 0;
-    if (!S.alive) return;
-    const now = performance.now();
-    shell.dataset.rail = S.railOpen ? 'open' : 'closed';
-    shell.dataset.insp = S.inspOpen ? 'open' : 'closed';
-    morph($('ast-rail'), railView(S));
-    morph($('ast-head'), headView(S));
-    morph($('ast-stream'), streamView(S, now));
-    const input = $('ast-input');
-    const draft = input ? input.value : '';
-    morph($('ast-dock'), dockView(S, now));
-    if ($('ast-input') && !$('ast-input').value && draft) $('ast-input').value = draft;
-    sizeInput();
-    morph($('ast-insp'), inspView(S, now));
-    if (S.stick) scroller.scrollTop = scroller.scrollHeight;
-    root.querySelector('.ast-jump').hidden = S.stick || !S.liveRun;
-  }
-  const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };
-  const draftCards = createDraftCards(S, schedule);
-  const reviewPanel = createReviewPanel({ router, bus, onClose: () => { if (S.alive) { void reviewCards.refresh(); refreshDrafts(); } } });
-  const reviewCards = createReviewCards(S, schedule, { bus, open: reviewPanel.open, onApplied: async () => {
-    invalidateQuestions(); await Promise.all([reloadData(), refreshSessions(), loadList()]);
-  } });
-  const permissions = createPermissions(S, { schedule, notify: message => toast(message, { kind: 'error' }), refresh: () => reviewCards.refresh() });
-  const refreshDrafts = ids => draftCards.refresh(ids);
-  const detectDraft = id => draftCards.detect(id, message => toast(message, { kind: 'error' }));
-  // 贴底跟随：只有用户自己往上滚才停止跟随；滚回底部恢复
-  const atBottom = () => scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 48;
-  const onUserScroll = () => requestAnimationFrame(() => { S.stick = atBottom(); root.querySelector('.ast-jump').hidden = S.stick || !S.liveRun; });
-  scroller.addEventListener('wheel', onUserScroll, { passive: true });
-  scroller.addEventListener('touchmove', onUserScroll, { passive: true });
-  scroller.addEventListener('keyup', onUserScroll);
-  const bump = () => { S.uiVer += 1; schedule(); };
-  const viewport = bindAssistantViewport(shell, () => $('ast-input'));
-  const { sizeInput, syncViewport } = viewport;
-  function setLive(run) {
-    const wasLive = !!S.liveRun;
-    S.liveRun = run && run.status !== 'done' ? run : null;
-    if (wasLive !== !!S.liveRun) setDraftActivity('assistant', !!S.liveRun);
-    clearInterval(ticker);
-    if (S.liveRun) ticker = setInterval(schedule, 250);
-    syncAssistantNav(document, { ...S.status, active: S.liveRun ? [{ status: S.liveRun.status }] : [] });
-  }
+let dock = null;
+let watchTimer = 0;
+let shellRouter = null;
+const onAssistantPage = () => shellRouter?.current?.() === 'assistant';
 
-  const { loadList, loadHistory, loadRunEvents } = createAssistantHistory(S, { schedule, paint, scroller });
-
-  async function load() {
-    const [st] = await Promise.all([loadList(), draftCards.loadMode()]);
-    const active = st?.active?.[0];
-    const target = active?.conversation_id || S.convId || S.convs[0]?.id || null;
-    if (target) await openConv(target); else schedule();
-  }
-  async function openConv(id) {
-    const request = ++S.convRequest;
-    S.attachmentGeneration += 1;
-    S.pendingFiles = 0;
-    S.longOpen.clear();
-    schedule();
-    const res = await get(`/api/agent/conversation?id=${encodeURIComponent(id)}&limit=20`);
-    if (!S.alive || request !== S.convRequest) return;
-    if (!res.ok) { toast(res.error?.message || '打开对话失败', { kind: 'error' }); return; }
-    S.attachmentGeneration += 1;
-    S.pendingFiles = 0;
-    S.attachments = [];
-    S.convId = id; S.railOpen = false; S.runSel = null; S.popOpen = false; S.stick = true;
-    permissions.adopt(res.data.conversation);
-    S.msgs = res.data.msgs;
-    S.items = historyItems(res.data.items);
-    S.historyMore = !!res.data.has_more; S.historyCursor = res.data.next_cursor || ''; S.historyBusy = false;
-    S.imageNo = 1 + S.items.flatMap(it => it.type === 'user' ? (it.images || []) : []).reduce((n, image) => Math.max(n, Number(String(image.ref || '').replace('IMG-', '')) || 0), 0);
-    const runs = S.items.filter(i => i.run).map(i => i.run);
-    S.lastRun = runs[runs.length - 1] || null;
-    const live = S.items.find(i => i.live);
-    setLive(live ? live.run : null);
-    if (live) follow(live.run);
-    schedule();
-    refreshDrafts(); void reviewCards.refresh();
-  }
-
-  async function follow(run) {
-    if (run.following) return;
-    run.following = true;
-    while (S.alive && run.status !== 'done') {
-      const res = await get(`/api/agent/events?run=${encodeURIComponent(run.id)}&after=${run.next}&limit=200&wait=20`, { timeout: 28000 });
-      if (!S.alive) return;
-      if (!res.ok) { await new Promise(r => setTimeout(r, 1500)); continue; }
-      for (const ev of res.data.events) {
-        applyEvent(run, ev);
-        if (ev.type === 'tool.end' && ev.data?.status === 'done') {
-          const step = run.byCall.get(ev.data.call_id);
-          const id = ['create_draft', 'commit_draft', 'update_draft'].includes(step?.name) ? ev.data.result?.draft_id : null;
-          if (id) publishDraftChange([id]);
-          if (step?.name === 'create_category') void loadTaxonomy();
-        }
-      }
-      run.next = res.data.next ?? run.next; run.eventsMore = !!res.data.has_more;
-      if (res.data.compacted && run.status !== 'done') applyEvent(run, { type: 'run.end', t: run.clock.t, data: { reason: 'interrupted' } });
-      schedule(); void reviewCards.refresh();
-    }
-    run.following = false;
-    refreshDrafts(); void reviewCards.refresh();
-    await finish(run);
-  }
-  async function finish(run) {
-    const displayed = () => S.alive && S.convId === run.conv;
-    if (displayed() && S.liveRun?.id === run.id) setLive(null);
-    if (displayed()) S.lastRun = run;
-    await loadList();
-    if (displayed()) S.msgs = S.convs.find(c => c.id === S.convId)?.msgs ?? S.msgs;
-    if (run.commits.length) {
-      const uids = new Set();
-      run.steps.forEach(s => { const a = s.args || {}; [a.uid, ...(a.uids || []), ...(a.items || []).map(i => i.uid)].filter(Boolean).forEach(u => uids.add(u)); });
-      invalidateQuestions([...uids]);
-      await Promise.all([reloadData(), refreshSessions()]);
-      toast(`助手写入了 ${run.commits.length} 条记录，可在这次回答下方整体撤销`, { kind: 'success' });
-    }
-    bump();
-  }
-  function notifyAttachment(message) { toast(message, { kind: 'error' }); }
-  async function addFiles(files) {
-    const list = [...(files || [])];
-    if (!list.length) return;
-    const generation = S.attachmentGeneration;
-    const accepted = list.slice(0, Math.max(0, MAX_ATTACHMENTS - S.attachments.length - S.pendingFiles));
-    if (accepted.length !== list.length) notifyAttachment('一次最多 6 张');
-    S.pendingFiles += accepted.length;
-    schedule();
-    for (const file of accepted) {
-      try {
-        const image = await prepareImageFile(file);
-        if (S.alive && generation === S.attachmentGeneration) S.attachments.push(image);
-      } catch (error) {
-        if (S.alive && generation === S.attachmentGeneration) notifyAttachment(error.message || '图片读取失败');
-      } finally {
-        if (S.alive && generation === S.attachmentGeneration) S.pendingFiles -= 1;
-      }
-    }
-    schedule();
-  }
-  async function send(text) {
-    if (S.permissionBusy) return false;
-    if (S.pendingFiles) { notifyAttachment('请等图片处理完成后发送'); return false; }
-    text = String(text || '').trim();
-    if (!text && !S.attachments.length) return;
-    const generation = S.attachmentGeneration;
-    const conversation = S.convId;
-    const attachments = S.attachments.slice();
-    if (attachments.length && !S.status?.faux) {
-      const config = await get('/api/config');
-      if (!S.alive || generation !== S.attachmentGeneration || conversation !== S.convId) return false;
-      if (!config.ok) { toast('无法检查图片模型配置', { kind: 'error' }); return false; }
-      const cfg = config.data || {};
-      if (!cfg.agent_vision && (!cfg.ai_base_url || !cfg.ai_api_key_configured || !(cfg.ai_model_extract || cfg.ai_model))) {
-        toast('转述模型未配置', { kind: 'error' });
-        return false;
-      }
-    }
-    if (!S.convId) {
-      const res = await post('/api/agent/conversation/create', {});
-      if (!S.alive || generation !== S.attachmentGeneration || conversation !== S.convId) return false;
-      if (!res.ok) { toast(res.error?.message || '新建对话失败', { kind: 'error' }); return; }
-      S.convId = res.data.conversation.id; S.items = []; S.msgs = 0;
-      permissions.adopt(res.data.conversation);
-    }
-    const body = { conversation_id: S.convId, text };
-    if (attachments.length) {
-      try { body.images = await Promise.all(attachments.map(image => imageValue(image.dataUrl, 'assistant'))); }
-      catch (error) { toast(error.message || '图片上传失败', { kind: 'error' }); return false; }
-      if (!S.alive || generation !== S.attachmentGeneration || S.convId !== body.conversation_id) return false;
-    }
-    const res = await post('/api/agent/message', body);
-    if (!S.alive || generation !== S.attachmentGeneration || S.convId !== body.conversation_id) return false;
-    if (!res.ok) { toast(res.error?.message || '发送失败', { kind: 'error' }); return false; }
-    const input = $('ast-input');
-    if (input) input.value = '';
-    S.inputValue = '';
-    S.attachmentGeneration += 1;
-    S.attachments = [];
-    if (res.data.steered) return true;
-    const run = newRun({ id: res.data.run_id, conversation_id: S.convId, model: S.status?.model });
-    const sent = { type: 'user', item_key: `user:${run.id}`, text, images: attachments.map((image, i) => ({ ...image, ref: `IMG-${S.imageNo + i}` })), at: new Date().toISOString() };
-    S.items.push(sent, { type: 'run', item_key: `run:${run.id}`, run });
-    S.imageNo += attachments.length;
-    S.msgs += 1;
-    setLive(run);
-    schedule();
-    S.stick = true;
-    follow(run);
-    loadList().then(schedule);
-    get(`/api/agent/conversation?id=${encodeURIComponent(S.convId)}`).then(detail => {
-      if (!S.alive || !detail.ok || S.convId !== run.conv) return;
-      const at = (detail.data.items || []).findIndex((it, i, all) => it.type === 'run' && it.run?.id === run.id && all[i - 1]?.type === 'user');
-      if (at > 0) {
-        sent.item_key = detail.data.items[at - 1].item_key || sent.item_key;
-        sent.images = detail.data.items[at - 1].images || sent.images;
-        S.imageNo = Math.max(S.imageNo, 1 + sent.images.reduce((n, image) => Math.max(n, Number(String(image.ref || '').replace('IMG-', '')) || 0), 0));
-        schedule();
-      }
-    });
-    return true;
-  }
-  const findStep = arg => {
-    const [runId, id] = String(arg).split('|');
-    const run = S.items.map(i => i.run).find(r => r && r.id === runId);
-    return { run, st: run && (run.byCall.get(id) || run.steps.find(s => s.id === id)) };
-  };
-  function gate(arg) { const { st } = findStep(arg); if (st) void reviewCards.open(st,
-    () => root.querySelector(`[data-action="assistant.gate"][data-arg="${CSS.escape(arg)}"]`)); }
-  async function undo(runId) {
-    const run = S.items.map(i => i.run).find(r => r && r.id === runId);
-    const res = await post('/api/agent/run/revert', { run_id: runId, dry_run: true });
-    if (!res.ok || !run) { toast(res.error?.message || '取不到撤销计划', { kind: 'error' }); return; }
-    const plan = res.data;
-    const blocked = !plan.ok;
-    const body = html`${plan.items.length ? html`<ol class="ast-undo-list">${plan.items.map(i => html`<li><code>${i.commit_id}</code><span>${i.undo}</span></li>`)}</ol>` : ''}
-      ${plan.conflicts.length ? html`<div class="ast-undo-hint is-error"><strong>不能整体撤销：</strong>之后又有写入碰过同样的题或 Session。<ul>${plan.conflicts.map(c => html`<li>${c.label}：${c.by_desc}${c.by_commit_id ? `（${c.by_commit_id}）` : ''}</li>`)}</ul></div>`
-        : html`<p class="ast-undo-hint">每条撤销另记一条 commit，原记录保留，可在历史页查到。</p>`}${plan.msg ? html`<p class="ast-note">${plan.msg}</p>` : ''}`;
-    await dialog({
-      title: blocked ? '这次运行不能撤销' : `撤销这次运行的 ${plan.items.length} 条写入？`, size: 'md', body, danger: !blocked,
-      okText: blocked ? '知道了' : '撤销', hideCancel: blocked,
-      onOk: async () => {
-        if (blocked) return true;
-        const out = await post('/api/agent/run/revert', { run_id: runId, dry_run: false });
-        if (!out.ok) { toast(out.error?.message || '撤销失败', { kind: 'error' }); return false; }
-        run.reverted = out.data.info; run.ver += 1;
-        await Promise.all([reloadData(), refreshSessions(), loadList()]);
-        invalidateQuestions();
-        toast(`已撤销 ${out.data.reverted.length} 条写入`, { kind: 'success' });
-        bump();
-        return true;
-      },
-    });
-  }
-  const unbindInteractions = bindAssistantInteractions(root, main, S, { send, addFiles, sizeInput, syncViewport, schedule });
-  const onDoc = event => { if (S.popOpen && !event.target.closest('.ast-pop, .ast-meter')) { S.popOpen = false; schedule(); } };
-  document.addEventListener('click', onDoc);
-  return {
-    S, load, schedule, bump, openConv, send, gate, undo, loadHistory, loadRunEvents, moreConversations: () => loadList(true),
-    async newConv() { S.attachmentGeneration += 1; S.pendingFiles = 0; S.attachments = []; schedule(); const res = await post('/api/agent/conversation/create', {}); if (res.ok && S.alive) { S.convs.unshift({ ...res.data.conversation, msgs: 0, writes: 0, snippet: '' }); await openConv(res.data.conversation.id); $('ast-input')?.focus(); } },
-    toggleStep(arg) { const k = String(arg); const { st } = findStep(k); const open = S.open.has(k) || ((st?.kind === 'think' || ['create_draft', 'update_draft', 'create_category', 'create_practice_card'].includes(st?.name) && st.status === 'done') && !S.closed.has(k)); if (open) { S.open.delete(k); S.closed.add(k); } else { S.open.add(k); S.closed.delete(k); } bump(); },
-    deny(arg) { const { st } = findStep(arg); if (st) void reviewCards.reject(st, message => toast(message, { kind: 'error' })); },
-    approve(arg) { const { st } = findStep(arg); if (st) void reviewCards.approve(st, message => toast(message, { kind: 'error' }), Number(String(arg).split('|')[2])); },
-    defer(arg) { const { st } = findStep(arg); if (st) void reviewCards.defer(st, message => toast(message, { kind: 'error' })); },
-    chooseMode(anchor) { void permissions.choose(anchor); },
-    syncMode: permissions.sync,
-    toggleReview(arg) { const { st } = findStep(arg); if (st) reviewCards.toggle(st); },
-    async stop() { if (S.liveRun) { const res = await post('/api/agent/abort', { run_id: S.liveRun.id }); if (!res.ok) toast(res.error?.message || '停止失败', { kind: 'error' }); } },
-    async copy(runId) { const run = S.items.map(i => i.run).find(r => r && r.id === runId); const text = run ? run.steps.filter(s => s.kind === 'text').map(s => s.src).join('\n\n') : ''; if (await copyText(text)) toast('已复制回答', { kind: 'success' }); },
-    select(runId) { S.runSel = runId; S.inspOpen = true; bump(); },
-    toggle(key) { S[key] = !S[key]; if (key === 'railOpen' && S.railOpen) S.inspOpen = false; if (key === 'inspOpen' && S.inspOpen) S.railOpen = false; schedule(); },
-    closeDrawers() { S.railOpen = false; S.inspOpen = false; schedule(); },
-    jump() { S.stick = true; scroller.scrollTop = scroller.scrollHeight; schedule(); },
-    openSession() { router?.go?.('schedule'); },
-    openPractice(id) { if (/^PC-[0-9a-f]{24}$/.test(String(id))) router?.go?.(`instant?practice=${encodeURIComponent(id)}`); },
-    removeImage(index) { S.attachments.splice(Number(index), 1); schedule(); },
-    clearImages() { S.attachmentGeneration += 1; S.pendingFiles = 0; S.attachments = []; schedule(); },
-    toggleLong(index) { const n = String(index); if (S.longOpen.has(n)) S.longOpen.delete(n); else S.longOpen.add(n); schedule(); },
-    toggleTrace(id) { if (S.traceClosed.has(id)) S.traceClosed.delete(id); else S.traceClosed.add(id); bump(); },
-    pickImages({ event }) { if (event?.type === 'click') { $('ast-image-picker')?.click(); return; } addFiles(event?.target?.files); if (event?.target) event.target.value = ''; },
-    openImage({ arg }) { openImageViewer(S.attachments.map((image, i) => ({ src: image.dataUrl, label: `待发送图片 ${i + 1}` })), Number(arg)); },
-    openSentImage(arg) { const [key, index] = String(arg).split('|'); const images = (S.items.find(item => item.item_key === key) || S.items[Number(key)])?.images || []; openImageViewer(images.map((image, i) => ({ src: imageSrc(image), label: image.ref || `图片 ${i + 1}` })), index); },
-    refreshDrafts,
-    refreshReviews: ids => reviewCards.refresh(ids),
-    detectDraft,
-    loadDraftMode: () => draftCards.loadMode(),
-    openDraft(id) { void reviewPanel.open(id, () => root.querySelector(`[data-action="assistant.openDraft"][data-arg="${CSS.escape(id)}"]`)); },
-    dispose() { S.alive = false; S.convRequest += 1; S.attachmentGeneration += 1; content?.classList.remove('is-assistant'); setDraftActivity('assistant', false); permissions.dispose(); draftCards.dispose(); reviewPanel.dispose(); reviewCards.dispose(); clearInterval(ticker); cancelAnimationFrame(frame); viewport.dispose(); unbindInteractions();  document.removeEventListener('click', onDoc); },
-    title: toolTitle,
-  };
+/** 控制器跟随外壳事件：数据刷新、草稿变化、助手配置、窗口回到前台。返回解绑函数。 */
+function wire(ctrl, bus) {
+  const offs = [bus?.on?.('data', () => ctrl.bump()), bus?.on?.('drafts:changed', payload => ctrl.refreshDrafts(payload?.ids)),
+    bus?.on?.('agent:config', () => ctrl.loadDraftMode())];
+  const focus = () => { if (!document.hidden) { ctrl.refreshDrafts(); ctrl.refreshReviews(); ctrl.syncMode(); } };
+  window.addEventListener('focus', focus);
+  document.addEventListener('visibilitychange', focus);
+  return () => { offs.forEach(off => off?.()); window.removeEventListener('focus', focus); document.removeEventListener('visibilitychange', focus); };
 }
+
+async function watchStatus(doc = document) {
+  clearTimeout(watchTimer);
+  const st = await syncAssistantNav(doc).catch(() => null);
+  if (st?.active?.length && !C) watchTimer = setTimeout(() => watchStatus(doc), 15000);
+}
+
+/** 打开 AI：在整页时交给整页控制器，否则打开侧栏；题目弹窗开着时先关掉（模态背景不可交互）。 */
+async function ask(text, { refs = [], send = false, fresh = false } = {}) {
+  if (modalOpen()) await closeModal();
+  if (topModal()) return false;
+  if (dock && !onAssistantPage()) return dock.open({ refs, text, send, fresh });
+  if (!C) return false;
+  if (fresh && text && send && (C.S.msgs || C.S.liveRun)) await C.newConv();
+  if (text && send) return C.send(text);
+  C.focusInput();
+  return true;
+}
+
+function toggleDock() {
+  if (!aiAvailable()) return false;
+  if (onAssistantPage()) { C?.focusInput(); return true; }
+  if (modalOpen()) { const uid = modalUid(); void ask('', { refs: uid ? [{ kind: 'question', id: uid }] : [] }); return true; }
+  if (topModal()) return false;
+  void dock?.toggle();
+  return true;
+}
+
+export function installAssistantDock({ router, bus, doc = document }) {
+  shellRouter = router;
+  dock = createDock({ doc, router, bus, attach(host, options) {
+    C?.dispose();
+    const ctrl = createController(host, { router, bus, ...options });
+    const unwire = wire(ctrl, bus);
+    const dispose = ctrl.dispose;
+    ctrl.dispose = () => { unwire(); dispose(); if (C === ctrl) C = null; };
+    C = ctrl;
+    ctrl.schedule();
+    return ctrl;
+  } });
+  registerKeys('global', { 'mod+j': { inInput: true, inDialog: true, handler: () => toggleDock() } });
+  registerAsk((text, options) => ask(text, options));
+  void watchStatus(doc);
+  bus?.on?.('agent:config', () => void watchStatus(doc));
+  return dock;
+}
+
 export const page = {
   id: 'assistant', title: 'AI 助手', workbench: true,
   mount(root, ctx = {}) {
-    C = createController(root, ctx);
-    C.schedule();
-    C.load();
-    const off = ctx.bus?.on?.('data', () => C?.bump());
-    const offDrafts = ctx.bus?.on?.('drafts:changed', payload => C?.refreshDrafts(payload?.ids));
-    const offConfig = ctx.bus?.on?.('agent:config', () => C?.loadDraftMode());
-    const focus = () => { if (!document.hidden) { C?.refreshDrafts(); C?.refreshReviews(); C?.syncMode(); } };
-    window.addEventListener('focus', focus);
-    document.addEventListener('visibilitychange', focus);
-    return () => { off?.(); offDrafts?.(); offConfig?.(); window.removeEventListener('focus', focus); document.removeEventListener('visibilitychange', focus); C?.dispose(); C = null; };
+    dock?.suspend();
+    const conv = new URLSearchParams(parseHash(window.location.hash)?.query || '').get('conv') || '';
+    const ctrl = createController(root, { ...ctx, conv, scope: '.content.is-assistant', onConv: id => dock?.remember(id) });
+    C = ctrl;
+    ctrl.schedule();
+    ctrl.load();
+    const unwire = wire(ctrl, ctx.bus);
+    return () => { unwire(); ctrl.dispose(); if (C === ctrl) C = null; root.replaceChildren(); void watchStatus(); };
   },
   actions: {
     moreConversations: () => C?.moreConversations(),
@@ -345,7 +94,7 @@ export const page = {
     loadRunEvents: async ({ arg }) => { await C?.loadRunEvents(arg); C?.refreshReviews(); },
     newConv: () => C?.newConv(),
     openConv: ({ arg }) => C?.openConv(arg),
-    send: () => C?.send(document.getElementById('ast-input')?.value),
+    send: () => C?.sendInput(),
     sug: ({ arg }) => C?.send(C.S.sugs[arg]?.text),
     stop: () => C?.stop(),
     toggleStep: ({ arg }) => C?.toggleStep(arg),
@@ -377,5 +126,9 @@ export const page = {
     clearImages: () => C?.clearImages(),
     toggleLong: ({ arg }) => C?.toggleLong(arg),
     toggleTrace: ({ arg }) => C?.toggleTrace(arg),
+    dock: () => toggleDock(),
+    dockClose: () => dock?.close(),
+    dockExpand: () => dock?.expand(),
+    dockDropRef: ({ arg }) => dock?.dropRef(arg),
   },
 };

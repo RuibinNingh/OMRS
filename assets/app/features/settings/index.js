@@ -5,6 +5,7 @@ import { view } from './view.js';
 import { createAppearance } from './appearance.js';
 import { createEntryBackground } from './entry-background.js';
 import { createAccess } from './access.js';
+import { createDevices } from './devices.js';
 import { createAi } from './ai.js';
 import { createAgent } from './agent.js';
 import { createStorage } from './storage.js';
@@ -22,6 +23,7 @@ let onKeys = null;
 let appearance = null;
 let entryBackground = null;
 let access = null;
+let devices = null;
 let ai = null;
 let agent = null;
 let storage = null;
@@ -69,6 +71,7 @@ export const page = {
     logExport = createLogExport(root);
     mcpKeys = createMcpKeys(root);
     access = createAccess(root, id => service?.restart(id));
+    devices = createDevices(root);
     ai = createAi(root);
     agent = createAgent(root, ctx.bus);
     storage = createStorage(root);
@@ -89,6 +92,7 @@ export const page = {
     };
     root.addEventListener('keydown', onKeys);
     access.load();
+    devices.load();
     entryBackground.load();
     ai.load();
     agent.load();
@@ -110,7 +114,8 @@ export const page = {
       boxdetect?.dispose(); boxdetect = null;
       zuoyebang?.dispose(); zuoyebang = null;
       logExport?.dispose(); logExport = null;
-      access?.dispose(); ai?.dispose(); agent?.dispose(); storage?.dispose(); tuning?.dispose(); service?.dispose(); mcpKeys?.dispose(); entryBackground?.dispose();
+      access?.dispose(); devices?.dispose(); devices = null; ai?.dispose(); agent?.dispose(); storage?.dispose(); tuning?.dispose(); service?.dispose(); mcpKeys?.dispose(); entryBackground?.dispose();
+      appearance?.dispose();
       root = null; onKeys = null; appearance = null; entryBackground = null; access = null; ai = null; agent = null; storage = null; tuning = null; service = null; mcpKeys = null;
     };
   },
@@ -144,6 +149,11 @@ export const page = {
     disablePin: () => access?.disablePin(),
     networkChanged: () => access?.networkChanged(),
     saveAccess: () => access?.saveAccess(),
+    devicesRefresh: () => devices?.load(),
+    deviceRename: ({ arg }) => devices?.rename(arg),
+    deviceRevoke: ({ arg }) => devices?.revoke(arg),
+    devicesRevokeOthers: () => devices?.revokeOthers(),
+    installApp: () => appearance?.install(),
     toggleKey: () => ai?.toggleKey(),
     clearKey: () => ai?.clearKey(),
     saveAi: () => ai?.save(),

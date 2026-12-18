@@ -18,12 +18,18 @@
 使用 `multipart/form-data` 保存入口锁屏背景。字段为 `mode`（`black-hole` / `custom`）、`style`（`gaussian-blur`）、`blur_px`（0–32）、可选 `asset_id`（复用已保存媒体）和可选 `file`（单个图片或视频）。服务端分块接收文件并按签名、声明 MIME、空文件和 200MB 上限校验；文件路径由服务端生成，拒绝 SVG、HTML、未知格式、路径穿越和类型不一致。选择黑洞不需要文件，切回黑洞会保留旧自定义文件但不会通过公共接口暴露。成功返回 `{status:"ok",entry_background}`；失败返回 400 `{status:"error",msg}`，配置和文件均保持原值。
 
 ### `POST /api/auth/login`、`/api/auth/logout`、`/api/auth/activity`
-远端登录提交 `{pin}`，成功设置 `HttpOnly; SameSite=Strict` 会话 Cookie；退出清除会话。真实用户操作按分钟节流调用 `activity` 刷新空闲时间。`GET /api/auth/session` 可在登录前查询 `{instance_id, remote, authenticated, lan_pin_exempt, pin_configured, warning_required}`；免 PIN 网段直连时 `remote=true`、`authenticated=true`、`lan_pin_exempt=true`。
+登录提交 `{pin, remember?}`，成功设置 `HttpOnly; SameSite=Strict` 会话 Cookie。`remember` 须为布尔 `true` 才建长期会话（锁屏入口默认勾选），Cookie `Max-Age` 为长期绝对上限（默认 90 天）；缺省或 false 为临时会话，`Max-Age` 12 小时。退出清除当前会话（长期会话同时从 `sessions.json` 删除）。真实用户操作按分钟节流调用 `activity` 刷新空闲时间并记录最近 IP。`GET /api/auth/session` 可在登录前查询 `{instance_id, remote, authenticated, lan_pin_exempt, pin_configured, session_active, remembered, warning_required}`；`session_active` 对本机请求同样解析 Cookie。免 PIN 网段直连时 `remote=true`、`authenticated=true`、`lan_pin_exempt=true`。
 
 `instance_id` 是每个服务进程启动时随机生成的 32 位十六进制串，同一进程内不变、重启后改变，只用于判断服务是否已换成新实例；它不是凭据，不能用于授权或会话校验。
 
 ### `POST /api/auth/pin`、`/api/auth/disable`、`/api/auth/warning-ack`
-`pin` 接受 `{pin, current_pin?, idle_minutes}`，新 PIN 为 4–12 位数字；只调空闲时间可省略 `pin`（尚未设置 PIN 时返回「请先设置 PIN」）。已设置 PIN 时，远端（含免 PIN 网段直连）修改须给正确的 `current_pin`，校验与登录共用每 IP 15 分钟 5 次的失败上限；尚未设置 PIN 时，免 PIN 网段设备可直接设置首个 PIN。更换 PIN 使全部远端会话失效；只改空闲时间不注销会话，新的空闲上限立即生效。停用 PIN 仅限本机且 `allow_external=false`。HTTP 提醒确认只记在当前会话。
+`pin` 接受 `{pin, current_pin?, idle_minutes, remember_idle_days?, remember_absolute_days?}`，新 PIN 为 4–12 位数字；长期登录闲置 7–90 天、绝对 30–365 天且闲置不超过绝对，省略沿用当前值；只调时长可省略 `pin`（尚未设置 PIN 时返回「请先设置 PIN」）。已设置 PIN 时，远端（含免 PIN 网段直连）修改须给正确的 `current_pin`，校验与登录共用每 IP 15 分钟 5 次的失败上限；尚未设置 PIN 时，免 PIN 网段设备可直接设置首个 PIN。更换 PIN 使全部远端会话失效；只改空闲时间不注销会话，新的空闲上限立即生效。停用 PIN 仅限本机且 `allow_external=false`。HTTP 提醒确认只记在当前会话。远端校验当前 PIN 成功且只改时长时，视同一次重新验证。
+
+### `GET /api/auth/devices`、`POST /api/auth/devices/revoke`、`/api/auth/devices/rename`
+列表返回 `{devices:[{id, device_name, remembered, issued, last_activity, last_ip, expires_at, current}], remember_idle_days, remember_absolute_days}`，时间为 Unix 秒，当前设备排第一。`revoke` 接受 `{id}` 或 `{others:true}`，返回 `{revoked, self_revoked}`；`rename` 接受 `{id, name}`（折叠空白、最多 40 字），返回 `{device_name}`。
+
+### `POST /api/auth/reauth`
+`{pin}`：远端会话距上次输入 PIN 满 12 小时后，敏感操作返回 403 `{status:"error", error:"reauth_required", code:"reauth_required", msg}`，前端弹 PIN 框后调用本接口再重放原请求。校验与登录共用失败计数，错误返回 400。受限操作：备份导出／导入／恢复、`GET /api/source/export`、`POST /api/mcp/keys`、改变 `allow_external` 或 `lan_pin_exempt_cidrs` 的 `POST /api/config`。没有会话（本机直连、免 PIN 网段）时返回 `{required:false}`。
 
 ### `POST /api/schedule`
 创建常规 Session：追加 `session.create` Ledger commit并发布SQL投影；CSV仅按需导出。
@@ -409,3 +415,7 @@ JSON引用元数据使用 `http_json_mib`（默认2MiB），声明超限即413�
 请求 `{session_id,signature}`，使用确认时的 `progress.signature`。同一写事务内检查计划为活动状态、已无待录或待确认条目且签名仍相同，再写入 `session.complete` 及处置快照。成功与已结单重试均返回 `{status:"ok",session}`。旧签名、仍有待办和暂停计划返回 409，可重读后重新确认。
 
 正式反馈尽量传 `entry_id` 与 `question_id`。批次按条目返回 `results[].status`、`entry_id` 和失败原因。有效行独立提交。历史回执优先于题目可用性和计划结束状态。正式计划的全部有效反馈齐备时，最后成功批次和自动完成共用写事务。有跳过或不可录时，活动计划由用户显式结单。
+
+## 助手消息的页面上下文
+
+`POST /api/agent/message` 在 `{conversation_id, text, images?}` 之外接受可选 `context: {page, refs:[{kind, id}]}`（kind 白名单 question / session / zuoyebang_render / filter，id 单行 1–200 字，最多 20 条），不合格返回 400。服务端只把它作为本条消息的结构化前缀交给模型，不自动展开正文；会话读取接口在发起消息条目上原样返回 `context`。完整语义见 `AI/agent.md`「页面上下文」。

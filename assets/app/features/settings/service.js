@@ -1,5 +1,5 @@
 /** 服务与运行：状态、重启就绪确认、脱敏源码导出。 */
-import { get, post } from '../../core/api.js';
+import { fetchWithReauth, get, post } from '../../core/api.js';
 import { downloadResponse } from '../../core/download.js';
 
 export const RESTART_READY_TIMEOUT_MS = 90_000;
@@ -96,7 +96,7 @@ export function createService(root) {
     exporting = true;
     note('svc-source-status', '正在生成脱敏源码包…', 'busy');
     try {
-      const response = await fetch('/api/source/export', { credentials: 'same-origin' });
+      const response = await fetchWithReauth('/api/source/export');
       if (!response.ok) {
         let message = '下载脱敏源码失败';
         try { message = (await response.json()).msg || message; } catch { /* 非 JSON 错误体 */ }

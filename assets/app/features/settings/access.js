@@ -2,7 +2,7 @@ import { configSavedStatus } from '../../core/config-status.js';
 /** 访问与安全：访问概览、局域网范围、PIN 和远程登出。 */
 import { get, post } from '../../core/api.js';
 import { confirm } from '../../ui/dialog.js';
-import { describeAccess, networkNeedsRestart, parseLanCidrs, pinControlState } from './state.js';
+import { describeAccess, networkNeedsRestart, parseLanCidrs, pinControlState, rememberPolicyError } from './state.js';
 
 export function createAccess(root, restart) {
   const el = id => root.querySelector(`#${id}`);
@@ -62,6 +62,8 @@ export function createAccess(root, restart) {
       if (el('st-lan-pin-exempt-cidrs')) el('st-lan-pin-exempt-cidrs').value =
         (Array.isArray(state.cfg.lan_pin_exempt_cidrs) ? state.cfg.lan_pin_exempt_cidrs : []).join(', ');
       if (el('st-pin-idle')) el('st-pin-idle').value = Number(state.cfg.idle_minutes) || 30;
+      if (el('st-remember-idle')) el('st-remember-idle').value = Number(state.cfg.remember_idle_days) || 30;
+      if (el('st-remember-absolute')) el('st-remember-absolute').value = Number(state.cfg.remember_absolute_days) || 90;
     }
     render();
     if (!cfg.ok) note('st-pin-action-status', `无法读取配置：${cfg.error?.message || '未知错误'}`, 'danger');
@@ -98,22 +100,27 @@ export function createAccess(root, restart) {
     const pin = value('st-pin-new');
     const current = value('st-pin-current');
     const idle = Number(el('st-pin-idle')?.value);
+    const rememberIdle = Number(el('st-remember-idle')?.value);
+    const rememberAbsolute = Number(el('st-remember-absolute')?.value);
     const controls = pinControlState(state);
     const fail = text => note('st-pin-action-status', text, 'danger');
     if (pin && !/^\d{4,12}$/.test(pin)) return fail('PIN 必须是 4 到 12 位数字。');
     if (!Number.isInteger(idle) || idle < 5 || idle > 240) return fail('空闲时间须为 5 到 240 之间的整数分钟。');
+    const policy = rememberPolicyError(rememberIdle, rememberAbsolute);
+    if (policy) return fail(policy);
     if (!pin && !controls.configured) return fail('请先输入要设置的 PIN。');
     if (controls.needCurrent && !current) return fail('从其他设备修改时，请先输入当前 PIN。');
     busy = true;
     note('st-pin-action-status', '正在保存…', 'busy');
-    const result = await post('/api/auth/pin', { pin, current_pin: current, idle_minutes: idle });
+    const result = await post('/api/auth/pin', { pin, current_pin: current, idle_minutes: idle,
+      remember_idle_days: rememberIdle, remember_absolute_days: rememberAbsolute });
     busy = false;
     if (!alive) return;
     if (!result.ok) return fail(`保存失败：${result.error?.message || '未知错误'}`);
     if (el('st-pin-new')) el('st-pin-new').value = '';
     if (el('st-pin-current')) el('st-pin-current').value = '';
     if (pin && controls.showLogout) { location.assign('/login'); return; }
-    const done = !pin ? `空闲时间已改为 ${idle} 分钟。`
+    const done = !pin ? `已保存：临时登录空闲 ${idle} 分钟，记住的设备 ${rememberIdle} 天不用需重新登录、最长 ${rememberAbsolute} 天。`
       : controls.configured ? 'PIN 已更换，所有远端设备需要重新登录。' : 'PIN 已设置。';
     await load();
     note('st-pin-action-status', done, 'success');

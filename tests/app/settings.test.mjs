@@ -295,7 +295,7 @@ function response(status, body) {
   };
 }
 
-function makeSandbox(fetchImpl, pathname = '/') {
+function makeSandbox(fetchImpl, pathname = '/', search = '') {
   const listeners = [];
   const elements = {};
   const element = id => (elements[id] ||= {
@@ -305,7 +305,7 @@ function makeSandbox(fetchImpl, pathname = '/') {
   });
   const sandbox = {
     listeners, elements, assigned: [],
-    console, Promise, JSON, Date, Math, Error, Number, Object, Set, Map, Intl, FormData: class { append() {} },
+    console, Promise, JSON, Date, Math, Error, Number, Object, Set, Map, Intl, URL, URLSearchParams, FormData: class { append() {} },
     setTimeout, clearTimeout, setInterval, clearInterval,
     fetch: fetchImpl,
     localStorage: { getItem: () => null, setItem() {} },
@@ -319,7 +319,7 @@ function makeSandbox(fetchImpl, pathname = '/') {
     },
   };
   sandbox.location = {
-    pathname, search: '', hash: '',
+    pathname, search, hash: '',
     assign: url => sandbox.assigned.push(url),
   };
   sandbox.window = sandbox;
@@ -387,4 +387,22 @@ test('/m：上传返回 401 时停止后续上传并跳转登录', async () => {
   await input.onchange({ target: { files: [{ name: 'a.png' }, { name: 'b.png' }], value: 'x' } });
   assert.equal(uploads, 1, '401 后不应继续上传剩余文件');
   assert.deepEqual(sb.assigned, ['/login?next=%2Fm']);
+});
+
+test('/m：系统分享没有送达或没有图片时给出说明；登录跳转保留 shared 参数', async () => {
+  for (const [search, pattern] of [['?shared=unavailable', /HTTPS/], ['?shared=empty', /没有图片/]]) {
+    const sb = makeSandbox(async url => (url === '/api/auth/session'
+      ? response(200, { status: 'ok', remote: false, authenticated: true })
+      : response(200, { status: 'ok', version: 'v' })), '/m', search);
+    vm.runInContext(mobileScript(), sb, { filename: 'inbox_mobile.html' });
+    await flush();
+    assert.equal(sb.elements.share.hidden, false);
+    assert.match(sb.elements.share.textContent, pattern);
+  }
+  const sb = makeSandbox(async url => (url === '/api/auth/session'
+    ? response(200, { status: 'ok', remote: true, authenticated: false })
+    : response(401, { status: 'error', msg: '请先输入 PIN 登录' })), '/m', '?shared=abc123def456');
+  vm.runInContext(mobileScript(), sb, { filename: 'inbox_mobile.html' });
+  await flush();
+  assert.deepEqual(sb.assigned, ['/login?next=%2Fm%3Fshared%3Dabc123def456']);
 });

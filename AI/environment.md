@@ -79,7 +79,8 @@ python3 tests/check_ui.py          # 前端纪律与旧代码棘轮，见 AI/fro
 python3 tests/check_contrast.py    # 设计 token 对比度
 python3 tests/app/run_browser.py   # ui 组件浏览器单测（需 playwright）；--shots DIR 另存 gallery 截图
 python3 tests/e2e/ui_bridge.py     # 过渡桥主路径 E2E：自建 fixture Vault 与隔离实例
-python3 tests/e2e/shell_router.py  # 路由、刷新停留、前进后退、外壳与 304 的 E2E（同上）
+python3 tests/e2e/shell_router.py  # 路由、刷新停留、前进后退、外壳（两级导航、手机底栏）与 304 的 E2E（同上）
+python3 tests/e2e/ai_dock.py       # AI 侧栏、命令面板、就地 AI 动作与手机底栏（假模型；OMRS_PREVIEW_DIR 存截图）
 python3 tests/e2e/instant.py       # 即时练习主路径与审计（同上）
 python3 tests/e2e/feedback.py      # 反馈录入主路径、导入与审计（同上）
 python3 tests/e2e/questions.py     # 题目库主路径（筛选 / 视图 / 键盘 / 批量 / 视图预设 / 旧入口）、题目弹窗（焦点、叠加浮层、Markdown 编辑器）、D4 与审计（同上）
@@ -219,25 +220,9 @@ AI 草稿的开发与浏览器测试使用独立 Git 工作树，服务仍从临
 
 视觉工具支持 `--pages trainpanel`，基线与当前都直接打开独立 `/train`，与主站路由区分。评测详情由面板E2E另行以假记录覆盖桌面/手机与浅深主题。
 
-## 本机检测生产服务
+## 检测服务运维
 
-`omrs-boxdetect.service` 与主服务分开，开机自启、失败 3 秒后重启，使用训练 venv 的 onnxruntime，在同仓发布别名的 services/boxdetect 执行 `-m boxdetect_service serve`；只监听 127.0.0.1:18766。受管模型入口为 `/root/omrs-train/managed/active`；当前实际在线 `v2-20260929-b`，SHA-256 为 `f62581b7c28353d5d7799973018a6986e706cd7dcf4fb43ccd10972be4a4c7c3`，输入 640、置信度 0.1，独立内容验收状态为 missing。服务启动加载一次，不热加载训练目录的 current；主服务本次发布没有切换此模型。
-
-资源限制：ORT内部3线程、systemd CPUQuota=200%、MemoryHigh=512M、MemoryMax=1G、Nice=10。`systemctl status omrs-boxdetect.service`查状态，`journalctl -u omrs-boxdetect.service`查错误；`systemctl start/stop/restart omrs-boxdetect.service`会影响线上框选，仅在获得授权后操作。主应用提供方保持local_http，独立连接为http://127.0.0.1:18766并保存主站Key，旧URL配置保持但不再用于新协议；浏览器仅连接主站 `/boxdetect/`，不需Nginx增加路由。
-
-检测unit额外传入 `--data-dir /var/lib/omrs-boxdetect --models-dir /root/omrs-train/managed/snapshots`，StateDirectoryMode=0700、ReadWritePaths仅该私有目录；没有启用legacy-loopback，旧匿名接口返回401。允许外部调用的开关持久化在框选库，unit不强制覆盖；通过既有HTTPS调用仍需Key，内部监听保持127.0.0.1。仓库 `deploy/boxdetect.service` 同样要求显式私有目录，避免ProtectSystem/ProtectHome使默认家目录状态不可写。
-
-三服务代码回退恢复本次源码别名及必要检测unit，执行daemon-reload后按原服务状态启动；受管模型指针独立保持，不随代码回退切换。保留最新Vault、框选私有库、Key与独立连接，不能用旧备份覆盖新增题目或历史；候选的内容验收状态仍须在服务操作历史中核对。
-
-## 受管检测服务安装与验证
-
-安装登记、初始化映射及unit调整步骤见tools/boxdetect/README.md；未登记实例不提供控制能力。候选预检使用systemd-run独立临时单元，MemoryMax=768M、RuntimeMaxSec=30、CPUQuota=200%；结束后清理临时单元，主程序不导入训练框架。要求有效可用内存至少2GiB，并与training.lock互斥。
-
-隔离门禁：`env -u OMRS_SYSTEMD_SERVICE python3 -m unittest tests.test_traincontrol -q`；`env -u OMRS_SYSTEMD_SERVICE python3 tests/e2e/traincontrol.py`。浏览器脚本只注入测试后端，不操作生产unit。正式服务仍限1GiB，登记精确绑定真实Vault，避免隔离实例继承环境误操作。
-
-部署登记使用 `OMRS_BOXDETECT_CONTROL=/etc/omrs-boxdetect-control.json`精确绑定固定unit、Vault与端口；当前生产 `/train`只提供实验和内容复核，设置保留固定进程启停，独立面板拥有模型状态。新版连接已启用，旧模型控制器停用；原managed/active、state.json及其revision保持，不由新的进程重启控制修改。后续生产变更仍须用户授权。
-
-框选流程视觉对比使用 `python3 tests/visual/run.py --ref <基线> --pages create --create-stage process`，会在临时 fixture 中放入一张合成题图与题目／答案两个待提取框，基线和当前使用完全相同的数据；提取结果态由录入 E2E 的四档截图及审计覆盖。
+本机检测生产服务 `omrs-boxdetect.service` 的资源限制、私有目录与三服务回退，以及受管检测服务的安装登记、候选预检与隔离门禁，见 `AI/environment/boxdetect-service.md`。
 
 ## MCP 隔离验收
 
@@ -278,7 +263,7 @@ MCP 扩展闭环由 tests/e2e/mcp_expansion.py 启动真实临时 Web/MCP 服务
 
 `env -u OMRS_SYSTEMD_SERVICE -u OMRS_BOXDETECT_CONTROL python3 -m unittest tests.test_question_update tests.test_backup_recovery` 全部使用临时 Vault。题目专项以真实独立 Python 进程在文件替换与 Ledger 提交窗口调用 `os._exit`，验证链头、稳定身份、精确 inode 所有权和同事务回执；没有生产服务或真实数据替身。无法证明无后续事实时正常启动拒绝继续，保留 `.omrs-maintenance/question-updates/`；只读 `content-audit` / `content-recover` 也不抢先执行恢复。
 
-正常 CLI 顺序为目录交换恢复、正式题目写入恢复、配置和逐卡回执、扫描与正文回填、统一审核初始化、助手中断恢复，最后启动工作区扫描及 HTTP 监听。全库备份在捕获前复用同一题目 journal 收束；整库恢复使当前库和备份中的未终结审核许可失效。具体文件、事实和旧世代规则见 `AI/ledger.md` 与 `AI/backup.md`。
+正常 CLI 顺序为目录交换恢复、正式题目写入恢复、配置和逐卡回执、扫描与正文回填、统一审核初始化、助手中断恢复，最后启动工作区扫描及 HTTP 监听。全库备份在捕获前复用同一题目 journal 收束；整库恢复使当前库和备份中的未终结审核许可失效。备份清单不含 `.omrs/sessions.json`，隔离实例里登录过的「记住此设备」会话不会随备份带到别处；`tests/e2e/pwa_login.py` 改写该文件模拟二次验证过期后重启同一端口。具体文件、事实和旧世代规则见 `AI/ledger.md` 与 `AI/backup.md`。
 
 ## 标记整理批次
 

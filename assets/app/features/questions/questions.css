@@ -198,7 +198,7 @@
 .qlb-warn { color: var(--danger); font-weight: var(--weight-semibold); }
 
 /* ── 批量条 ── */
-.qlb-batch { position: fixed; bottom: var(--sp-6); left: 50%; z-index: var(--z-sticky); display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-2); border-radius: var(--r-lg); background: var(--surface-1); box-shadow: var(--elev-3); transform: translateX(-50%); white-space: nowrap; }
+.qlb-batch { position: fixed; bottom: calc(var(--sp-6) + var(--bottom-safe)); left: 50%; z-index: var(--z-sticky); display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-2); border-radius: var(--r-lg); background: var(--surface-1); box-shadow: var(--elev-3); transform: translateX(-50%); white-space: nowrap; }
 .qlb-batch__count { display: inline-flex; align-items: center; gap: var(--sp-1); margin-right: var(--sp-1); color: var(--fg-1); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 .qlb-batch .ui-kbd { margin-left: var(--sp-1); }
 .qlb-batch__sep { align-self: stretch; width: 1px; background: var(--border-2); }
@@ -262,7 +262,7 @@
   .qlb-gallery:not([data-detail]) .qlb-gcard { height: 176px; gap: var(--sp-1); padding: var(--sp-2); }
   .qlb-gcard__preview .q-md[data-clamp] { -webkit-line-clamp: 3; }
   .qlb-gcard__preview .q-md img { max-height: 3em; }
-  .qlb-batch { right: var(--sp-3); bottom: var(--sp-3); left: var(--sp-3); flex-wrap: wrap; justify-content: center; transform: none; white-space: normal; }
+  .qlb-batch { right: var(--sp-3); bottom: calc(var(--sp-3) + var(--bottom-safe)); left: var(--sp-3); flex-wrap: wrap; justify-content: center; transform: none; white-space: normal; }
 }
 
 @media (hover: hover) and (pointer: fine) {

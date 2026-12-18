@@ -14,4 +14,4 @@
 .ui-toast.is-leaving { animation: ui-toast-out var(--dur-2) var(--ease-in-out) forwards; }
 .ui-toast.is-bump { animation: ui-bump var(--dur-2) var(--ease-out); }
 .ui-toast.is-static { animation: none; }
-@media (max-width: 760px) { .ui-toaster { inset: auto var(--sp-3) var(--sp-3) var(--sp-3); width: auto; } }
+@media (max-width: 760px) { .ui-toaster { inset: auto var(--sp-3) calc(var(--sp-3) + var(--bottom-safe)) var(--sp-3); width: auto; } }
