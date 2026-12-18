@@ -128,7 +128,7 @@ AI/plans/<计划名>/
 
 | 计划 | 状态 | 说明 |
 |---|---|---|
-| `ai-entry-only/` | v3.0.0 仓库完成，生产 H1–H4 待授权 | 录入只留AI录入与快速录入；下线收件箱、训练、标注与框选服务；作业帮只连官方服务、网关移出仓库；生产无用图片清理；执行者Codex／Hermes完整模式，见progress.md |
+| `ai-entry-only/` | 已部署 v3.0.0，H1–H4 完成 | 录入只留AI录入与快速录入；下线收件箱、训练、标注与框选服务；作业帮只连官方服务、网关移出仓库；生产无用图片清理；执行者Codex／Hermes完整模式，见progress.md |
 | `ux-pwa-redesign/` | P1–P4 已部署 v2.20.0，Android 真机验收待用户 | 长期登录、PWA、作业帮原生搜题、AI 侧栏与导航重组、手机底部导航；见 progress.md |
 | `mastery-value/` | 已交付并推送，生产已升级v2.18.1 | 恢复掌握度、池内基础价值与三页改版；原验收及后续发布事实见 progress.md |
 | `adaptive-schedule/` | 已发布 v2.17.0 并推送 GitHub | 双层调度：记忆层与执行层、今日推荐页面与全站回忆口径；执行者Codex完整模式，见progress.md |
