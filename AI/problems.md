@@ -19,9 +19,21 @@
 
 `omrs/problem_progress.py`在读取时派生进度，不写problems.db、Ledger或学习状态，也不改问题状态和revision。计入题是关联题中未归档且未停用的题，按`question_projection`的当前标签判断击杀；进度为`killed/total`，total为0时没有进度。计入题全部击杀即`suspected_resolved`，只是显示标记，任一题被降级后下次读取即取消，状态仍由网页或经审核的AI修改。
 
-重要程度只对未疑似解决、且状态不是已解决或搁置的问题给出：`wrong_30d`为计入题在上海业务日近30天（含今天）的有效答错次数，取自`history_projection`，撤销或修正的反馈由完整重放排除。`wrong_30d≥3`或未击杀题≥5为high，否则`wrong_30d≥1`或未击杀题≥2为medium，其余为low；无计入题时为low。阈值是模块常量。
+### 重要程度
 
-`search`每项、`get`及图谱问题都带`progress:{killed,total,suspected_resolved,wrong_30d,importance}`，已解决、搁置或疑似解决时importance为null；`get`的questions每项另带killed。一次读取用分块IN查询取整页关联题的投影与答错计数，不逐题查询。
+只对未疑似解决、且状态不是已解决或搁置的问题给出0–100的`score`与档位。作答取计入题在上海业务日近90天（含今天）的有效记录（`history_projection`，撤销或修正的反馈由完整重放排除），每次作答权重`w=0.5^(距今天数/14)`；答错计1次错，答对但低于活动配置`high_score_threshold`（磨合中）计0.4次错，高分答对计0。
+
+- `E=Σw·错`为衰减错误量，`N=Σw`为衰减作答量；平滑错误率`(E+1)/(N+4)`，无作答时为25%。
+- 近期错误量`1−e^(−E/1.5)`，同一问题连续答错时快速饱和。
+- 未击杀占比`(total−killed)/total`，无计入题时为0。
+- `score=round(100×(0.4×错误率+0.4×错误量+0.2×未击杀占比))`；任一未击杀计入题的`wrong_streak`达到`leech_fail_threshold`（顽固题）时至少60。
+- ≥60为high（重要），≥35为medium（关注），其余low（一般）。新建、全未作答的问题为30分（一般）；一道题昨天刚答错约55分（关注）；一周内答错三次约75分（重要）。
+
+权重、先验与分档是模块常量，高分与顽固阈值随活动配置。`wrong_30d`（近30天答错次数）继续返回供兼容，不参与评分。
+
+### 读取契约
+
+`search`每项、`get`及图谱问题都带`progress:{killed,total,suspected_resolved,wrong_30d,score,importance}`，已解决、搁置或疑似解决时score与importance为null；`get`的questions每项另带killed。一次读取用分块IN查询取整页关联题的投影、`wrong_streak`与近90天作答，不逐题查询。
 
 ## 存储与事务
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tone, progressText } from '../../assets/app/domain/problems.js';
-import { layout } from '../../assets/app/features/problems/graph-layout.js';
+import { tone, progressText, importanceText } from '../../assets/app/domain/problems.js';
+import { layout, simulation, advance, focus, bloomStart, bloomAt, DRAG_ALPHA } from '../../assets/app/features/problems/graph-layout.js';
 import { zoomAt, neighbors, ZOOM_MAX } from '../../assets/app/features/problems/graph-control.js';
 
 const { visibleGraph, graphView } = await import('../../assets/app/features/problems/graph-view.js');
@@ -42,6 +42,47 @@ test('布局确定且与输入顺序无关，问题节点互不重叠，任意�
   }
   for (const n of nodes) assert.ok(n.x - n.r >= a.bounds.x && n.y - n.r >= a.bounds.y && n.x + n.r <= a.bounds.x + a.bounds.w && n.y + n.r <= a.bounds.y + a.bounds.h);
   assert.deepEqual(layout([], [], []).nodes.size, 0);
+});
+
+test('重要程度文案带分数，疑似解决与已结束没有分数', () => {
+  assert.equal(importanceText({ progress: { ...progress(1, 3, 'high'), score: 72 } }), '重要 · 72分');
+  assert.equal(importanceText({ progress: { ...progress(3, 3), score: null } }), '');
+  assert.equal(importanceText({ progress: progress(1, 3) }), '');
+});
+
+test('实时模拟：拖住问题，关联题跟随，远处节点几乎不动，松手后冷却停止', () => {
+  const g = sample();
+  const placed = layout(g.problems, g.questions, g.links);
+  const sim = simulation(placed.nodes, g.links);
+  const before = new Map(sim.nodes.map(n => [n.id, { x: n.x, y: n.y }]));
+  const held = sim.byId.get('PRB-00');
+  const own = g.links.filter(([p]) => p === 'PRB-00').map(([, q]) => q);
+  const solo = own.find(q => g.links.filter(([, x]) => x === q).length === 1);
+  const far = sim.nodes.reduce((best, n) => (Math.hypot(n.x - held.x, n.y - held.y) > Math.hypot(best.x - held.x, best.y - held.y) ? n : best));
+  focus(sim, held);
+  held.fx = held.x + 150; held.fy = held.y;
+  sim.alphaTarget = DRAG_ALPHA; sim.alpha = 0.1;
+  for (let i = 0; i < 90; i++) assert.equal(advance(sim), true);
+  const moved = id => Math.hypot(sim.byId.get(id).x - before.get(id).x, sim.byId.get(id).y - before.get(id).y);
+  assert.equal(held.x, before.get('PRB-00').x + 150);
+  assert.ok(moved(solo) > 60, `独占的关联题应跟随，实际 ${moved(solo)}`);
+  assert.ok(moved(far.id) < 5, `远处节点应基本不动，实际 ${moved(far.id)}`);
+  held.fx = null; held.fy = null; sim.alphaTarget = 0;
+  let frames = 0;
+  while (advance(sim)) frames++;
+  assert.ok(frames > 10 && frames < 200, `冷却帧数 ${frames}`);
+});
+
+test('绽放从中心收拢处出发，结束时精确落回布局位置', () => {
+  const g = sample();
+  const placed = layout(g.problems, g.questions, g.links);
+  const target = new Map([...placed.nodes].map(([id, n]) => [id, { x: n.x, y: n.y }]));
+  const sim = simulation(placed.nodes, g.links);
+  bloomStart(sim, { x: 0, y: 0 });
+  assert.ok(sim.nodes.every(n => Math.hypot(n.x, n.y) <= Math.hypot(target.get(n.id).x, target.get(n.id).y) * 0.25 + 1e-9));
+  assert.equal(bloomAt(sim, 0.5), true);
+  assert.equal(bloomAt(sim, 1), false);
+  for (const n of sim.nodes) assert.deepEqual({ x: n.x, y: n.y }, target.get(n.id));
 });
 
 test('图例过滤隐藏问题，只连着被隐藏问题的题目一并隐藏，共享题保留', () => {

@@ -12,9 +12,10 @@ import { confirm, prompt } from '../../ui/dialog.js';
 export const page = {
   id: 'problems', title: '问题', workbench: true,
   mount(root, ctx) {
-    let alive = true, timer = null;
+    let alive = true, timer = null, graph = null;
     const model = createWorkspace(s => {
       morph(root, view(s));
+      graph?.sync();
       const box = root.querySelector('[data-prb-check-all]');
       if (box) box.indeterminate = s.items.some(p => s.chosen.has(p.id)) && !s.items.every(p => s.chosen.has(p.id));
     });
@@ -192,14 +193,14 @@ export const page = {
       'mod+enter': { inInput: true, handler: () => { if (!s.draft || s.detail?.deleted_at) return false; run(acts.save); } },
     });
     const offGuard = ctx?.router.setLeaveGuard(guard);
-    const offGraph = attachGraph(root, s, { links: () => (s.graph ? visibleGraph(s.graph, s.hidden).links : []) });
+    graph = attachGraph(root, s, { links: () => (s.graph ? visibleGraph(s.graph, s.hidden).links : []) });
     const beforeUnload = e => { if (model.dirty()) { e.preventDefault(); e.returnValue = ''; } };
     const listeners = { click, input, change: e => run(change, e), paste: e => run(paste, e), dragover, drop: e => run(drop, e), compositionend: input };
     for (const [name, fn] of Object.entries(listeners)) root.addEventListener(name, fn);
     window.addEventListener('beforeunload', beforeUnload);
     model.emit(); reload();
     return () => {
-      alive = false; clearTimeout(timer); model.dispose(); offKeys(); offGuard?.(); offGraph();
+      alive = false; clearTimeout(timer); model.dispose(); offKeys(); offGuard?.(); graph.dispose();
       window.removeEventListener('beforeunload', beforeUnload);
       for (const [name, fn] of Object.entries(listeners)) root.removeEventListener(name, fn);
     };

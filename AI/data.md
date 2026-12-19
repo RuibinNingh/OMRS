@@ -351,7 +351,7 @@ SQLite `active_config` 是完整运行时事实源，`config.json` 是镜像和�
 
 `错题/.omrs/problems.db`保存问题、错因身份索引、审计、幂等回执和调度默认，`错题/.omrs/problem-assets/`保存内容寻址附件。错因当前正文统一保存在原题Markdown，不保留第二份可编辑数据库正文；其正文变化进入Ledger的内容历史，不产生作答或改变学习状态。正式Session的首页提醒字节与摘要原子包含在session.create事实中；详见`AI/problems.md`、`AI/data/storage.md`。
 
-击杀进度、疑似解决和重要程度均为读时派生，不新增字段或表，schema仍为1；口径见`AI/problems.md`。
+击杀进度、疑似解决和重要程度（含0–100分数）均为读时派生，只读`question_projection`、`mastery_projection`与近90天`history_projection`，不新增字段或表，schema仍为1；口径见`AI/problems.md`。
 
 问题对象的可选deleted_at标记回收站，缺失或空值表示正常问题，恢复只清空该标记；schema仍为1。批量管理沿用同一SQLite事务、CAS和receipts，逐项事件保存移入回收站、恢复或状态变化。问题、材料links、附件及独立错因均保留，全库备份按原problems.db边界包含回收站；既有错因修订或再次发生可保留历史关联，不重开已删除问题。
 

@@ -32,6 +32,11 @@ export function tone(p) {
   if (p.progress?.suspected_resolved) return 'suspect';
   return tones[p.progress?.importance] ? p.progress.importance : 'low';
 }
+/** 重要程度文案：服务端按近 90 天作答算出 0–100 分；疑似解决、已解决、搁置时没有分数。 */
+export function importanceText(p) {
+  const g = p.progress;
+  return g && g.score != null && tones[g.importance] ? `${tones[g.importance]} · ${g.score}分` : '';
+}
 /** 进度文案：计入题只含未归档、未停用的关联题。 */
 export function progressText(p) {
   const g = p.progress;

@@ -1,4 +1,4 @@
-/* 问题图谱：节点颜色只取 --prb-* token；图例兼作颜色过滤；进度徽标与列表共用色点。 */
+/* 问题图谱：节点颜色只取 --prb-* token；图例兼作颜色过滤；进度徽标与列表共用色点；节点可拖拽，位置由 graph-motion.js 逐帧写入。 */
 .prb-page-actions .ui-segmented { flex:none; }
 .prb-tone-dot { width:8px; height:8px; border-radius:var(--r-pill); background:var(--prb-low); flex:none; }
 [data-tone="high"] > .prb-tone-dot { background:var(--prb-high); }
@@ -15,7 +15,7 @@
 .prb-legend-item:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
 .prb-graph-stage { position:relative; flex:1; min-height:320px; overflow:hidden; border-top:1px solid var(--border-1); background:var(--surface-0); }
 .prb-graph-svg { display:block; width:100%; height:100%; touch-action:none; user-select:none; cursor:grab; }
-.prb-graph-svg.is-panning { cursor:grabbing; }
+.prb-graph-svg:is(.is-panning,.is-dragging),.prb-graph-svg.is-dragging :is(.prb-pn,.prb-qn) { cursor:grabbing; }
 .prb-edges line { stroke:var(--prb-edge); stroke-width:1.2; vector-effect:non-scaling-stroke; transition:opacity var(--dur-1) var(--ease-out); }
 .prb-edges line.is-near { stroke:var(--prb-edge-hot); stroke-width:2; }
 .prb-pn,.prb-qn { cursor:pointer; outline:none; transition:opacity var(--dur-1) var(--ease-out); }
@@ -25,6 +25,9 @@
 .prb-pn[data-tone="suspect"] circle { fill:var(--prb-suspect-fill); stroke:var(--prb-suspect); }
 .prb-pn[data-tone="quiet"] circle { fill:var(--prb-quiet-fill); stroke:var(--prb-quiet); stroke-dasharray:3 3; }
 .prb-pn.is-selected circle { stroke-width:4; }
+.prb-pn > circle,.prb-qdot { transform-box:fill-box; transform-origin:center; transition:transform var(--dur-1) var(--ease-out); }
+.prb-pn.is-held > circle { transform:scale(1.12); stroke-width:3; }
+.prb-qn.is-held .prb-qdot { transform:scale(1.5); }
 .prb-pn:focus-visible circle,.prb-qn:focus-visible .prb-qdot { stroke:var(--focus-ring); stroke-width:4; }
 .prb-plabel { fill:var(--fg-1); font-family:var(--font-sans); font-size:var(--text-xs); paint-order:stroke; stroke:var(--surface-0); stroke-width:3; stroke-linejoin:round; }
 .prb-pn[data-tone="quiet"] .prb-plabel { fill:var(--fg-3); }
@@ -44,9 +47,11 @@
 .prb-graph .prb-empty { flex:1; }
 @media (hover:hover) and (pointer:fine) {
   .prb-legend-item:hover { background:var(--surface-2); }
+  .prb-pn:hover > circle { transform:scale(1.08); }
+  .prb-qn[data-state]:not([data-state="off"]):hover .prb-qdot { transform:scale(1.4); }
 }
 @media (prefers-reduced-motion:reduce) {
-  .prb-legend-item,.prb-pn,.prb-qn,.prb-edges line { transition:none; }
+  .prb-legend-item,.prb-pn,.prb-qn,.prb-edges line,.prb-pn > circle,.prb-qdot { transition:none; }
 }
 @media (max-width:760px) {
   .prb-graph .prb-toolbar { flex-wrap:nowrap; }

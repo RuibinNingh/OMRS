@@ -2,7 +2,7 @@
 
 > **速查**
 > - 职责：大量问题浏览、批量管理、回收站、Markdown预览、多题关联、击杀进度与图谱视图
-> - 入口：`assets/app/features/problems/index.js`、`assets/app/features/problems/store.js`、`assets/app/features/problems/view-detail.js`、`assets/app/features/problems/graph-view.js`
+> - 入口：`assets/app/features/problems/index.js`、`assets/app/features/problems/store.js`、`assets/app/features/problems/view-detail.js`、`assets/app/features/problems/graph-view.js`、`assets/app/features/problems/graph-motion.js`
 > - 不变量：原生ES Module与共享UI组件；手机分层；关联只传稳定question_id
 > - 必跑测试：`tests/app/problems.test.mjs`、`tests/app/problems-graph.test.mjs`、`tests/e2e/problems_graph.py`、`tests/e2e/problems_workspace.py`、`tests/e2e/problems.py`、`tests/e2e/reflection_layout.py`
 > - 相关：`AI/problems.md`、`AI/frontend/qview.md`、`AI/frontend/design-system.md`
@@ -23,7 +23,7 @@
 
 ## 击杀进度
 
-列表「击杀进度」列、窄屏行摘要和详情状态旁显示同一徽标：色点为图谱颜色档位，文字为「击杀 2/3」；关联题全部击杀时为绿色「疑似解决 · 3/3」，没有关联题为「未关联题目」，关联题都已归档或停用为「题目均不可用」。详情的关联题标出「已击杀」。进度和颜色只读显示，不改问题状态；口径见`AI/problems.md`。
+列表「击杀进度」列、窄屏行摘要和详情状态旁显示同一徽标：色点为图谱颜色档位，文字为「击杀 2/3」，详情另附「关注 · 53分」这样的重要程度与分数（悬停说明口径）；关联题全部击杀时为绿色「疑似解决 · 3/3」，没有关联题为「未关联题目」，关联题都已归档或停用为「题目均不可用」。详情的关联题标出「已击杀」。进度和颜色只读显示，不改问题状态；口径见`AI/problems.md`。
 
 ## 图谱视图
 
@@ -31,7 +31,15 @@
 
 问题为大圆（中间为击杀计数，下方为截断标题），关联题为小圆点，只画问题—题目边，问题之间不连线，共享题自然连到多个问题。问题颜色依次取：已解决或搁置为灰（已结束），全部击杀为绿（疑似解决），否则按重要程度红、橙、黄；题目已击杀为绿色实心，未击杀为空心，归档或停用为虚线且不可点。图例五项兼作颜色过滤，隐藏某色后只连着这些问题的题目一并隐藏。
 
-`graph-layout.js`按稳定身份确定性初始化力导向布局，固定迭代后停止，同一数据与输入顺序无关；`graph-control.js`处理拖动平移、滚轮与＋／−／复位缩放、悬停或聚焦时高亮相邻节点并显示题号，回车或空格激活节点。点问题打开现有详情，点题目打开题目弹窗并可在图中可见题之间翻页；拖动后不误触点击。题目圆点有透明加大点击区，手机单指拖动平移。
+`graph-layout.js`按稳定身份确定性初始化力导向布局，固定迭代后停止，同一数据与输入顺序无关；同一套力学（邻格斥力、关联弹簧、向心、碰撞分离）也供实时模拟续跑。`graph-control.js`分派指针：按住节点拖动为拖节点，按住空白拖动为平移；另处理滚轮与＋／−／复位缩放、悬停或聚焦时高亮相邻节点并显示题号，回车或空格激活节点。点问题打开现有详情，点题目打开题目弹窗并可在图中可见题之间翻页；拖动后不误触点击。题目圆点有透明加大点击区，手机单指拖动。
+
+### 动效与拖拽
+
+`graph-motion.js`按帧直接改节点transform与连线端点，不触发整页重绘；重绘后由`sync()`接上新DOM，svg的`data-sim`为running或idle。
+
+- 新图谱（节点集合变化，≤600个节点）由中心按距离由内向外弹出约0.9秒，结束时精确落回布局位置；刷新数据而节点集合不变时沿用当前位置与钉住状态。
+- 拖节点时钉住该节点并升温，直接关联节点全速弹性跟随，其余节点按与拖拽点的距离衰减（220单位处约剩六成），远处基本不动；松手后节点钉在放下处，可再次拖动，周围冷却约1.5秒后停止。
+- 被拖节点放大并加粗描边，鼠标悬停节点轻微放大。系统开启「减少动效」时不绽放，拖动只移动被拖节点本身。
 
 ## 题目弹窗
 

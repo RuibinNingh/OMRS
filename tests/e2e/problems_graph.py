@@ -1,4 +1,4 @@
-"""真实问题图谱：击杀进度、疑似解决变绿与消失、图例过滤、节点打开详情与题目、刷新保留视图和响应式布局。"""
+"""真实问题图谱：击杀进度、重要程度分数、疑似解决变绿与消失、图例过滤、拖拽节点与相邻跟随、节点打开详情与题目、刷新保留视图和响应式布局。"""
 import argparse
 import importlib.util
 import json
@@ -68,6 +68,17 @@ def main():
 
                 def ready():
                     page.wait_for_function("document.querySelector('.prb-graph')?.getAttribute('aria-busy') === 'false'")
+                    page.wait_for_function("!document.querySelector('.prb-graph-svg[data-sim=\"running\"]')")
+
+                def pos(nid):
+                    return page.evaluate("""id => { const t = document.querySelector(`[data-node="${id}"]`).getAttribute('transform').match(/translate\\(([-\\d.]+) ([-\\d.]+)\\)/); return [Number(t[1]), Number(t[2])]; }""", nid)
+
+                def center(nid):
+                    box = page.locator(f'[data-node="{nid}"] circle').first.bounding_box()
+                    return box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+
+                def far(p0, p1):
+                    return ((p0[0] - p1[0]) ** 2 + (p0[1] - p1[1]) ** 2) ** 0.5
 
                 def node(pid):
                     return page.locator(f'.prb-pn[data-node="{pid}"]')
@@ -76,6 +87,7 @@ def main():
                     page.locator('[data-prb="refresh"]').first.click(); ready()
 
                 ready()
+                check('绽放结束后模拟停在空闲', page.locator('.prb-graph-svg').get_attribute('data-sim') == 'idle')
                 check('地址参数直接进入图谱', page.locator('.prb-graph-svg').is_visible() and page.locator('input[name="prb-mode"][value="graph"]').is_checked())
                 check('四个问题都是节点', page.locator('.prb-pn').count() == 4)
                 lines = page.eval_on_selector_all('.prb-edges line', 'ls => ls.map(l => [l.dataset.a, l.dataset.b])')
@@ -107,6 +119,8 @@ def main():
                 check('真实反馈接口提交答错', status == 200, status)
                 refresh()
                 check('降级后绿色消失', node(a['id']).get_attribute('data-tone') in ('high', 'medium', 'low'), node(a['id']).get_attribute('data-tone'))
+                server_a = problems.get(vault, a['id'])['progress']
+                check('刚答错的问题按作答记录升为关注并带分数', server_a['importance'] == 'medium' and f"关注 · {server_a['score']}分" in node(a['id']).get_attribute('aria-label'), (server_a, node(a['id']).get_attribute('aria-label')))
 
                 page.locator('[data-prb="tone"][data-value="quiet"]').click()
                 check('图例隐藏已结束问题', node(c['id']).count() == 0 and page.locator('[data-prb="tone"][data-value="quiet"]').get_attribute('aria-pressed') == 'false')
@@ -119,7 +133,8 @@ def main():
                 node(b['id']).click()
                 page.locator('.prb-detail .prb-title h1').wait_for()
                 check('点问题节点打开详情', page.locator('.prb-detail .prb-title h1').inner_text() == '端点条件没检查')
-                check('详情显示降级后的进度', '击杀 0/2' in page.locator('.prb-detail-meta').inner_text() and '已击杀' not in page.locator('.prb-linked').inner_text(), page.locator('.prb-detail-meta').inner_text())
+                meta = page.locator('.prb-detail-meta').inner_text()
+                check('详情显示降级后的进度与重要程度分数', '击杀 0/2' in meta and '分' in meta and '已击杀' not in page.locator('.prb-linked').inner_text(), meta)
                 page.screenshot(path=str(out / 'graph-detail.png'))
                 page.locator('[data-prb="back"]:visible').first.click()
                 page.locator(f'.prb-qn[data-node="{q[3]}"]').click()
@@ -134,6 +149,29 @@ def main():
                 check('键盘回车激活问题节点', page.locator('.prb-detail .prb-title h1').inner_text() == '除负数漏改不等号方向')
                 check('详情标出已击杀的关联题', page.locator('.prb-linked').inner_text().count('已击杀') == 2 and '击杀 2/3' in page.locator('.prb-detail-meta').inner_text(), page.locator('.prb-linked').inner_text())
                 page.locator('[data-prb="back"]:visible').first.click()
+
+                ready()
+                p_a, p_q0, p_d = pos(a['id']), pos(q[0]), pos(d['id'])
+                x, y = center(a['id'])
+                page.mouse.move(x, y); page.mouse.down()
+                page.mouse.move(x + 60, y + 10, steps=4)
+                running = page.evaluate("document.querySelector('.prb-graph-svg').dataset.sim")
+                held = page.locator('.prb-graph-svg.is-dragging .prb-pn.is-held').count()
+                page.mouse.move(x + 140, y + 30, steps=8)
+                page.wait_for_timeout(400)
+                page.mouse.up(); ready()
+                scale = page.evaluate("document.querySelector('[data-prb-viewport]').getScreenCTM().a")
+                want = far((140, 30), (0, 0)) / scale
+                moved_a, moved_q0, moved_d = far(pos(a['id']), p_a), far(pos(q[0]), p_q0), far(pos(d['id']), p_d)
+                check('拖动问题节点：模拟运行且节点被抓住', running == 'running' and held == 1, (running, held))
+                check('松手后节点钉在放下处、独占关联题跟随', abs(moved_a - want) < 2 and moved_q0 > want * 0.4, (moved_a, want, moved_q0, moved_d))
+                check('拖拽结束不打开详情、不平移视图', page.locator('.prb-detail').count() == 0 and page.locator('[data-prb-viewport]').get_attribute('transform') == 'translate(0 0) scale(1)')
+                edge = page.evaluate("""([p, qid]) => { const l = document.querySelector(`line[data-a="${p}"][data-b="${qid}"]`); return [Number(l.getAttribute('x1')), Number(l.getAttribute('y1')), Number(l.getAttribute('x2')), Number(l.getAttribute('y2'))]; }""", [a['id'], q[0]])
+                check('连线端点随节点更新', far(edge[:2], pos(a['id'])) < 0.2 and far(edge[2:], pos(q[0])) < 0.2, edge)
+                dragged = pos(a['id'])
+                refresh()
+                check('刷新数据后保留拖拽后的位置', far(pos(a['id']), dragged) < 0.2, (pos(a['id']), dragged))
+                page.screenshot(path=str(out / 'graph-dragged.png'))
 
                 zoom = lambda: page.locator('[data-prb-viewport]').get_attribute('transform')
                 page.locator('[data-prb="zoomIn"]').click()
@@ -154,6 +192,15 @@ def main():
 
                 page.reload(wait_until='networkidle'); ready()
                 check('刷新后仍停留在图谱', page.locator('.prb-graph-svg').is_visible())
+
+                page.emulate_media(reduced_motion='reduce')
+                page.reload(wait_until='networkidle'); ready()
+                check('减少动效时不绽放', page.locator('.prb-graph-svg').get_attribute('data-sim') == 'idle')
+                p_a, p_q0 = pos(a['id']), pos(q[0])
+                x, y = center(a['id'])
+                page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + 80, y, steps=6); page.mouse.up(); ready()
+                check('减少动效时只移动被拖的节点', far(pos(a['id']), p_a) > 40 and far(pos(q[0]), p_q0) < 0.2, (pos(a['id']), p_a, pos(q[0]), p_q0))
+                page.emulate_media(reduced_motion='no-preference')
 
                 for theme in ('light', 'dark'):
                     page.evaluate("t=>{document.documentElement.dataset.theme=t;localStorage.setItem('omrs-theme',t)}", theme)

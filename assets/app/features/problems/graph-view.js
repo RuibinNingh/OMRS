@@ -1,10 +1,11 @@
-/** 问题图谱视图：问题节点只连关联题目，颜色为重要程度／疑似解决／已结束；图例兼作颜色过滤。 */
+/** 问题图谱视图：问题节点只连关联题目，颜色为重要程度／疑似解决／已结束；图例兼作颜色过滤。节点坐标取实时模拟的当前位置。 */
 import { html, raw } from '../../core/html.js';
 import { icon } from '../../ui/icon.js';
-import { statuses, tones, tone, progressText } from '../../domain/problems.js';
+import { statuses, tones, tone, progressText, importanceText } from '../../domain/problems.js';
 import { layout } from './graph-layout.js';
 
 const TONE_ORDER = ['high', 'medium', 'low', 'suspect', 'quiet'];
+const at = v => Math.round(v * 10) / 10;
 const short = (text, n = 9) => [...(text || '未命名')].length > n ? `${[...text].slice(0, n).join('')}…` : (text || '未命名');
 let cache = { data: null, key: '', value: null };
 
@@ -39,12 +40,12 @@ function stage(s, g) {
   return html`<div class="prb-graph-stage" data-prb-stage>
     <svg class="prb-graph-svg" viewBox="${b.x} ${b.y} ${b.w} ${b.h}" preserveAspectRatio="xMidYMid meet" role="group" aria-label="问题与关联题目关系图">
       <g data-prb-viewport transform="${transformOf(s.zoom)}">
-        <g class="prb-edges">${g.links.map(([p, q]) => { const a = g.nodes.get(p), c = g.nodes.get(q); return html`<line data-key="e-${p}-${q}" data-a="${p}" data-b="${q}" x1="${a.x}" y1="${a.y}" x2="${c.x}" y2="${c.y}"></line>`; })}</g>
+        <g class="prb-edges">${g.links.map(([p, q]) => { const a = g.nodes.get(p), c = g.nodes.get(q); return html`<line data-key="e-${p}-${q}" data-a="${p}" data-b="${q}" x1="${at(a.x)}" y1="${at(a.y)}" x2="${at(c.x)}" y2="${at(c.y)}"></line>`; })}</g>
         <g class="prb-qnodes">${g.questions.map(q => { const n = g.nodes.get(q.question_id), state = !q.available ? 'off' : q.killed ? 'killed' : 'open'; return html`
-          <g class="prb-qn" data-key="q-${q.question_id}" data-node="${q.question_id}" data-state="${state}" ${raw(q.available ? `data-prb="graphQuestion" data-id="${q.question_id}" tabindex="0" role="button"` : '')} aria-label="题目 ${q.uid} · ${q.available ? q.killed ? '已击杀' : '未击杀' : '已归档或停用'}" transform="translate(${n.x} ${n.y})">
+          <g class="prb-qn" data-key="q-${q.question_id}" data-node="${q.question_id}" data-state="${state}" ${raw(q.available ? `data-prb="graphQuestion" data-id="${q.question_id}" tabindex="0" role="button"` : '')} aria-label="题目 ${q.uid} · ${q.available ? q.killed ? '已击杀' : '未击杀' : '已归档或停用'}" transform="translate(${at(n.x)} ${at(n.y)})">
             <circle class="prb-hit" r="${n.r + 8}"></circle><circle class="prb-qdot" r="${n.r}"></circle><text class="prb-qlabel" y="${-n.r - 4}" text-anchor="middle">${q.uid}</text><title>${q.uid}</title></g>`; })}</g>
         <g class="prb-pnodes">${g.problems.map(p => { const n = g.nodes.get(p.id), t = tone(p); return html`
-          <g class="prb-pn ${s.detail?.id === p.id ? 'is-selected' : ''}" data-key="p-${p.id}" data-node="${p.id}" data-tone="${t}" data-prb="open" data-id="${p.id}" tabindex="0" role="button" aria-label="${p.title} · ${statuses[p.status]} · ${progressText(p)} · ${tones[t]}" transform="translate(${n.x} ${n.y})">
+          <g class="prb-pn ${s.detail?.id === p.id ? 'is-selected' : ''}" data-key="p-${p.id}" data-node="${p.id}" data-tone="${t}" data-prb="open" data-id="${p.id}" tabindex="0" role="button" aria-label="${p.title} · ${statuses[p.status]} · ${progressText(p)} · ${importanceText(p) || tones[t]}" transform="translate(${at(n.x)} ${at(n.y)})">
             <circle r="${n.r}"></circle>${p.progress?.total ? html`<text class="prb-pcount" dy="0.35em" text-anchor="middle">${p.progress.killed}/${p.progress.total}</text>` : ''}
             <text class="prb-plabel" y="${n.r + 14}" text-anchor="middle">${short(p.title)}</text><title>${p.title}</title></g>`; })}</g>
       </g>
