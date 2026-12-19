@@ -1,0 +1,100 @@
+/** 问题图谱布局：按稳定身份确定性初始化的力导向，固定迭代后停止；纯函数，不触碰 DOM。 */
+
+const hash = text => {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0) / 4294967296;
+};
+const CELL = 140, REPULSE = 2600, SPRING = 0.06, GRAVITY = 0.012, GAP = 6;
+export const QUESTION_R = 5;
+export const problemRadius = degree => Math.round(12 + Math.min(12, Math.sqrt(degree) * 3));
+
+function grid(nodes) {
+  const cells = new Map();
+  for (const n of nodes) {
+    const key = `${Math.floor(n.x / CELL)},${Math.floor(n.y / CELL)}`;
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(n);
+  }
+  return cells;
+}
+function eachNear(cells, n, fn) {
+  const cx = Math.floor(n.x / CELL), cy = Math.floor(n.y / CELL);
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+    for (const m of cells.get(`${cx + dx},${cy + dy}`) || []) if (m.index > n.index) fn(m);
+  }
+}
+function separate(a, b, min, strength) {
+  let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+  if (d >= min) return;
+  if (d < 0.01) { const t = hash(a.id + b.id) * Math.PI * 2; dx = Math.cos(t); dy = Math.sin(t); d = 1; }
+  const push = (min - d) / d * strength, wa = b.mass / (a.mass + b.mass), wb = 1 - wa;
+  a.x -= dx * push * wa; a.y -= dy * push * wa; b.x += dx * push * wb; b.y += dy * push * wb;
+}
+
+/**
+ * problems:[{id}]，questions:[{question_id}]，links:[[problem_id, question_id]]。
+ * 返回 {nodes: Map(id→{x,y,r,kind}), bounds:{x,y,w,h}}；同一输入两次结果一致，与输入顺序无关。
+ */
+export function layout(problems, questions, links, { iterations = 240 } = {}) {
+  links = [...links].map(([p, q]) => [p, q]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
+  const degree = new Map();
+  for (const [p, q] of links) { degree.set(p, (degree.get(p) || 0) + 1); degree.set(q, (degree.get(q) || 0) + 1); }
+  const ps = [...problems].map(p => p.id).sort();
+  const nodes = [], byId = new Map();
+  ps.forEach((id, i) => {
+    const angle = i * 2.399963 + hash(id) * 0.4, rad = 90 * Math.sqrt(i + 0.5);
+    const n = { id, kind: 'problem', x: Math.cos(angle) * rad, y: Math.sin(angle) * rad, r: problemRadius(degree.get(id) || 0), mass: 3 + (degree.get(id) || 0) * 0.5 };
+    nodes.push(n); byId.set(id, n);
+  });
+  const owners = new Map();
+  for (const [p, q] of links) if (byId.has(p)) { if (!owners.has(q)) owners.set(q, []); owners.get(q).push(byId.get(p)); }
+  [...questions].map(q => q.question_id).sort().forEach(id => {
+    const own = owners.get(id) || [];
+    const t = hash(id) * Math.PI * 2, spread = 34 + hash(`r${id}`) * 26;
+    const mx = own.length ? own.reduce((a, n) => a + n.x, 0) / own.length : 0;
+    const my = own.length ? own.reduce((a, n) => a + n.y, 0) / own.length : 0;
+    const n = { id, kind: 'question', x: mx + Math.cos(t) * spread, y: my + Math.sin(t) * spread, r: QUESTION_R, mass: 1 };
+    nodes.push(n); byId.set(id, n);
+  });
+  nodes.forEach((n, i) => { n.index = i; n.vx = 0; n.vy = 0; });
+  const edges = links.filter(([p, q]) => byId.has(p) && byId.has(q)).map(([p, q]) => [byId.get(p), byId.get(q)]);
+  for (let step = 0; step < iterations; step++) {
+    const heat = 1 - step / iterations, cells = grid(nodes);
+    for (const n of nodes) {
+      eachNear(cells, n, m => {
+        const dx = m.x - n.x, dy = m.y - n.y, d2 = Math.max(dx * dx + dy * dy, 25);
+        if (d2 > CELL * CELL) return;
+        const f = REPULSE * (n.kind === 'problem' && m.kind === 'problem' ? 2.5 : 1) / d2;
+        n.vx -= dx * f / n.mass; n.vy -= dy * f / n.mass; m.vx += dx * f / m.mass; m.vy += dy * f / m.mass;
+      });
+    }
+    for (const [a, b] of edges) {
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.max(Math.hypot(dx, dy), 0.01), want = a.r + 46;
+      const f = (d - want) * SPRING / d;
+      a.vx += dx * f / a.mass; a.vy += dy * f / a.mass; b.vx -= dx * f / b.mass; b.vy -= dy * f / b.mass;
+    }
+    const limit = 4 + 26 * heat;
+    for (const n of nodes) {
+      n.vx -= n.x * GRAVITY; n.vy -= n.y * GRAVITY;
+      const v = Math.hypot(n.vx, n.vy), k = v > limit ? limit / v : 1;
+      n.x += n.vx * k; n.y += n.vy * k; n.vx *= 0.5; n.vy *= 0.5;
+    }
+  }
+  for (let pass = 0; pass < 8; pass++) {
+    const cells = grid(nodes);
+    for (const n of nodes) eachNear(cells, n, m => separate(n, m, n.r + m.r + (n.kind === 'problem' && m.kind === 'problem' ? GAP * 4 : GAP), 1));
+  }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const result = new Map();
+  for (const n of nodes) {
+    const x = Math.round(n.x * 10) / 10, y = Math.round(n.y * 10) / 10, label = n.kind === 'problem' ? 26 : 0;
+    result.set(n.id, { x, y, r: n.r, kind: n.kind });
+    const half = n.kind === 'problem' ? Math.max(n.r, 66) : n.r;
+    x0 = Math.min(x0, x - half); x1 = Math.max(x1, x + half);
+    y0 = Math.min(y0, y - n.r); y1 = Math.max(y1, y + n.r + label);
+  }
+  if (!nodes.length) return { nodes: result, bounds: { x: -100, y: -100, w: 200, h: 200 } };
+  const pad = 24, w = Math.max(x1 - x0 + pad * 2, 240), h = Math.max(y1 - y0 + pad * 2, 200);
+  return { nodes: result, bounds: { x: Math.round((x0 + x1) / 2 - w / 2), y: Math.round((y0 + y1) / 2 - h / 2), w: Math.round(w), h: Math.round(h) } };
+}

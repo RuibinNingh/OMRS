@@ -26,6 +26,7 @@ PAIRS = [
     ("warning-fg", "warning-soft", TEXT), ("info-fg", "info-soft", TEXT),
     ("focus-ring", "surface-1", GRAPHIC), ("focus-ring", "surface-0", GRAPHIC),
     ("fg-1", "surface-sunken", TEXT), ("fg-2", "surface-sunken", TEXT),   # v1.24.2：题面块（qview 的 .q-md）上的正文与次文字
+    *[(f"prb-{t}", bg, GRAPHIC) for t in ("high", "medium", "low", "suspect") for bg in ("surface-0", "surface-1")],   # v3.2.0：问题图谱节点描边
 ]
 
 BLOCK_RE = re.compile(r"(:root|\[data-theme=\"dark\"\])\s*\{([^{}]*)\}")

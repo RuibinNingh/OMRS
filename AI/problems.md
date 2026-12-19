@@ -2,9 +2,9 @@
 
 > **速查**
 > - 职责：独立问题、题目材料关联、Markdown 多次错因、修订审计与原生回执
-> - 入口：`omrs/problems.py`、`omrs/reflection_markdown.py`、`omrs/reflection_journal.py`、`omrs/problem_store.py`、`omrs/problem_review.py`
+> - 入口：`omrs/problems.py`、`omrs/problem_progress.py`、`omrs/reflection_markdown.py`、`omrs/reflection_journal.py`、`omrs/problem_store.py`、`omrs/problem_review.py`
 > - 不变量：稳定question_id；不改变熟练度、Attempts、EF、到期或Session进度；普通读不建库
-> - 必跑测试：`tests/test_problems.py`、`tests/test_reflection_markdown.py`、`tests/test_mcp_problems.py`、`tests/test_schedule_banner.py`、`tests/e2e/problems.py`
+> - 必跑测试：`tests/test_problems.py`、`tests/test_problem_progress.py`、`tests/test_reflection_markdown.py`、`tests/test_mcp_problems.py`、`tests/test_schedule_banner.py`、`tests/e2e/problems.py`
 > - 相关：`AI/frontend/problems.md`、`AI/data.md`、`AI/ai-review.md`、`AI/backup.md`
 
 ## 领域与身份
@@ -14,6 +14,14 @@
 错因以题目 Markdown 的 `# 备注` / `## 错因` 为唯一正文来源，以REF身份追加，可关联多个问题、可引用同题记录表示再次发生。旧裸文本作为日期未知的历史记录读取，不因查看而改写。日期记录使用三级日期标题，正文以引用块保存，隐藏 JSON 注释保留身份、来源、关联、版本与完整修订；代码围栏内的标题不作为系统分节。格式见 `AI/data.md`。
 
 新增记录补齐问题与该题的材料关系；修订/撤回保留事件旧值，不级联删除旧附件。occurred_at为空表示发生时间未知，created_at仅表示记录时间；旧文本两者均未知。手改正文或日期通过同一读取路径生效，正文和content_hash来自同一次文件读取；网页修订携带该hash，保存时再次核对，冲突保留草稿。结构化记录不能通过旧cause整段替换，须使用追加、修订或显式Markdown编辑。
+
+## 击杀进度与疑似解决
+
+`omrs/problem_progress.py`在读取时派生进度，不写problems.db、Ledger或学习状态，也不改问题状态和revision。计入题是关联题中未归档且未停用的题，按`question_projection`的当前标签判断击杀；进度为`killed/total`，total为0时没有进度。计入题全部击杀即`suspected_resolved`，只是显示标记，任一题被降级后下次读取即取消，状态仍由网页或经审核的AI修改。
+
+重要程度只对未疑似解决、且状态不是已解决或搁置的问题给出：`wrong_30d`为计入题在上海业务日近30天（含今天）的有效答错次数，取自`history_projection`，撤销或修正的反馈由完整重放排除。`wrong_30d≥3`或未击杀题≥5为high，否则`wrong_30d≥1`或未击杀题≥2为medium，其余为low；无计入题时为low。阈值是模块常量。
+
+`search`每项、`get`及图谱问题都带`progress:{killed,total,suspected_resolved,wrong_30d,importance}`，已解决、搁置或疑似解决时importance为null；`get`的questions每项另带killed。一次读取用分块IN查询取整页关联题的投影与答错计数，不逐题查询。
 
 ## 存储与事务
 
@@ -34,6 +42,8 @@ POST `/api/problems/write`接收`{action,data}`，常规action为create_problem�
 网页专用manage_problems接收operation（trash／restore／status）、items（1至100个`{id,expected_revision}`）、request_id；status操作另须status及非空reason。整批身份、版本和目标状态先核验，任一冲突整批回滚；成功响应problems数组及原生回执。trash设置deleted_at，restore置空并保留原处理状态，全部操作推进revision与updated_at并逐项追加事件。重复请求依原幂等规则处理，删除保留题目关联、附件、独立错因与审计。
 
 回收站问题拒绝内容、状态和材料修改及全新错因关联。既有错因的修订和明确引用旧记录的再次发生可保留原问题关联，不重开问题、不增加材料或问题revision。旧对象缺少deleted_at时视为正常问题，无须schema迁移。manage_problems不加入AI工具与审核白名单，agent／mcp来源调用明确拒绝。
+
+GET `/api/problems/graph?query=&status=`返回图谱读模型：未删除问题（最近更新优先，最多500个，超出时truncated为true并给出total）、其关联题`{question_id,uid,killed,available}`与`[problem_id,question_id]`边；不分页、不含问题之间的边，status须为五状态之一或空，没有problems.db时返回空图且不建库。available表示计入进度（未归档、未停用）。
 
 GET `/api/problem-asset?name=`读取内容寻址附件。上传操作接收data_base64，图片完整解码且最大8MiB，SVG最大256KiB与1000节点，拒绝脚本、外链、事件和可执行结构。问题图只采用页面几何profile；题目SVG的90mm规范不改变。附件不可覆盖，描述保存引用PA摘要身份；HTML始终转义。
 

@@ -3,6 +3,7 @@
 ROUTES = {
     ('GET', '/api/problems'): '_problems_get',
     ('GET', '/api/problem'): '_problems_get',
+    ('GET', '/api/problems/graph'): '_problems_get',
     ('GET', '/api/reflections'): '_problems_get',
     ('GET', '/api/problem-asset'): '_problems_get',
     ('POST', '/api/problems/write'): '_problems_post',

@@ -5,6 +5,8 @@ import { read, upload, statuses } from '../../domain/problems.js';
 import { viewQ } from '../../domain/question/modal.js';
 import { view } from './view.js';
 import { createWorkspace } from './store.js';
+import { visibleGraph } from './graph-view.js';
+import { attachGraph, zoomAt, stageCenter, FIT } from './graph-control.js';
 import { confirm, prompt } from '../../ui/dialog.js';
 
 export const page = {
@@ -17,15 +19,26 @@ export const page = {
       if (box) box.indeterminate = s.items.some(p => s.chosen.has(p.id)) && !s.items.every(p => s.chosen.has(p.id));
     });
     const { s } = model;
+    s.mode = new URLSearchParams(window.location.hash.split('?')[1] || '').get('view') === 'graph' ? 'graph' : 'list';
     const message = e => model.notice(e.message || String(e), true);
     const guard = async () => !s.busy && !s.uploading && (!model.dirty() || await confirm('还有未保存的问题', {
       hint: '离开会放弃本次修改。', okText: '放弃修改', cancelText: '继续编辑', danger: true,
     }));
     const focus = () => root.querySelector('[data-prb-field="title"]')?.focus();
-    const reload = () => { clearTimeout(timer); return model.load(); };
+    const reload = () => { clearTimeout(timer); return Promise.all([model.load(), s.mode === 'graph' ? model.loadGraph() : null]); };
+    const zoom = (factor) => { const c = stageCenter(root); s.zoom = factor ? zoomAt(s.zoom, factor, c.x, c.y) : { ...FIT }; model.emit(); };
+    async function setMode(mode) {
+      if (mode === s.mode) return;
+      s.mode = mode; s.zoom = { ...FIT };
+      ctx?.router.replaceQuery?.(mode === 'graph' ? 'view=graph' : '');
+      const leftTrash = mode === 'graph' && s.filter === 'trash';
+      if (leftTrash) { s.filter = ''; s.chosen.clear(); s.offset = 0; }
+      model.emit();
+      await Promise.all([mode === 'graph' ? model.loadGraph() : null, leftTrash ? model.load() : null]);
+    }
     const browse = async change => {
       if (!await guard() || !alive) return;
-      model.close(); change(); s.chosen.clear(); s.offset = 0; await reload();
+      model.close(); change(); s.chosen.clear(); s.offset = 0; s.zoom = { ...FIT }; await reload();
     };
     async function manage(operation, targets, status) {
       if (!targets.length || s.busy) return;
@@ -102,6 +115,12 @@ export const page = {
         const res = await model.mutate('unlink_problem_questions', { id: p.id, expected_revision: p.revision, question_ids: [el.dataset.id] });
         if (res) { await model.open(p.id); await reload(); model.notice('已移除题目关联'); }
       },
+      tone(el) { const t = el.dataset.value; if (s.hidden.has(t)) s.hidden.delete(t); else s.hidden.add(t); s.zoom = { ...FIT }; model.emit(); },
+      tonesAll() { s.hidden.clear(); s.zoom = { ...FIT }; model.emit(); },
+      zoomIn: () => zoom(1.25),
+      zoomOut: () => zoom(0.8),
+      zoomFit: () => zoom(0),
+      graphQuestion: el => viewQ(el.dataset.id, visibleGraph(s.graph, s.hidden).questions.filter(q => q.available).map(q => q.question_id)),
       question: el => viewQ(el.dataset.id, s.detail.questions.filter(q => q.available).map(q => q.question_id)),
     };
     const run = (fn, ...args) => Promise.resolve().then(() => fn(...args)).catch(message);
@@ -136,6 +155,7 @@ export const page = {
     }
     const change = async e => {
       const el = e.target;
+      if (el.name === 'prb-mode') { await setMode(el.value); return; }
       if (el.dataset.prbCheck) {
         const p = s.items.find(p => p.id === el.dataset.prbCheck);
         if (el.checked) s.chosen.set(p.id, p); else s.chosen.delete(p.id);
@@ -172,13 +192,14 @@ export const page = {
       'mod+enter': { inInput: true, handler: () => { if (!s.draft || s.detail?.deleted_at) return false; run(acts.save); } },
     });
     const offGuard = ctx?.router.setLeaveGuard(guard);
+    const offGraph = attachGraph(root, s, { links: () => (s.graph ? visibleGraph(s.graph, s.hidden).links : []) });
     const beforeUnload = e => { if (model.dirty()) { e.preventDefault(); e.returnValue = ''; } };
     const listeners = { click, input, change: e => run(change, e), paste: e => run(paste, e), dragover, drop: e => run(drop, e), compositionend: input };
     for (const [name, fn] of Object.entries(listeners)) root.addEventListener(name, fn);
     window.addEventListener('beforeunload', beforeUnload);
     model.emit(); reload();
     return () => {
-      alive = false; clearTimeout(timer); model.dispose(); offKeys(); offGuard?.();
+      alive = false; clearTimeout(timer); model.dispose(); offKeys(); offGuard?.(); offGraph();
       window.removeEventListener('beforeunload', beforeUnload);
       for (const [name, fn] of Object.entries(listeners)) root.removeEventListener(name, fn);
     };

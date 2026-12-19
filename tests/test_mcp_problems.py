@@ -136,12 +136,16 @@ class ProblemTransportTests(unittest.TestCase):
                     p=approve(await call('link_problem_questions',id=p['id'],expected_revision=1,question_ids=qids,request_id='link-http'))['problem']
                     detail=await call('get_problem',id=p['id'])
                     self.assertEqual(len(detail['questions']),2)
+                    self.assertEqual((detail['progress']['killed'],detail['progress']['total'],detail['progress']['suspected_resolved']),(0,2,False))
+                    self.assertEqual([q['killed'] for q in detail['questions']],[False,False])
                     p=approve(await call('update_problem',id=p['id'],expected_revision=p['revision'],status='working',reason='人工批准合成分析',description_md='更新后的观察\n'+asset['markdown'],request_id='update-http'))['problem']
                     e=approve(await call('add_reflection_entry',question_id=qids[0],content_md='模型推测，待用户确认',problem_ids=[p['id']],request_id='entry-http'))['entry']
                     e=approve(await call('revise_reflection_entry',id=e['id'],expected_revision=1,content_md='修订后仍是模型推测',reason='补充假设',request_id='revise-http'))['entry']
                     self.assertEqual(e['basis'],'ai_hypothesis')
                     self.assertEqual((await call('get_reflections',question_id=qids[0]))['items'][0]['revision'],2)
-                    self.assertEqual((await call('search_problems',query='全链路'))['total'],1)
+                    found=await call('search_problems',query='全链路')
+                    self.assertEqual(found['total'],1)
+                    self.assertEqual(found['items'][0]['progress']['total'],2)
                     p=approve(await call('unlink_problem_questions',id=p['id'],expected_revision=p['revision'],question_ids=[qids[1]],request_id='unlink-http'))['problem']
                     self.assertEqual(len((await call('get_problem',id=p['id']))['questions']),1)
                     self.assertEqual((await call('create_problem',title='MCP问题全链路',description_md='## 合成观察\n'+asset['markdown'],request_id='create-http'))['status'],'applied')

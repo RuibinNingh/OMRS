@@ -46,7 +46,7 @@ MCP新题配图用`tests/test_mcp_draft_svg.py`和`tests/e2e/mcp_draft_svg.py`�
 ## 2. Claude Code Web 实测能力（2026-09-24）
 
 - **系统**：Ubuntu 24.04.4，1 核 CPU、4GB 内存；Python 3.12.3，Node 22.22.2 / npm 10.9.7，git 2.43.0。
-- **Python 包**：Pillow、playwright（自带 Chromium 141，可无头运行）、numpy、pandas、openpyxl、python-docx、python-pptx、bs4、lxml、requests。没有 pytest，一律用 `unittest`。
+- **Python 包**：Pillow、playwright（自带 Chromium 141，可无头运行）、numpy、pandas、openpyxl、python-docx、python-pptx、bs4、lxml、requests。没有 pytest，一律用 `unittest`。本机 Playwright 装在 root 的用户包目录，维护账号直接运行 `python3` 导入失败；浏览器 E2E 与全量单测用 `sudo -n env -u OMRS_SYSTEMD_SERVICE python3 …` 在临时 Vault 中运行（2026-12-19 实测），这不构成生产授权。新增模块登记见 `AGENTS.md` 映射表，问题击杀进度与图谱的浏览器验收为 `tests/e2e/problems_graph.py`。
 - **命令行**：有 zip/unzip、curl/wget、pandoc、pdftotext、ImageMagick `convert`、`file`；没有 rg、jq、sqlite3、xxd、systemd。
 - **网络**：出站被代理拒绝（访问 pypi 返回 403），不能 `pip install` 或 `npm install`。
 - **路径**：上传文件只读，在 `/mnt/user-data/uploads/`；工作目录 `/home/claude/`；交付文件放 `/mnt/user-data/outputs/` 供用户下载。

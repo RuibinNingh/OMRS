@@ -7,8 +7,9 @@ export function createWorkspace(paint, api = { read, write }) {
     chosen: new Map(), detail: null, draft: null, creating: false, editing: false, reason: '',
     loading: false, opening: false, busy: false, uploading: 0, listError: '', detailError: '', message: '', error: false,
     picker: false, questions: [], selected: new Set(), questionQuery: '',
+    mode: 'list', graph: null, graphLoading: false, graphError: '', hidden: new Set(), zoom: { x: 0, y: 0, k: 1 },
   };
-  let alive = true, listId = 0, detailId = 0, request = null;
+  let alive = true, listId = 0, detailId = 0, graphId = 0, request = null;
   const emit = () => { if (alive) paint(s); };
   const dirty = () => s.creating || !!s.reason || ['title', 'description_md', 'status'].some(k => s.draft?.[k] !== s.detail?.[k]);
   const notice = (message, error = false) => { s.message = message; s.error = error; emit(); };
@@ -31,6 +32,20 @@ export function createWorkspace(paint, api = { read, write }) {
       if (alive && mine === listId) s.listError = e.message;
     } finally {
       if (alive && mine === listId) { s.loading = false; emit(); }
+    }
+  }
+  async function loadGraph() {
+    const mine = ++graphId;
+    s.graphLoading = true; s.graphError = ''; emit();
+    const params = new URLSearchParams({ query: s.query, status: s.filter === 'trash' ? '' : s.filter });
+    try {
+      const data = await api.read(`/api/problems/graph?${params}`);
+      if (!alive || mine !== graphId) return;
+      s.graph = data;
+    } catch (e) {
+      if (alive && mine === graphId) s.graphError = e.message;
+    } finally {
+      if (alive && mine === graphId) { s.graphLoading = false; emit(); }
     }
   }
   function close() {
@@ -74,7 +89,7 @@ export function createWorkspace(paint, api = { read, write }) {
       return alive ? result : null;
     } finally { s.busy = false; emit(); }
   }
-  return { s, emit, dirty, notice, invalidateList, load, open, close, create, accept, mutate,
-    dispose() { alive = false; listId++; detailId++; },
+  return { s, emit, dirty, notice, invalidateList, load, loadGraph, open, close, create, accept, mutate,
+    dispose() { alive = false; listId++; detailId++; graphId++; },
   };
 }

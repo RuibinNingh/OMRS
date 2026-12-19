@@ -59,7 +59,7 @@
 | `move_board` | 移动板或调整组内位置 | `omrs:read` + `board:write` |
 | `delete_board` | 申请删除板，由网页确认 | `omrs:read` + `board:delete` |
 | `delete_board_folder` | 申请删除文件夹，默认保留板 | `omrs:read` + `board:delete` |
-| `search_problems`、`get_problem`、`get_reflections` | 搜索问题、读取问题或错因记录 | `omrs:read` + `problem:read` |
+| `search_problems`、`get_problem`、`get_reflections` | 搜索问题、读取问题或错因记录；问题带击杀进度、疑似解决与重要程度，`get_problem`的关联题带 `killed` | `omrs:read` + `problem:read` |
 | `create_problem`、`update_problem` | 提交创建或修改问题审核 | `omrs:read` + `problem:read` + `problem:write` |
 | `link_problem_questions`、`unlink_problem_questions` | 提交问题与题目的关联或解除关联审核 | `omrs:read` + `problem:read` + `problem:write` |
 | `add_reflection_entry`、`revise_reflection_entry` | 提交新增或修订错因记录审核 | `omrs:read` + `problem:read` + `problem:write` |

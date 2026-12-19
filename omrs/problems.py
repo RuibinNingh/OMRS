@@ -10,6 +10,7 @@ from . import problem_store as store
 from .data_repository import storage_write, resolve_question
 from .vault_lifecycle import storage, generation
 from . import reflection_markdown as markdown
+from . import problem_progress as progress
 
 STATUSES = {'analyzing':'待分析', 'working':'处理中', 'verifying':'待验证', 'resolved':'已解决', 'parked':'搁置'}
 ACTIONS = ('create_problem', 'update_problem', 'link_problem_questions', 'unlink_problem_questions', 'add_reflection_entry', 'revise_reflection_entry', 'add_problem_asset')
@@ -191,7 +192,47 @@ def search(vault, query='', status='', question_id='', limit=50, cursor=0, sort=
             value['question_count'] = linked_counts.get(value['id'], 0)
         key = {'updated_desc': lambda v: (-v['updated_at'], v['id']), 'updated_asc': lambda v: (v['updated_at'], v['id']),
                'title': lambda v: (v['title'].casefold(), v['id']), 'questions_desc': lambda v: (-v['question_count'], -v['updated_at'], v['id'])}[sort]
-        return {**_page(sorted(values, key=key), limit, cursor), 'counts': counts}
+        page = _page(sorted(values, key=key), limit, cursor)
+        page_links = _links_of(db, [v['id'] for v in page['items']])
+    progress.attach(vault, page['items'], page_links)
+    return {**page, 'counts': counts}
+
+
+def _links_of(db, problem_ids):
+    links = {pid: [] for pid in problem_ids}
+    for offset in range(0, len(problem_ids), 500):
+        chunk = problem_ids[offset:offset+500]
+        for pid, qid in db.execute(f"SELECT problem_id, question_id FROM links WHERE problem_id IN ({','.join('?'*len(chunk))}) ORDER BY rowid", chunk):
+            links[pid].append(qid)
+    return links
+
+
+GRAPH_LIMIT = 500
+
+
+@storage
+def graph(vault, query='', status=''):
+    """图谱读模型：未删除问题（最多500个，最近更新优先）、关联题与问题—题目边；不分页、不建库。"""
+    if status and status not in STATUSES:
+        raise ValueError('状态筛选无效')
+    with store.connect(vault) as db:
+        if not db:
+            return {'problems': [], 'questions': [], 'links': [], 'total': 0, 'truncated': False}
+        values = [json.loads(r[0]) for r in db.execute("SELECT data FROM objects WHERE kind='problem'")]
+        values = [v for v in values if not v.get('deleted_at') and (not status or v['status'] == status)
+                  and query.casefold() in (v['title']+' '+v['description_md']).casefold()]
+        values.sort(key=lambda v: (-v['updated_at'], v['id']))
+        total = len(values)
+        values = values[:GRAPH_LIMIT]
+        links = _links_of(db, [v['id'] for v in values])
+        snapshots = {qid: uid for qid, uid in db.execute('SELECT question_id, uid FROM links')}
+    states = progress.attach(vault, values, links)
+    qids = list(dict.fromkeys(q for v in values for q in links[v['id']]))
+    questions = [{'question_id': q, 'uid': states[q]['uid'] if q in states else snapshots.get(q, ''),
+                  'killed': bool(states.get(q, {}).get('killed')), 'available': bool(states.get(q, {}).get('available'))} for q in qids]
+    return {'problems': [{'id': v['id'], 'title': v['title'], 'status': v['status'], 'updated_at': v['updated_at'], 'progress': v['progress']} for v in values],
+            'questions': questions, 'links': [[v['id'], q] for v in values for q in links[v['id']]],
+            'total': total, 'truncated': total > len(values)}
 
 
 @storage
@@ -202,6 +243,9 @@ def get(vault, identity):
         for link in db.execute('SELECT * FROM links WHERE problem_id=?',(identity,)):
             row = resolve_question(vault, question_id=link['question_id'], include_archived=True)
             value['questions'].append({'question_id':link['question_id'], 'uid':row['uid'] if row else link['uid'], 'available':bool(row and not row['archived'])})
+        states = progress.attach(vault, [value], {identity: [q['question_id'] for q in value['questions']]})
+        for question in value['questions']:
+            question['killed'] = bool(states.get(question['question_id'], {}).get('killed'))
         value['events'] = [json.loads(r[0]) for r in db.execute('SELECT data FROM events WHERE object_id=? ORDER BY seq DESC LIMIT 100',(identity,))]
         qids = {q['question_id'] for q in value['questions']}
         qids.update(r[0] for r in db.execute("SELECT DISTINCT question_id FROM objects WHERE kind IN ('entry','entry_ref')"))

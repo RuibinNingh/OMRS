@@ -1,10 +1,10 @@
 # 前端：问题中心
 
 > **速查**
-> - 职责：大量问题浏览、批量管理、回收站、Markdown预览与多题关联
-> - 入口：`assets/app/features/problems/index.js`、`assets/app/features/problems/store.js`、`assets/app/features/problems/view-detail.js`
+> - 职责：大量问题浏览、批量管理、回收站、Markdown预览、多题关联、击杀进度与图谱视图
+> - 入口：`assets/app/features/problems/index.js`、`assets/app/features/problems/store.js`、`assets/app/features/problems/view-detail.js`、`assets/app/features/problems/graph-view.js`
 > - 不变量：原生ES Module与共享UI组件；手机分层；关联只传稳定question_id
-> - 必跑测试：`tests/app/problems.test.mjs`、`tests/e2e/problems_workspace.py`、`tests/e2e/problems.py`、`tests/e2e/reflection_layout.py`
+> - 必跑测试：`tests/app/problems.test.mjs`、`tests/app/problems-graph.test.mjs`、`tests/e2e/problems_graph.py`、`tests/e2e/problems_workspace.py`、`tests/e2e/problems.py`、`tests/e2e/reflection_layout.py`
 > - 相关：`AI/problems.md`、`AI/frontend/qview.md`、`AI/frontend/design-system.md`
 
 ## 页面与内容
@@ -20,6 +20,18 @@
 排版由`assets/app/domain/rich-markdown.js`提供，与题目备注共用；`domain/problem-markdown.js`继续将PA附件映射到`/api/problem-asset`，不改变题目备注的图片读取入口。代码保留Markdown与公式源码，多行展示公式作为完整块渲染；问题说明默认保留普通换行。格式与附件边界回归见`tests/app/rich-markdown.test.mjs`。
 
 详情显示用户确认或AI假设、五状态、变更依据和题目关联，处理时间线按时间倒序折叠展示。题目选择器按稳定身份关联，排除既有关联，最多选择100题；可预览和移除材料。移除材料不删除题目或既有错因。
+
+## 击杀进度
+
+列表「击杀进度」列、窄屏行摘要和详情状态旁显示同一徽标：色点为图谱颜色档位，文字为「击杀 2/3」；关联题全部击杀时为绿色「疑似解决 · 3/3」，没有关联题为「未关联题目」，关联题都已归档或停用为「题目均不可用」。详情的关联题标出「已击杀」。进度和颜色只读显示，不改问题状态；口径见`AI/problems.md`。
+
+## 图谱视图
+
+页头「列表｜图谱」分段控件切换视图，图谱写入地址`#/problems?view=graph`，刷新后保留；切换不关闭已打开的详情。图谱复用同一搜索框和状态导航（图谱中不显示回收站，从回收站切入时回到全部问题），数据来自`GET /api/problems/graph`，请求按代次接收，失败保留上次图谱并可重试，截断时在底栏说明。
+
+问题为大圆（中间为击杀计数，下方为截断标题），关联题为小圆点，只画问题—题目边，问题之间不连线，共享题自然连到多个问题。问题颜色依次取：已解决或搁置为灰（已结束），全部击杀为绿（疑似解决），否则按重要程度红、橙、黄；题目已击杀为绿色实心，未击杀为空心，归档或停用为虚线且不可点。图例五项兼作颜色过滤，隐藏某色后只连着这些问题的题目一并隐藏。
+
+`graph-layout.js`按稳定身份确定性初始化力导向布局，固定迭代后停止，同一数据与输入顺序无关；`graph-control.js`处理拖动平移、滚轮与＋／−／复位缩放、悬停或聚焦时高亮相邻节点并显示题号，回车或空格激活节点。点问题打开现有详情，点题目打开题目弹窗并可在图中可见题之间翻页；拖动后不误触点击。题目圆点有透明加大点击区，手机单指拖动平移。
 
 ## 题目弹窗
 

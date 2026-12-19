@@ -8,6 +8,8 @@ class ProblemsRoutes:
         try:
             if path=='/api/problems':
                 result=problems.search(self.vault_path,**{k:v for k,v in params.items() if k in ('query','status','question_id','limit','cursor','sort','deleted')})
+            elif path=='/api/problems/graph':
+                result=problems.graph(self.vault_path,params.get('query',''),params.get('status',''))
             elif path=='/api/problem':
                 result={'problem':problems.get(self.vault_path,params.get('id',''))}
             elif path=='/api/reflections':
