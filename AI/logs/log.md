@@ -3,6 +3,7 @@
 > 由 `python3 tests/check_docs.py --write-log-index` 按文件名倒序生成，勿手改。新增任务只需在本目录新建 `YYYY-MM-DD_<topic>.md`。
 
 - [2026-12-19_zuoyebang-ui](2026-12-19_zuoyebang-ui.md)：作业帮手机与桌面 UI 简洁重设计（v3.1.2）
+- [2026-12-19_zuoyebang-ui-deploy](2026-12-19_zuoyebang-ui-deploy.md)：作业帮简洁重设计 v3.1.2 生产部署
 - [2026-12-18_ux-pwa-redesign-p3p4](2026-12-18_ux-pwa-redesign-p3p4.md)：两级导航、命令面板、AI 侧栏与手机底栏（v2.20.0）
 - [2026-12-18_ux-pwa-redesign-p1](2026-12-18_ux-pwa-redesign-p1.md)：长期登录、设备管理、二次验证与 PWA（v2.20.0）
 - [2026-12-18_ux-pwa-redesign-deploy](2026-12-18_ux-pwa-redesign-deploy.md)：UI 便捷性重设计与 PWA v2.20.0 生产部署
