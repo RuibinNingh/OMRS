@@ -6,6 +6,7 @@
 - [2026-12-19_zuoyebang-ui-deploy](2026-12-19_zuoyebang-ui-deploy.md)：作业帮简洁重设计 v3.1.2 生产部署
 - [2026-12-19_problem-graph](2026-12-19_problem-graph.md)：问题击杀进度与图谱视图（v3.2.0）
 - [2026-12-19_problem-graph-plan](2026-12-19_problem-graph-plan.md)：问题击杀进度与图谱视图规划
+- [2026-12-19_problem-graph-deploy](2026-12-19_problem-graph-deploy.md)：问题图谱 v3.2.0 生产部署
 - [2026-12-19_problem-graph-2](2026-12-19_problem-graph-2.md)：问题图谱可拖拽动效与作答重要度算法
 - [2026-12-18_ux-pwa-redesign-p3p4](2026-12-18_ux-pwa-redesign-p3p4.md)：两级导航、命令面板、AI 侧栏与手机底栏（v2.20.0）
 - [2026-12-18_ux-pwa-redesign-p1](2026-12-18_ux-pwa-redesign-p1.md)：长期登录、设备管理、二次验证与 PWA（v2.20.0）
