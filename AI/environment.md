@@ -114,12 +114,14 @@ python3 tests/fixtures/make_vault.py --out /tmp/fx/empty --profile empty
 
 CPU节流结果需要空白页对照：当前Linux Chromium在4倍CDP节流下，空白页也产生约77%的单核CPU计量，而不节流约0.8%；节流档CPU不能直接当页面自身开销。节流不等同低端GPU，正式CPU对比优先使用未节流的重复样本，并同时保留渲染器名称和单次原始数据。
 
-**前后截图对比。** `tests/visual/run.py` 用Git worktree检出基线，两树各起隔离实例、使用同一fixture副本；默认12页×浅深×1440／390px。产出report.html、audit.json和截图／差分，不保存仓库金标图。审计字号、最小字号、小于28px目标、非空行内样式和横向溢出，排除KaTeX内部。截图冻结Date并关闭动效，实时内容按MASKS遮住。`--pages ai-review --review-kind draft`比较草稿，`--draft-sources none`移除原图；默认operation。约1–2分钟，后台运行并轮询：
+**前后截图对比。** `tests/visual/run.py` 用Git worktree检出基线，两树各起隔离实例、使用同一fixture副本；默认13页×浅深×1440／390px。产出report.html、audit.json和截图／差分，不保存仓库金标图。审计字号、最小字号、小于28px目标、非空行内样式和横向溢出，排除KaTeX内部。截图冻结Date并关闭动效，实时内容按MASKS遮住。`--pages ai-review --review-kind draft`比较草稿，`--draft-sources none`移除原图；默认operation。约1–2分钟，后台运行并轮询：
 
 ```bash
 (timeout 600 python3 -u tests/visual/run.py --ref <基线提交> --out /tmp/vis > /tmp/vis.log 2>&1 &); sleep 100; cat /tmp/vis.log
 python3 tests/visual/run.py --audit-only --fixture empty --out /tmp/aud   # 只审计当前工作区
 ```
+
+作业帮页面由 `--pages zuoyebang`纳入同一视觉对比。脚本在临时Vault写入合成原卷、两个候选及题目／答案预览，并通过隔离浏览器会话恢复工作台；不连接官方服务，也不使用用户记录。
 
 **模拟远端设备。** 本机 CLI 请求不带 `Origin`，可以直接改配置。依次设置 PIN、开启外部访问、重启，然后轮询 `instance_id`，变化后用 `http://<hostname -I 的地址>:18471` 访问，服务端会把它当作远端：
 

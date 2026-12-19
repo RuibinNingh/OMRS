@@ -8,7 +8,16 @@ const isDrawn = id => /^d\d+$/.test(String(id));
 export function createPaper(host, state, { select, changed }) {
   const stage = host.querySelector('#zyb-paper');
   const data = { item: null, selR: null, dragging: false };
-  let key = '', alive = true;
+  let key = '', alive = true, rules = '';
+  // 序号勾选框按原图百分比定位；规则写进独立样式表，不在元素上留行内样式。
+  const doc = host.ownerDocument, sheet = new doc.defaultView.CSSStyleSheet();
+  doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
+  function placeBadges() {
+    const number = /^-?\d+(\.\d+)?$/;
+    const next = [...host.querySelectorAll('#zyb-badges .zyb-badge')].filter(({ dataset: { x, y } }) => number.test(x) && number.test(y))
+      .map(({ dataset: { x, y } }) => `.zyb-badge[data-x="${x}"][data-y="${y}"]{left:${x}%;top:${y}%}`).join('\n');
+    if (next !== rules) { rules = next; sheet.replaceSync(next); }
+  }
   const nextId = () => `d${Math.max(0, ...state.drawn.map(box => Number(box.id.slice(1)) || 0)) + 1}`;
   const control = createCanvasController(host, () => data, () => {
     const item = data.item;
@@ -54,6 +63,7 @@ export function createPaper(host, state, { select, changed }) {
   stage.addEventListener('pointerdown', pointer, true);
   stage.addEventListener('click', click);
   function paint() {
+    if (alive) placeBadges();
     if (!alive || data.dragging) return;
     const image = state.search?.image;
     const next = JSON.stringify([state.search?.id, image, state.boxes, state.region, state.showBoxes, state.adjusting, state.drawing,
@@ -95,5 +105,5 @@ export function createPaper(host, state, { select, changed }) {
   }
   const resize = new ResizeObserver(paint);
   resize.observe(stage);
-  return { paint, dispose() { alive = false; resize.disconnect(); control.dispose(); stage.removeEventListener('pointerdown', pointer, true); stage.removeEventListener('click', click); } };
+  return { paint, dispose() { alive = false; doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter(item => item !== sheet); resize.disconnect(); control.dispose(); stage.removeEventListener('pointerdown', pointer, true); stage.removeEventListener('click', click); } };
 }

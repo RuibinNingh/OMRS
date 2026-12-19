@@ -1,4 +1,4 @@
-/** 独立作业帮页面：取图搜题、逐题看结果、勾选或画框后加入录入，草稿在审核中心确认。 */
+/** 独立作业帮页面：取图搜题、逐题看识别结果、勾选或画框后加入录入，草稿在审核中心确认。 */
 const onControl = event => !!event?.target?.closest?.('button, a[href], [role="button"], summary, input, textarea, select');
 import { createZuoyebang } from './zyb.js';
 import { provideAiContext } from '../../domain/ai-context.js';
@@ -24,7 +24,7 @@ export const page = {
     zybDraw: () => workspace?.draw(),
     zybUndraw: ({ arg }) => workspace?.undraw(arg),
     zybSubmit: () => workspace?.submit(),
-    zybBoxes: ({ el }) => workspace?.boxes(el.checked),
+    zybBoxes: () => workspace?.boxes(),
     zybAdjust: () => workspace?.adjust(),
     zybCamera: () => workspace?.camera(),
     zybCapture: () => workspace?.capture(),
@@ -36,6 +36,9 @@ export const page = {
     zybSettings: () => workspace?.settings(),
     zybSearch: () => workspace?.search(),
     zybSelect: ({ arg }) => workspace?.select(arg),
+    zybMobileView: ({ arg }) => workspace?.mobileView(arg),
+    zybTools: ({ el, arg }) => workspace?.tools(el, arg),
+    zybMore: ({ el }) => workspace?.more(el),
     zybRender: () => workspace?.render(),
     zybRegenerate: () => workspace?.regenerate(),
     zybReview: () => workspace?.review(),

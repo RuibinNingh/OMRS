@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCamera } from '../../assets/app/features/zuoyebang/zyb-camera.js';
 import { newZybState, bindRender, bindSearch, bindCard, stashCard, canRegenerate, bindRegeneratedCard, MOBILE_LAYOUT_VERSION, searchRegions, extractionSnapshot, mergeExtraction, entryItems, pickable, regionKey, drawnKey, pickedCount } from '../../assets/app/features/zuoyebang/zyb-state.js';
-import { accountView, cameraView, candidatesView, previewView, confirmView, queueView, paperToolsView, toolbarView, stageOf as zybStage, titleHtml } from '../../assets/app/features/zuoyebang/zyb-view.js';
+import { accountView, cameraView, candidatesView, previewView, confirmView, queueView, badgesView, paperToolsView, toolbarView, mobileView, renderLogView, stageOf as zybStage, titleHtml } from '../../assets/app/features/zuoyebang/zyb-view.js';
 
  test('录入服务菜单只打开设置与独立面板，不管理账号或迁移会话', () => {
   const s = { ...newZybState(), accountPanel: 'main', service: { base_url: 'http://127.0.0.1:8745', mode: 'local' }, session: { connected: true, local_session_ready: true, observations: { account: { state: 'valid' }, signing: { state: 'valid' } }, panel_url: 'https://evil.example/?token=secret' } };
@@ -111,10 +111,12 @@ test('刷新后的预留题卡恢复首次提交内容与回执', () => {
 
 test('按位置展示候选，异常坐标仍保留题号且人工草稿互不串题', () => {
   const s = newZybState();
-  const search = { id: 'search-one', candidates: [{ index: 0, location: 0, title: '甲' }, { index: 1, location: 1, title: '乙' }] };
+  const search = { id: 'search-one', candidates: [{ index: 0, location: 0, title: '甲' }, { index: 1, location: 1, title: '乙' }, { index: 2, location: 0, title: '丙' }] };
   bindSearch(s, search);
-  assert.deepEqual(searchRegions(s).map(row => row.candidate_indices), [[0], [1]]);
-  assert.match(String(candidatesView(s)), /甲/); assert.doesNotMatch(String(candidatesView(s)), /乙/);
+  s.candidateMenu = true;
+  assert.deepEqual(searchRegions(s).map(row => row.candidate_indices), [[0, 2], [1]]);
+  const picks = String(candidatesView(s)).match(/data-action="zuoyebang.zybSelect" data-arg="\d+"/g) || [];
+  assert.deepEqual(picks.map(row => row.match(/\d+"$/)[0]), ['0"', '2"'], '只列出当前位置的结果');
   const first = { ...record('first'), search_id: search.id, candidate: { index: 0, location: 0 } };
   const second = { ...record('second'), search_id: search.id, candidate: { index: 1, location: 1 } };
   s.selected = 0; bindCard(s, first); s.sections.question = { mode: 'text', text: '甲人工核对' }; s.dirty = true; stashCard(s);
@@ -163,13 +165,18 @@ test('新版题图接管当前候选并保留最新人工编辑和旧题草稿',
   assert.equal(s.render.id, mobile.id);
 });
 
-test('取图前只显示取图区，有结果后页头提供拍照、换一张和粘贴', () => {
+test('取图前只显示取图区，有结果后页头只留记录、换图与手机「更多」', () => {
   const s = newZybState();
-  assert.equal(zybStage(s), 'empty'); assert.equal(String(toolbarView(s)), '');
+  assert.equal(zybStage(s), 'empty'); assert.equal(String(toolbarView(s)), ''); assert.equal(String(mobileView(s, 'review')), '');
   assert.doesNotMatch(String(cameraView(s)), /开始搜题/, '未选图时不显示灰掉的搜题按钮');
   bindSearch(s, { id: 'search-one', image: { url: '/x', width: 10, height: 10 }, candidates: [{ index: 0, location: 0, title: '甲' }] });
   assert.equal(zybStage(s), 'result');
-  for (const name of ['zybRetake', 'zybPick', 'zybPaste']) assert.match(String(toolbarView(s)), new RegExp(name));
+  const tools = String(toolbarView(s));
+  for (const arg of ['history', 'source', 'more']) assert.match(tools, new RegExp(`zybTools" data-arg="${arg}"`));
+  assert.doesNotMatch(tools, /zybRetake|zybPaste/, '取图方式收进「换图」菜单');
+  const tabs = String(mobileView(s, 'review'));
+  assert.match(tabs, /原卷/); assert.match(tabs, /识别结果/); assert.match(tabs, /data-arg="review" aria-pressed="true"/);
+  assert.doesNotMatch(tabs, /题解/);
 });
 
 test('每题按结果版本展示，不再提供原图入库入口，标题公式渲染且 HTML 与图片不生效', () => {
@@ -177,8 +184,8 @@ test('每题按结果版本展示，不再提供原图入库入口，标题公�
   bindSearch(s, { id: 'search-one', image: { url: '/x', width: 10, height: 10 }, regions: [{ index: 0, candidate_indices: [0, 1], bounds: { x: 0, y: 0, width: 5, height: 5 } }],
     candidates: [{ index: 0, location: 0, title: '<b>x</b> 求 $x^2$ ![a](javascript:1)' }, { index: 1, location: 0, title: '乙' }] });
   const out = String(candidatesView(s));
-  assert.match(out, /结果 1/); assert.match(out, /结果 2/); assert.doesNotMatch(out, /zybKeep/); assert.match(out, /可在审核中心更换/);
-  assert.match(out, /&lt;b&gt;/); assert.doesNotMatch(out, /<b>x/); assert.doesNotMatch(out, /javascript|<img/);
+  assert.match(out, /aria-label="结果 1"/); assert.match(out, /aria-label="结果 2"/); assert.doesNotMatch(out, /zybKeep/); assert.match(out, /录入默认用结果 1/);
+  assert.doesNotMatch(out, /<b>x|javascript|<img/, '结果切换只显示序号，不渲染上游标题');
   assert.match(String(titleHtml('[图片 1] ![[p.png]]')), /\[图片 2\]/);
 });
 
@@ -191,23 +198,36 @@ const paper = () => ({ id: 'search-one', image: { url: '/x', width: 400, height:
 test('页内不再直接入库：确认条只提供勾选、全选与加入录入', () => {
   const s = newZybState(); bindSearch(s, paper());
   let bar = String(confirmView(s));
-  assert.match(bar, /加入录入（0）/); assert.match(bar, /zybSubmit/); assert.match(bar, /勾选本题/);
+  assert.match(bar, /加入录入（0）/); assert.match(bar, /zybSubmit/); assert.match(bar, /录入本题/); assert.match(bar, /zybPickCurrent" aria-pressed="false"/);
   assert.doesNotMatch(bar, /加入错题本|zybReview|zybCommit/);
   assert.match(bar, /全选/);
   s.picked[regionKey(0)] = true;
   bar = String(confirmView(s));
-  assert.match(bar, /加入录入（1）/); assert.match(bar, /取消勾选本题/);
+  assert.match(bar, /加入录入（1）/); assert.match(bar, /zybPickCurrent" aria-pressed="true"/); assert.match(bar, /已选 1 题/);
   s.entered[regionKey(0)] = 'eit-1'; delete s.picked[regionKey(0)];
   bar = String(confirmView(s));
-  assert.match(bar, /去审核中心/); assert.doesNotMatch(bar, /勾选本题/);
+  assert.match(bar, /去审核中心/); assert.match(bar, /本题已加入录入/); assert.match(bar, /zybPickCurrent" aria-pressed="true" disabled/);
 });
 
 test('可勾选位置需有候选或题框；没有坐标也没有候选的位置不能勾选', () => {
   const s = newZybState(); bindSearch(s, paper());
   assert.deepEqual([0, 1, 2].map(index => pickable(s, index)), [true, true, false]);
-  const queue = String(queueView(s));
-  assert.equal((queue.match(/zybCheck/g) || []).length, 3);
-  assert.match(queue, /勾选第 03 题"[^>]* disabled/);
+  const badges = String(badgesView(s));
+  assert.equal((badges.match(/zybCheck/g) || []).length, 2, '只有带题框的位置在原卷上显示序号勾选框');
+  assert.match(badges, /data-x="0.000" data-y="33.333"/);
+  assert.doesNotMatch(String(queueView(s)), /zybCheck/, '自动题框不再重复列出题号');
+  assert.match(String(queueView(s)), /部分题目没有坐标/);
+  s.entered[regionKey(1)] = 'eit-1';
+  assert.match(String(badgesView(s)), /第 02 题已加入录入"[^>]* checked disabled/);
+  s.showBoxes = false; assert.equal(String(badgesView(s)), '');
+});
+
+test('识别结果「更多」里的渲染记录含来源、排版与图片指纹', () => {
+  const s = newZybState(); bindSearch(s, { ...paper(), service: { official_url: 'https://x' } });
+  assert.match(String(renderLogView(s)), /当前没有渲染记录/);
+  s.render = { id: 'r', status: 'ready', layout: { version: MOBILE_LAYOUT_VERSION }, completed_at: 1, source_images: 2, images: { question: { sha256: 'aaa' }, answer: { sha256: 'bbb' } } };
+  const log = String(renderLogView(s));
+  assert.match(log, /作业帮官方服务/); assert.match(log, /手机宽度排版/); assert.match(log, /aaa \/ bbb/);
 });
 
 test('提交只带选中位置、人工调整的题框与画框', () => {

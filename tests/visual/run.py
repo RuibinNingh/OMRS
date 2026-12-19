@@ -1,6 +1,6 @@
 """前后截图对比 + 运行时审计：同一份 fixture 分别喂给「基线提交」和「当前工作区」，逐页截图、做像素差分。
 
-    python3 tests/visual/run.py --ref HEAD --out /tmp/omrs-visual        # 前后对比（默认 12 页 × 浅/深 × 桌面/手机）
+    python3 tests/visual/run.py --ref HEAD --out /tmp/omrs-visual        # 前后对比（默认 13 页 × 浅/深 × 桌面/手机）
     python3 tests/visual/run.py --audit-only --out /tmp/omrs-audit       # 只审计当前工作区，不做对比
     python3 tests/visual/run.py --ref HEAD --pages instant,feedback --themes dark --viewports mobile
 
@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 from browser_runtime import launch_chromium
 
 PAGES = ["dashboard", "data", "questions", "board", "catalog", "schedule", "instant",
-         "feedback", "create", "history", "reports", "settings"]
+         "feedback", "create", "history", "reports", "settings", "zuoyebang"]
 VIEWPORTS = {"desktop": {"width": 1440, "height": 900}, "mobile": {"width": 390, "height": 844}}
 STILL_CSS = "*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}"
 DIFF_THRESHOLD = 24  # 单通道差值超过它才算变化，吸收抗锯齿抖动
@@ -109,6 +109,8 @@ def shoot(side, port, args, out, frozen_ms):
                 page.goto(f"http://127.0.0.1:{port}/?unlocked=1", wait_until="networkidle")
                 page.add_style_tag(content=STILL_CSS)
                 for name in args.pages:
+                    if name == 'zuoyebang':
+                        page.evaluate("data => sessionStorage.setItem('omrs-zuoyebang-workspace', JSON.stringify(data))", args.zyb_workspace)
                     page.evaluate("n => window.__omrs.router.go(n)", name)
                     page.wait_for_load_state("networkidle")
                     if name == 'instant' and args.instant_stage:
@@ -264,6 +266,65 @@ def seed_problems_fixture(vault, count=137):
     return values
 
 
+def seed_zuoyebang_fixture(vault):
+    """为两个视觉实例写入同一份合成原卷、候选和完整题解预览。"""
+    import io
+    import uuid
+    from PIL import Image, ImageDraw
+    from omrs.zuoyebang import source, store
+    from tests.zuoyebang_fixtures import png
+
+    raw = png()
+    image = source.metadata(raw)
+    search_id, render_id = 'search-' + uuid.uuid4().hex, 'render-' + uuid.uuid4().hex
+    image['url'] = f'/api/zuoyebang/image?id={search_id}&role=source'
+    candidates = [
+        {'index': 0, 'location': 0, 'title': '如图，求三角形 ABC 的面积。'},
+        {'index': 1, 'location': 0, 'title': '备用候选，计算三角形 ABC 的面积。'},
+    ]
+    search = {'id': search_id, 'kind': 'search', 'created_at': time.time(),
+        'source': [], 'candidates': candidates, 'service': {'official_url': True}, 'image': image,
+        'regions': [{'index': 0, 'candidate_indices': [0, 1], 'bounds': {'x': 0, 'y': 0, 'width': image['width'], 'height': image['height']}}],
+        'rotation': 0}
+    source.write_asset(vault, search_id, 'source.bin', raw)
+    store.save(vault, search_id, search)
+
+    def preview(role):
+        width, height = 1080, 1040 if role == 'question' else 860
+        canvas = Image.new('RGB', (width, height), 'white')
+        draw = ImageDraw.Draw(canvas)
+        draw.text((72, 76), 'Question' if role == 'question' else 'Answer and explanation', fill='#191919')
+        if role == 'question':
+            draw.text((72, 150), 'Find the area of triangle ABC.', fill='#191919')
+            draw.line((250, 720, 550, 270, 850, 720, 250, 720), fill='#222222', width=7)
+            draw.line((550, 270, 550, 720), fill='#222222', width=4)
+            for point, label in [((528, 235), 'A'), ((220, 728), 'B'), ((850, 728), 'C'), ((557, 728), 'D')]:
+                draw.text(point, label, fill='#222222')
+        else:
+            for index, line in enumerate(['AB = AC = 5', 'BD = DC = 3', 'AD = sqrt(25 - 9) = 4', 'Area = 1/2 x 6 x 4 = 12']):
+                draw.text((72, 165 + index * 105), line, fill='#191919')
+        stream = io.BytesIO(); canvas.save(stream, format='PNG')
+        return stream.getvalue(), width, height
+
+    images = {}
+    for role in ('question', 'answer'):
+        data, width, height = preview(role)
+        source.write_asset(vault, render_id, f'{role}.png', data)
+        images[role] = {'url': f'/api/zuoyebang/image?id={render_id}&role={role}', 'width': width,
+            'height': height, 'sha256': store.fingerprint(data), 'bytes': len(data), 'images': 0,
+            'empty': False, 'html': '<p>Visual fixture preview.</p>'}
+    now = time.time()
+    record = {'id': render_id, 'kind': 'render', 'status': 'ready', 'created_at': now, 'completed_at': now,
+        'search_id': search_id, 'candidate': {'index': 0, 'location': 0, 'title': candidates[0]['title']},
+        'source_kind': 'candidate', 'service': search['service'], 'extraction': {}, 'images': images,
+        'source_images': 0, 'engine': '视觉合成夹具', 'browser': 'Chromium',
+        'layout': {'version': 'mobile-360-v2', 'css_width': 360, 'device_scale_factor': 3}}
+    store.save(vault, render_id, record)
+    return {'search_id': search_id, 'render_id': render_id, 'selected': 0, 'sourceMode': 'upload', 'region': 0,
+        'boxes': {}, 'drafts': {}, 'renderIds': {}, 'savedLocations': {}, 'picked': {'loc:0': True},
+        'drawn': [], 'entered': {}, 'job': None}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--ref", default="HEAD", help="基线提交（默认 HEAD）")
@@ -297,6 +358,7 @@ def main(argv=None):
         seed_ai_review_fixture(fixture, draft_sources=args.draft_sources == 'image')
     if 'problems' in args.pages:
         seed_problems_fixture(fixture)
+    args.zyb_workspace = seed_zuoyebang_fixture(fixture) if 'zuoyebang' in args.pages else None
     sides = [("cur", ROOT)]
     if not args.audit_only:
         sides.insert(0, ("ref", prepare_ref(args.ref, out)))

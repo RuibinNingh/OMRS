@@ -57,7 +57,7 @@ assets/app/
 
 ## 3. 路由与页面契约
 
-独立作业帮页由 `features/zuoyebang/index.js` 注册 `zuoyebang` 路由，状态、服务菜单和摄像头在同一feature挂载／清理；页面不加载后端MathJax。原图画布复用 `domain/image-crop/`，候选标题复用 `domain/zuoyebang-title.js`，禁止跨feature导入。真实浏览器验证左右工作台、题框与画框交互、完整渲染、加入录入与恢复，流程见 `AI/frontend/zuoyebang.md`。浏览器用例 `tests/e2e/zuoyebang.py`、`tests/e2e/entry_jobs.py` 和 `tests/e2e/zuoyebang_service.py` 在测试进程内模拟官方服务，覆盖搜题、加入录入与 Key 配置。
+独立作业帮页由 `features/zuoyebang/index.js` 注册 `zuoyebang` 路由，状态、服务菜单、页头与结果菜单及抽屉、手机「原卷 / 识别结果」切换和摄像头在同一feature挂载／清理；页面不加载后端MathJax。原图画布复用 `domain/image-crop/`，菜单与抽屉复用 `ui/menu.js`、`ui/drawer.js`，禁止跨feature导入。真实浏览器验证左右工作台、手机默认识别结果与原卷切换、序号勾选、题框与画框交互、完整渲染、加入录入与恢复，流程见 `AI/frontend/zuoyebang.md`。浏览器用例 `tests/e2e/zuoyebang.py`、`tests/e2e/entry_jobs.py` 和 `tests/e2e/zuoyebang_service.py` 在测试进程内模拟官方服务，覆盖搜题、加入录入与 Key 配置。
 
 - 地址形如 `#/questions`，也支持 `#/instant?practice=<card_id>&attempt=<attempt_id>`。路由用问号前的页面 ID 匹配页面，并保留查询串供页面挂载时读取；同一页面的查询串改变先经过未保存守卫，再重新挂载。`replaceQuery(query)` 供页面已通过自身选择守卫后同步当前目标地址，不重新挂载编辑器。`router.go(id)` 无异步守卫时同步切页并 `pushState` 一条历史；未登记的 id 落到仪表盘；地址无效时改写成 `#/dashboard`。
 - 地址变成非路由 hash（例如 `href="#"` 的链接）时不切页，并把地址改回当前页，保证刷新仍停在原页。

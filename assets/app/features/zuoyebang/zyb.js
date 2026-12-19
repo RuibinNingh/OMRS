@@ -2,7 +2,6 @@
 import { get, post } from '../../core/api.js';
 import { uploadImage } from '../../core/uploads.js';
 import { render, morph } from '../../core/dom.js';
-
 import { bindFileDrop } from '../../ui/filedrop.js';
 import { confirm } from '../../ui/dialog.js';
 import { openImageViewer } from '../../ui/image-viewer.js';
@@ -11,18 +10,17 @@ import { createAccountMenu } from './zyb-account.js';
 import { sameService } from '../../domain/zuoyebang-service.js';
 import { newZybState, bindCard, bindSearch, stashCard, canRegenerate, bindRegeneratedCard, searchRegions, regionBounds, candidateKey, regionKey, drawnKey, pickable, entryItems } from './zyb-state.js';
 import * as view from './zyb-view.js';
-
 import { createPaper } from './zyb-paper.js';
+import { createResponsiveUI } from './zyb-responsive.js';
+import { createMenus } from './zyb-menus.js';
 import { restoreWorkspace, WORKSPACE_KEY as KEY } from './zyb-restore.js';
 const S = newZybState();
-let jobContext = null;
-let revision = 0, resumeActive = null;
+let jobContext = null, revision = 0, resumeActive = null;
 const need = result => { if (!result.ok) throw new Error(result.error?.message || '请求失败'); return result.data; };
 
 export function createZuoyebang(root, ctx) {
-  const host = root;
+  const host = root, drops = new WeakSet();
   let alive = true, entered = false, entryEpoch = 0, timer = null, inputRequest = 0, selectionRequest = 0;
-  const drops = new WeakSet();
   render(host, view.roots());
   S.accountPanel = '';
   const accountMenu = createAccountMenu(host, S, paint);
@@ -34,7 +32,8 @@ export function createZuoyebang(root, ctx) {
     placeholder.textContent = state.message;
     paint();
   } });
-  const paper = createPaper(host, S, { select: region, changed: () => { remember(); paint(); } });
+  const responsive = createResponsiveUI(host, S, () => paint());
+  const paper = createPaper(host, S, { select: index => { responsive.reviewFromPaper(); return region(index); }, changed: () => { remember(); paint(); } });
   function remember() {
     stashCard(S);
     try { sessionStorage.setItem(KEY, JSON.stringify({ render_id: S.render?.id, search_id: S.search?.id, selected: S.selected, sourceMode: S.sourceMode,
@@ -48,9 +47,11 @@ export function createZuoyebang(root, ctx) {
     const cameraActive = S.camera.on || S.camera.pending, stage = view.stageOf(S), workspace = host.querySelector('.zyb-workspace');
     workspace.dataset.stage = stage;
     workspace.classList.toggle('is-camera', cameraActive);
+    responsive.paint(workspace);
     for (const [id, renderView] of [['account', view.accountView], ['toolbar', view.toolbarView], ['camera-controls', view.cameraView], ['upload', view.uploadView],
       ['source-modes', view.sourceModesView], ['source-preview', view.sourcePreviewView], ['paste', view.pasteView],
-      ['paper-tools', view.paperToolsView], ['queue', view.queueView], ['candidates', view.candidatesView], ['preview', view.previewView], ['confirm', view.confirmView], ['history', view.historyView]]) {
+      ['mobile-view', () => view.mobileView(S, responsive.page())],
+      ['paper-tools', view.paperToolsView], ['badges', view.badgesView], ['queue', view.queueView], ['candidates', view.candidatesView], ['preview', view.previewView], ['confirm', view.confirmView], ['history', view.historyView]]) {
       morph(host.querySelector(`#zyb-${id}`), renderView(S));
     }
     const node = host.querySelector('#zyb-status');
@@ -87,6 +88,7 @@ export function createZuoyebang(root, ctx) {
   }
   function useImage(file, mode) {
     revision += 1;
+    responsive.toReview();
     if (S.fileUrl) URL.revokeObjectURL(S.fileUrl);
     S.file = file; S.fileUrl = URL.createObjectURL(file); S.sourceMode = mode;
     bindSearch(S, null); S.region = null; S.selected = null; S.dirty = false; S.role = 'question'; S.showHtml = false;
@@ -177,7 +179,7 @@ export function createZuoyebang(root, ctx) {
     const record = job.result;
     if (job.type === 'search') {
       bindSearch(S, record);
-      if (!record.candidates.length && !searchRegions(S).some(row => row.bounds)) S.drawing = !!record.image;
+      if (!record.candidates.length && !searchRegions(S).some(row => row.bounds)) { S.drawing = !!record.image; if (S.drawing) responsive.toSource(); }
       status(record.candidates.length ? `找到 ${searchRegions(S).length} 道题，勾选要录入的题后点「加入录入」` : '没有找到匹配题目，请在原图上画框选出要录入的题');
     }
     else if (job.type === 'render' || job.type === 'source') {
@@ -259,7 +261,7 @@ export function createZuoyebang(root, ctx) {
   }
   function retake() {
     if (S.busy || S.job) return;
-    inputRequest += 1; S.sourceMode = 'camera'; remember();
+    inputRequest += 1; S.sourceMode = 'camera'; responsive.toSource(); remember();
     if (!S.camera.on && !S.camera.pending) camera.toggle();
     paint();
   }
@@ -335,13 +337,16 @@ export function createZuoyebang(root, ctx) {
     if (!S.busy && !S.job) { revision += 1; await cachedCard(regionBounds(S)); }
     remember(); paint();
   }
+  function setZoom(zoom) { S.zoom = zoom === 'actual' ? 'actual' : 'fit'; paint(); }
+  function showCode(role) { S.showHtml = S.role === role ? !S.showHtml : true; S.role = role; paint(); }
+  function openViewer(role) { const images = ['question', 'answer'].filter(name => S.render?.images[name]?.url); openImageViewer(images.map(name => ({ src: S.render.images[name].url, label: name === 'question' ? '完整题目渲染图' : '完整答案渲染图' })), Math.max(0, images.indexOf(role || S.role))); }
   function openSettings() { accountMenu.close(); ctx.router.go('settings?section=zuoyebang'); }
-  const account = openSettings, login = openSettings; // 旧 action 入口不再操作账号。
+  const account = openSettings, login = openSettings; // 旧入口不再操作账号
   async function openHistory(identity) {
     if (S.busy || S.job || !await discardEdits()) return;
     const token = ++revision;
     try { const result = need(await get(`/api/zuoyebang/record?id=${encodeURIComponent(identity)}`)); if (!alive || token !== revision) return;
-      stashCard(S);
+      stashCard(S); responsive.toReview(); menus.closeDrawer();
       camera.stop();
       if (S.fileUrl) URL.revokeObjectURL(S.fileUrl);
       S.file = null; S.fileUrl = '';
@@ -356,6 +361,8 @@ export function createZuoyebang(root, ctx) {
       S.role = 'question'; remember(); status('已恢复保存的来源与核对记录');
     } catch (error) { status(error.message, true); }
   }
+  const pickFile = () => { if (!S.busy && !S.job) host.querySelector('#zyb-image')?.click(); };
+  const menus = createMenus(S, { retake, paste, pick: pickFile, service: () => accountMenu.show('main'), html: showCode, zoom: setZoom, expand: openViewer });
   document.addEventListener('paste', onPaste, true);
   paint();
   async function enter() {
@@ -378,18 +385,14 @@ export function createZuoyebang(root, ctx) {
   resumeActive = resume;
   return { enter, leave, search, select, region,
     next: () => step(1), prev: () => step(-1), nth, retake,
-    pick: () => { if (!S.busy && !S.job) host.querySelector('#zyb-image')?.click(); },
+    mobileView: page => responsive.show(page), tools: (anchor, kind) => menus.tools(anchor, kind), more: anchor => menus.more(anchor), pick: pickFile,
     canSubmit: () => !S.busy && !S.job && !S.submitting && entryItems(S).some(row => !S.entered[row.key]), renderId: () => S.render?.id || '',
-    boxes: value => { S.showBoxes = value; remember(); paint(); },
+    boxes: () => { if (!S.drawing && !S.adjusting) { S.showBoxes = !S.showBoxes; remember(); paint(); } },
     adjust: () => { if (!S.busy && !S.job && regionBounds(S)) { S.adjusting = !S.adjusting; S.drawing = false; S.showBoxes = true; paint(); } },
     check, pickAll, pickCurrent: () => { if (S.region != null) check(regionKey(S.region)); }, draw, undraw, submit: () => submit(), review: openReview,
     capture, source, paste, render: renderSelected, regenerate, account, login, settings: openSettings, history: openHistory,
-    menu: page => accountMenu.show(page),
-    camera: () => camera.toggle(),
-    role: role => { if (['question', 'answer'].includes(role)) { S.role = role; paint(); } },
-    zoom: zoom => { S.zoom = zoom === 'actual' ? 'actual' : 'fit'; paint(); },
-    html: role => { S.showHtml = S.role === role ? !S.showHtml : true; S.role = role; paint(); },
-    expand: role => { const images = ['question', 'answer'].filter(role => S.render?.images[role]?.url); openImageViewer(images.map(role => ({ src: S.render.images[role].url, label: role === 'question' ? '完整题目渲染图' : '完整答案渲染图' })), images.indexOf(role || S.role)); },
-    dispose() { paper.dispose(); accountMenu.dispose(); alive = false; if (resumeActive === resume) resumeActive = null; leave(); document.removeEventListener('paste', onPaste, true); if (S.fileUrl) URL.revokeObjectURL(S.fileUrl); S.fileUrl = ''; },
+    menu: page => accountMenu.show(page), camera: () => camera.toggle(),
+    role: role => { if (['question', 'answer'].includes(role)) { S.role = role; paint(); } }, zoom: setZoom, html: showCode, expand: openViewer,
+    dispose() { paper.dispose(); accountMenu.dispose(); menus.dispose(); alive = false; if (resumeActive === resume) resumeActive = null; leave(); document.removeEventListener('paste', onPaste, true); if (S.fileUrl) URL.revokeObjectURL(S.fileUrl); S.fileUrl = ''; },
   };
 }

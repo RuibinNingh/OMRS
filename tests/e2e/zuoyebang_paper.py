@@ -5,6 +5,41 @@ from PIL import Image
 from omrs.zuoyebang.geometry import crop_bounds
 
 
+def select_candidate(page, index):
+    """点结果头的序号切换结果；只有一个结果时不显示切换，当前结果即为它。"""
+    target = page.locator(f'[data-action="zuoyebang.zybSelect"][data-arg="{index}"]')
+    if target.count():
+        target.click()
+
+
+def candidate_count(page):
+    """当前位置的结果数：多个结果显示序号按钮，单个结果只在结果头标记 data-selected。"""
+    count = page.locator('[data-action="zuoyebang.zybSelect"]').count()
+    return count or page.locator('.zyb-result-head[data-selected]').count()
+
+
+def selected(page):
+    """结果头记录的当前预览结果下标。"""
+    return page.locator('.zyb-result-head').get_attribute('data-selected')
+
+
+def open_region(page, index):
+    """点原卷上的题框切到该题。"""
+    page.locator(f'#zyb-paper rect.crp-box[data-rid="{index}"]').click()
+
+
+def more_menu(page, item):
+    """识别结果头的「更多」菜单。"""
+    page.locator('[data-action="zuoyebang.zybMore"]').click()
+    page.get_by_role('menuitem', name=item).click()
+
+
+def tool_menu(page, kind, item):
+    """页头菜单：桌面「换图」(source)，手机「更多」(more)。"""
+    page.locator(f'#zyb-toolbar [data-action="zuoyebang.zybTools"][data-arg="{kind}"]').click()
+    page.get_by_role('menuitem', name=item).click()
+
+
 def wait_entry(context, base, count, timeout=90):
     """等待已完成（done 或 failed）的录入项达到 count，返回已完成项。"""
     deadline = time.time() + timeout
@@ -18,12 +53,12 @@ def wait_entry(context, base, count, timeout=90):
 
 
 def verify_wide_preview(page, output, check):
-    # 结果栏内容宽度≥680px（容器查询）时题目与答案并排，否则标签切换；1440px 桌面默认并排。
+    # 结果栏内容宽度≥590px（容器查询）时题目与答案并排，否则标签切换；1440px 桌面默认并排。
     for width in (1161, 1440, 1920, 2550):
         page.set_viewport_size({'width': width, 'height': 1000})
         cards = page.locator('.zyb-preview-card:visible')
         inner = page.locator('.zyb-review').evaluate('(el)=>{const s=getComputedStyle(el);return el.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)}')
-        wide = inner >= 680
+        wide = inner >= 590
         check(f'{width}px预览按结果栏宽度切换单双栏', cards.count() == (2 if wide else 1) and page.locator('.zyb-preview-tabs').is_visible() == (not wide) and wide == (width >= 1440))
         if wide:
             left, right = [cards.nth(i).bounding_box() for i in range(2)]
@@ -53,7 +88,7 @@ def verify_paper(page, context, base, photo, output, check, cached_id):
         return response;
       };
     }''', cached_id)
-    page.locator('[data-action="zuoyebang.zybSelect"][data-arg="0"]').click()
+    select_candidate(page, 0)
     page.wait_for_function('() => window.zybCachedRead')
     page.evaluate("window.__omrs.router.go('create')")
     page.wait_for_selector('#panel-create.active')
@@ -68,19 +103,24 @@ def verify_paper(page, context, base, photo, output, check, cached_id):
     check('原图展示三个返回题框', page.locator('#zyb-paper rect.crp-box').count() == 3)
     page.locator('#zyb-paper rect.crp-box[data-rid="1"]').click()
     page.wait_for_function("() => document.querySelector('#zyb-rendered-image')?.naturalWidth===1080")
-    check('点击第二题框只显示该位置候选并自动选中', page.locator('[data-action="zuoyebang.zybSelect"]').count() == 1 and page.locator('.zyb-candidate.on').get_attribute('data-arg') == '3')
+    check('点击第二题框只显示该位置候选并自动选中', candidate_count(page) == 1 and selected(page) == '3')
     second_id = page.evaluate(saved)['render_id']
-    page.locator('[data-action="zuoyebang.zybRegion"][data-arg="0"]').click()
+    open_region(page, 0)
     page.wait_for_function("() => document.querySelector('#zyb-rendered-image')?.naturalWidth===1080")
-    page.locator('[data-action="zuoyebang.zybRegion"][data-arg="1"]').click()
+    open_region(page, 1)
     page.wait_for_function("id => JSON.parse(sessionStorage.getItem('omrs-zuoyebang-workspace')).render_id===id", arg=second_id)
     check('逐题返回复用已生成的预览', page.evaluate(saved)['render_id'] == second_id)
     page.locator('#zyb-paper rect.crp-box[data-rid="2"]').click()
     check('无匹配题框可勾选按原图截取且不沿用上一题', page.locator('[data-action="zuoyebang.zybSelect"]').count() == 0 and page.locator('#zyb-rendered-image').count() == 0
           and page.locator('[data-change="zuoyebang.zybCheck"][data-arg="loc:2"]').is_enabled() and '按原图截取录入' in page.locator('#zyb-candidates').inner_text())
-    page.get_by_label('显示题框', exact=True).uncheck()
-    check('隐藏题框保留原图和题号', page.locator('#zyb-paper rect.crp-box').count() == 0 and page.locator('#zyb-paper-image').is_visible() and page.locator('[data-action="zuoyebang.zybRegion"]').count() == 3)
-    page.get_by_label('显示题框', exact=True).check()
+    page.get_by_role('button', name='显示题框', exact=True).click()
+    check('隐藏题框同时隐藏序号，保留原图与当前题号', page.locator('#zyb-paper rect.crp-box').count() == 0 and page.locator('#zyb-paper-image').is_visible()
+          and page.locator('#zyb-badges .zyb-badge').count() == 0 and page.locator('#zyb-candidates h3').inner_text().startswith('第 3 题'))
+    page.get_by_role('button', name='显示题框', exact=True).click()
+    badge = page.locator('#zyb-badges .zyb-badge').nth(1).bounding_box()
+    frame = page.locator('#zyb-paper rect.crp-box[data-rid="1"]').bounding_box()
+    check('序号勾选框贴在对应题框左上角且元素无行内样式', abs(badge['x'] + badge['width'] * .35 - frame['x']) < 3 and abs(badge['y'] + badge['height'] * .35 - frame['y']) < 3
+          and page.locator('#zyb-badges [style]').count() == 0)
     page.get_by_role('button', name='调整题框', exact=True).click()
     box = page.locator('#zyb-paper rect.crp-box[data-rid="2"]').bounding_box()
     page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
@@ -95,7 +135,7 @@ def verify_paper(page, context, base, photo, output, check, cached_id):
     page.get_by_role('button', name='完成调整', exact=True).click()
     page.reload(); page.wait_for_selector('#panel-zuoyebang.active')
     page.wait_for_function("() => document.querySelector('#zyb-paper-image')?.naturalWidth===420")
-    check('刷新恢复原图、当前题号与人工调整坐标', page.evaluate(saved)['boxes']['2'] == bounds and page.locator('[data-action="zuoyebang.zybRegion"][data-arg="2"]').get_attribute('aria-pressed') == 'true')
+    check('刷新恢复原图、当前题号与人工调整坐标', page.evaluate(saved)['boxes']['2'] == bounds and page.locator('#zyb-candidates h3').inner_text().startswith('第 3 题'))
     page.get_by_role('button', name='画框', exact=True).click()
     paper = page.locator('#zyb-paper').bounding_box()
     start_x, start_y = paper['x'] + paper['width'] * .55, paper['y'] + paper['height'] * .2

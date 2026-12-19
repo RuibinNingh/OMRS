@@ -127,7 +127,8 @@ def main():
                 mode.write_text('none')
                 page.locator('#zyb-image').set_input_files(str(photos[1]))
                 page.wait_for_function("() => document.querySelector('#zyb-status').textContent.includes('请在原图上画框')", timeout=60000)
-                check('零定位自动进入画框模式', page.get_by_role('button', name='完成画框', exact=True).get_attribute('aria-pressed') == 'true')
+                check('零定位自动进入画框模式（手机直接显示原卷）', page.get_by_role('button', name='完成画框', exact=True).get_attribute('aria-pressed') == 'true'
+                      and page.locator('#zyb-paper').is_visible())
                 check('零定位不自动提交', len(wait_entry(context, base, 1)) == 1)
                 paper_view = page.locator('#zyb-paper')
                 paper_view.scroll_into_view_if_needed()
@@ -158,7 +159,11 @@ def main():
                     page.evaluate("window.__omrs.router.go('zuoyebang')")
                     page.wait_for_selector('#panel-zuoyebang.active')
                     mode.write_text('multi')
+                    previous = page.evaluate(SAVED)['search_id']
                     page.locator('#zyb-image').set_input_files(str(photos[0]))
+                    page.wait_for_function("old => { const s = JSON.parse(sessionStorage.getItem('omrs-zuoyebang-workspace')); return s.search_id && s.search_id !== old; }", arg=previous, timeout=60000)
+                    check('手机多题搜完先显示识别结果', page.locator('.zyb-workspace.is-mobile-review').count() == 1)
+                    page.locator('[data-action="zuoyebang.zybMobileView"][data-arg="source"]').click()
                     boxes = page.locator('[data-change="zuoyebang.zybCheck"][data-arg^="loc:"]')
                     boxes.nth(2).wait_for(timeout=60000)
                     search_id = page.evaluate(SAVED)['search_id']
