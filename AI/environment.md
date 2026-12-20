@@ -19,7 +19,7 @@
 
 主机备份、发布包与回滚资料的 SSD 入口及缺盘拒写见 `AI/environment/artifacts.md`；线上源码根以有效 unit 和进程核验。
 
-当前生产主站为 v3.2.0，提交 `5178a8c`，运行目录 `/root/workspace/apps/releases/omrs-5178a8c`；上一版 v3.1.2（`79dc9e1`，`omrs-79dc9e1`）保留作代码回退，v3.1.0（`cd6efa1`）、v3.0.0（`omrs-c09c86f`）、v2.20.0（`omrs-cf2615d`）及更早发布目录继续保留。v3.2.0 发布证据与停服前 Vault 快照位于 SSD `/mnt/storage/archives/omrs/releases/OMRS-v320-problem-graph-0fdd39b13663/`；快照 `vault-before.tar` 的 SHA-256 为 `68c21e321c4c37208138b0de0887affef63f7becb847f9dd2c126c3b6464f138`，7 个 SQLite 数据库 `quick_check=ok`。旧快照仅用于审计，不得覆盖上线后的新数据。上一版 v3.1.2 的快照证据仍在 `/mnt/storage/archives/omrs/releases/OMRS-v312-release-5478bc0ffaac/`。
+当前生产主站为 v3.2.0，提交 `c625afb`，运行目录 `/root/workspace/apps/releases/omrs-c625afb`；上一版 v3.2.0（`5178a8c`，`omrs-5178a8c`）保留作代码回退，v3.1.2（`79dc9e1`，`omrs-79dc9e1`）、v3.1.0（`cd6efa1`）、v3.0.0（`omrs-c09c86f`）、v2.20.0（`omrs-cf2615d`）及更早发布目录继续保留。当前发布证据与停服前 Vault 快照位于 SSD `/mnt/storage/archives/omrs/releases/OMRS-v331-ai-tools-ee81f7a335af/`；源码归档 `source.tar` 的 SHA-256 为 `c049d17c85a555c460ab5ae6afe8817d7bd24df1247f9442812cf369a6778d60`，快照 `vault-before.tar` 的 SHA-256 为 `ee430d864132d7ede98818924ad99af28d4e0901bd2098e3aedba1cf1fd5d232`，7 个 SQLite 数据库 `quick_check=ok`。旧快照仅用于审计，不得覆盖上线后的新数据。上一版问题图谱发布证据仍在 `/mnt/storage/archives/omrs/releases/OMRS-v320-problem-graph-0fdd39b13663/`。
 
 主站沿用归档中的 Python 虚拟环境链接。作业帮网关是独立项目 `/root/workspace/apps/zyb-gateway`（自带 Git 历史与 `.venv`），unit `omrs-zuoyebang.service` 从该目录运行，数据在 `/var/lib/omrs-zuoyebang`；本仓库不再含网关源码。框选服务与训练环境已下线，相关数据归档在 SSD `/mnt/storage/archives/omrs/backups/OMRS-retired-data-888facf64509/`。维护账号 `ruibinningh` 有免密 sudo（2026-12-18 实测）；Vault、`/var/lib/omrs-*` 为 root 私有，读取需 sudo，项目虚拟环境亦须以 root 运行。sudo 不等于生产授权。隔离测试使用独立 Chromium，共享 CDP 9222 仅供可信本机隔离上下文。作业帮官方服务的私有数据目录独立于客户端。
 

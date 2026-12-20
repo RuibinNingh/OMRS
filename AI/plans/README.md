@@ -130,7 +130,7 @@ AI/plans/<计划名>/
 |---|---|---|
 | `problem-graph/` | v3.2.0（`5178a8c`）已提交并部署生产 | 问题击杀进度、疑似解决标绿、拖拽动态图谱与作答重要度；执行者Codex完整模式，见progress.md |
 | `ai-entry-auto/` | v3.1.0 已部署生产 | 作业帮选题后程序化后台录入、审核中心换候选与原图对照；AI助手按需加载工具并修复P0–P2；执行者Codex完整模式，见progress.md |
-| `ai-tools-audit/` | P0–P5 已完成并本地交付 | AI助手与MCP的任务级组合工具、录题与问题关联、错因和后续整理编排；执行者Codex完整模式，见progress.md |
+| `ai-tools-audit/` | P0–P5 已完成，`c625afb` 已部署生产 | AI助手与MCP的任务级组合工具、录题与问题关联、错因和后续整理编排；执行者Codex完整模式，见progress.md |
 | `ai-entry-only/` | 已部署 v3.0.0，H1–H4 完成 | 录入只留AI录入与快速录入；下线收件箱、训练、标注与框选服务；作业帮只连官方服务、网关移出仓库；生产无用图片清理；执行者Codex／Hermes完整模式，见progress.md |
 | `ux-pwa-redesign/` | P1–P4 已部署 v2.20.0，Android 真机验收待用户 | 长期登录、PWA、作业帮原生搜题、AI 侧栏与导航重组、手机底部导航；见 progress.md |
 | `mastery-value/` | 已交付并推送，生产已升级v2.18.1 | 恢复掌握度、池内基础价值与三页改版；原验收及后续发布事实见 progress.md |
