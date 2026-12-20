@@ -14,6 +14,20 @@ export const changesOf = item => Array.isArray(item?.preview?.changes) ? item.pr
   : item?.preview && Object.hasOwn(item.preview, 'before') && Object.hasOwn(item.preview, 'after')
     ? [{ field: item.tool === 'set_knowledge_points' ? 'points' : 'content', label: item.preview.section || '知识点',
       before: item.preview.before, after: item.preview.after, kind: Array.isArray(item.preview.after) ? 'list' : 'text' }] : [];
+
+/** 新附件在批准后才可按文件名读取。正文只标注位置，预览区显示已核对的图，不改待提交原文。 */
+export function previewValue(item, value, compact = false) {
+  const p = item?.preview;
+  if (typeof value !== 'string' || !value.includes('![[') || !p) return value;
+  const text = value.replace(/!\[\[([^\]|]+)(?:\|\d+)?\]\]/g, (token, name) => {
+    const diagram = p.diagrams?.find(row => row.sha256 && name === `${item.payload?.question_id}-svg-${row.sha256}.svg`);
+    const image = p.image_edits?.find(row => row.after_src && row.name === name && row.name !== row.target);
+    if (!diagram && !image) return token;
+    return compact ? '' : diagram ? '〔配图见预览〕' : '〔改图见预览〕';
+  }).trim();
+  // 纯图段落保留提示，不能把新增图片概括为清空正文。
+  return compact && !text && value.trim() ? previewValue(item, value) : text;
+}
 export const FIELD_LABELS = Object.freeze({ question: '题目', answer: '答案解析', cause: '错因', note: '补充备注',
   question_text: '题目', answer_text: '答案解析', content: '修改内容', knowledge_points: '知识点', points: '知识点',
   labels: '人工标记', subject: '科目', category: '分类', difficulty: '难度', title: '标题', reason: '原因',

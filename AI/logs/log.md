@@ -2,6 +2,7 @@
 
 > 由 `python3 tests/check_docs.py --write-log-index` 按文件名倒序生成，勿手改。新增任务只需在本目录新建 `YYYY-MM-DD_<topic>.md`。
 
+- [2026-12-20_review-mosaic](2026-12-20_review-mosaic.md)：审核中心拼接式批量审核与本机实测
 - [2026-12-20_problem-atlas](2026-12-20_problem-atlas.md)：问题工作台与 AI 问题精简
 - [2026-12-20_display-board-archive](2026-12-20_display-board-archive.md)：展示板源码归档
 - [2026-12-20_display-board-archive-deploy](2026-12-20_display-board-archive-deploy.md)：展示板归档生产部署

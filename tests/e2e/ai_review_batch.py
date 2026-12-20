@@ -90,6 +90,13 @@ def main():
                 page.locator('[data-action="ai-review.batchPrepare"]').click()
                 page.locator('[data-action="ai-review.batchRun"]').wait_for()
                 check('混合提交确认显示四项与完整版本预览', page.locator('.arv-batch-entry').count() == 4 and '确认同意 4 项' in page.locator('[data-action="ai-review.batchRun"]').inner_text())
+                page.locator('.arv-source-proof summary').click()
+                page.wait_for_function('document.querySelector(".arv-source-proof img")?.naturalWidth > 0')
+                check('局部裁图可展开来源原图，只显示当前草稿关联图', page.locator('.arv-source-proof img').count() == 1 and
+                      page.locator('.arv-proof-draft .arv-draft-image').count() == 1)
+                page.locator('.arv-source-proof summary').click()
+                page.locator('.arv-batch-entry summary').first.click()
+                check('小批量默认展开，点击标题可收起核对内容', page.locator('.arv-batch-entry').first.get_attribute('open') is None)
                 page.locator('.arv-batch-entry summary').first.click()
                 page.wait_for_timeout(2700)
                 check('后台刷新保持已展开的批量预览', page.locator('.arv-batch-entry').first.get_attribute('open') is not None)
@@ -121,15 +128,66 @@ def main():
                 check('实际文件只出现第一项修订', '第一项修订' in (Path(vault) / questions[0]['file_path']).read_text() and '同题第二项' not in (Path(vault) / questions[0]['file_path']).read_text())
                 saved = support.api(base, '/api/drafts/item?id=' + ready['id'])['draft']
                 check('真实局部裁图草稿批量入库并保留来源', saved['status'] == 'done' and saved['question_id'] and saved['source_images'])
-                check('未完成项保留选择，已成功项移除选择', '批量同意（2）' in page.locator('[data-action="ai-review.batchPrepare"]').inner_text())
+                page.locator('[data-action="ai-review.batchCancel"]').click()
+                check('未完成项保留选择，已成功项移除选择', '核对所选 2 项' in page.locator('[data-action="ai-review.batchPrepare"]').inner_text())
                 check('旧版本目标仍待审且未写第二题', support.api(base, '/api/ai-review/detail?id=' + stale['id'])['item']['status'] == 'pending_confirmation' and '另一个页面已修订' not in (Path(vault) / questions[1]['file_path']).read_text())
                 page.locator('[data-action="ai-review.batchClear"]').click()
+                page.locator('[data-action="ai-review.batchHide"]').click()
                 for n in range(32):
                     drafts.create_draft(vault, {'subject': '数学', 'category': '跨页', 'blocks': [{'section': '题目', 'kind': 'text', 'text': f'跨页草稿 {n}'}]},
                                         {'conversation_id': 'batch-pages', 'run_id': 'pages', 'tool_call_id': f'page-{n}'})
+                page.reload(wait_until='networkidle')
                 page.locator('[data-change="ai-review.type"]').select_option('draft')
                 page.locator('[data-action="ai-review.batchShow"]').click()
                 page.locator('[data-action="ai-review.batchAll"]').wait_for()
+                def visible_pieces(count):
+                    page.wait_for_function('n => document.querySelectorAll(`.arv-piece[data-ready="true"]`).length === n', arg=count)
+                    return page.locator('.arv-piece').evaluate_all('els=>els.map(el=>el.dataset.key)')
+                page.evaluate("document.documentElement.dataset.theme='light'")
+                first_page = visible_pieces(12)
+                check('纯文字题以题干作标题，不占双行', not page.locator('.arv-piece[data-tall="true"]').count() and
+                      page.locator('.arv-piece-title').filter(has_text='跨页草稿').count() == 12)
+                page_check = page.locator('[data-change="ai-review.batchVisible"]')
+                prepare = page.locator('[data-action="ai-review.batchPrepare"]')
+                next_page = page.locator('[data-action="ai-review.batchPage"][data-arg="1"]')
+                prev_page = page.locator('[data-action="ai-review.batchPage"][data-arg="-1"]')
+                page_check.check()
+                check('本页全选限于当前 12 项', '12 项' in prepare.inner_text() and page.locator('.arv-piece input:checked').count() == 12)
+                next_page.click()
+                second_page = visible_pieces(12)
+                check('第二页勾选态独立，第一页选择保留', not set(first_page) & set(second_page) and
+                      '12 项' in prepare.inner_text() and not page_check.is_checked())
+                page.locator('.arv-piece').first.click()
+                next_page.click()
+                last_page = visible_pieces(9)
+                check('第三页加载剩余项，无遗漏或重复，待框选仍只允许单独审核',
+                      len(set(first_page + second_page + last_page)) == 33 and next_page.is_disabled()
+                      and page.locator('.arv-piece input').count() == 8 and '13 项' in prepare.inner_text())
+                prev_page.click()
+                check('返回第二页恢复原顺序、单选和半选状态', visible_pieces(12) == second_page and
+                      page.locator('.arv-piece input:checked').count() == 1 and page_check.evaluate('e=>e.indeterminate'))
+                for width in (1440, 390, 320):
+                    page.set_viewport_size({'width': width, 'height': 900})
+                    check(f'跨页选择 {width} 无横向溢出，操作栏可见', prepare.evaluate("""e=>{
+                      const rect=e.getBoundingClientRect();
+                      return document.documentElement.scrollWidth<=innerWidth+1 && rect.bottom<=innerHeight &&
+                        rect.right<=innerWidth && rect.left>=0 &&
+                        [...document.querySelectorAll('.arv-batch-footer > *')].every(el=>el.getBoundingClientRect().right<=innerWidth);
+                    }"""))
+                    page.screenshot(path=str(SHOTS / f'page-{width}.png'))
+                page.set_viewport_size({'width': 1440, 'height': 1000})
+                prepare.click()
+                page.locator('[data-action="ai-review.batchRun"]').wait_for()
+                check('多项核对默认折叠，可逐条展开', page.locator('.arv-batch-entry').count() == 13 and
+                      not page.locator('.arv-batch-entry[open]').count())
+                check('折叠标题保留每题的题干', page.locator('.arv-proof-heading').filter(has_text='跨页草稿').count() == 13)
+                page.screenshot(path=str(SHOTS / 'collapsed.png'))
+                page.locator('.arv-batch-entry summary').last.click()
+                page.locator('.arv-batch-entry').last.locator('.arv-proof-content').wait_for()
+                check('跨页勾选顺序保留，收起项不渲染详情', page.locator('.arv-proof-content').count() == 1 and
+                      page.locator('.arv-batch-entry').last.get_attribute('data-batch-entry') == second_page[0].removeprefix('piece-'))
+                page.locator('[data-action="ai-review.batchCancel"]').click()
+                check('修改选择后停留在原页', visible_pieces(12) == second_page and '13 项' in prepare.inner_text())
                 captured = []
                 def new_after_selection(route):
                     if 'snapshot=1' in route.request.url and not captured:
@@ -142,8 +200,9 @@ def main():
                 page.route('**/api/ai-review/items?**', new_after_selection)
                 page.locator('[data-action="ai-review.batchAll"]').click()
                 page.wait_for_function("document.querySelector('[data-action=\"ai-review.batchPrepare\"]')?.textContent.includes('32')")
-                check('跨页全选冻结范围，不自动包含选择后的新提交', bool(captured) and '批量同意（32）' in page.locator('[data-action="ai-review.batchPrepare"]').inner_text())
+                check('跨页全选冻结范围，不自动包含选择后的新提交', bool(captured) and '核对所选 32 项' in page.locator('[data-action="ai-review.batchPrepare"]').inner_text())
                 page.locator('[data-action="ai-review.batchClear"]').click()
+                page.locator('[data-action="ai-review.batchHide"]').click()
                 page.locator('[data-action="ai-review.view"][data-arg="records"]').click()
                 check('操作记录不开放批量审核', page.locator('[data-action="ai-review.batchPrepare"]').count() == 0)
                 check('全程无页面脚本错误', not errors, errors)

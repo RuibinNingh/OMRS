@@ -10,7 +10,7 @@ export function saveRail(value) { try { localStorage.setItem(RAIL_KEY, value); }
  * J/K 切换队列项（方向键留给滚动）；A 同意或入库，R 拒绝或丢弃（各自仍走原确认与版本校验）；
  * 框选时 Delete 删除当前框，Esc 取消选中，下一次拖动新增配图。
  */
-export function bindReviewKeys({ step, decide, editor, item, busy }) {
+export function bindReviewKeys({ step, decide, editor, item, busy, back }) {
   const draft = () => (item()?.kind === 'draft' ? editor() : null);
   const primary = () => {
     if (busy()) return true;
@@ -35,6 +35,6 @@ export function bindReviewKeys({ step, decide, editor, item, busy }) {
     j: () => { void step(1); }, k: () => { void step(-1); },
     a: primary, r: reject,
     delete: clearBox, backspace: clearBox,
-    escape: () => draft()?.canvas?.deselect() || false,
+    escape: () => back?.() || draft()?.canvas?.deselect() || false,
   });
 }
