@@ -3,6 +3,7 @@
 > 由 `python3 tests/check_docs.py --write-log-index` 按文件名倒序生成，勿手改。新增任务只需在本目录新建 `YYYY-MM-DD_<topic>.md`。
 
 - [2026-12-20_display-board-archive](2026-12-20_display-board-archive.md)：展示板源码归档
+- [2026-12-20_display-board-archive-deploy](2026-12-20_display-board-archive-deploy.md)：展示板归档生产部署
 - [2026-12-20_ai-tools-audit](2026-12-20_ai-tools-audit.md)：AI 助手与 MCP 工具体验优化
 - [2026-12-20_ai-tools-audit-deploy](2026-12-20_ai-tools-audit-deploy.md)：AI 助手与 MCP 工具体验优化生产部署
 - [2026-12-19_zuoyebang-ui](2026-12-19_zuoyebang-ui.md)：作业帮手机与桌面 UI 简洁重设计（v3.1.2）
