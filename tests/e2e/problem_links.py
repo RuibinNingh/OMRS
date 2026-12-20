@@ -81,6 +81,18 @@ def run(vault, browser, base, out):
         settled()
         check('首屏标出最近 500 个与总量', '当前展示最近 500 个问题，共 502 个' in page.locator('.prb-counts').inner_text())
         check('范围外的关系也计算共享题', '共享题 1' in page.locator('.prb-counts').inner_text())
+        for width, height in [(390, 844), (1440, 930)]:
+            page.set_viewport_size({'width': width, 'height': height})
+            settled()
+            clear = page.evaluate('''() => {
+                const boxes = selector => [...document.querySelectorAll(selector)].map(el => el.getBoundingClientRect());
+                const controls = boxes('.prb-counts,.prb-graph-settings,.prb-zoom,.prb-bottom-tools');
+                const labels = boxes('.prb-pn span:not([hidden])');
+                return labels.length > 1 && labels.every(a => controls.every(b =>
+                    a.left >= b.right || a.right <= b.left || a.top >= b.bottom || a.bottom <= b.top));
+            }''')
+            check(f'{width} 宽度的密集图仍有标题且不挡范围和控件', clear)
+            page.screenshot(path=str(out / f'range-{width}.png'))
         search('很早以前', old['id'])
         check('搜索范围外的问题打开两层局部图', page.locator('.prb-pn').count() == 3 and page.locator('.prb-qn').count() == 3)
         check('历史长标题显示全文，图上缩略', page.locator('.prb-issue h2').inner_text() == old['title']

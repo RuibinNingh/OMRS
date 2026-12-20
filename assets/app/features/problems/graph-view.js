@@ -57,7 +57,7 @@ function stage(s, data) {
 }
 export function graphView(s, empty) {
   const data = s.graph;
-  return html`<section class="prb-list prb-graph" data-key="graph" aria-label="问题图谱" aria-busy="${s.graphLoading ? 'true' : 'false'}">
+  return html`<section class="prb-list prb-graph" data-key="graph" aria-label="问题图谱" aria-busy="${s.graphLoading || s.previewPending ? 'true' : 'false'}">
     ${s.previewError ? html`<div class="prb-error" role="alert">读取预览失败，${s.previewError}<button class="ui-btn" data-preview="retry">重试</button></div>` : ''}
     ${s.graphError ? html`<div class="prb-error" role="alert">${icon('alert-circle')}<span>图谱读取失败${data ? '，保留上次结果' : ''}：${s.graphError}</span><button class="ui-btn ui-btn--sm" data-prb="retryGraph">重试</button></div>` : ''}
     ${!data ? s.graphError ? '' : html`<div class="prb-empty" role="status">正在读取图谱…</div>` : data.problems.length ? stage(s, visibleGraph(data, s.prefs.shared)) : empty(s)}

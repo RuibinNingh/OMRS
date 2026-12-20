@@ -51,7 +51,7 @@ function body(state) {
         const id = identity(item), change = draft.changes.get(id);
         return html`<label class="prb-link-option" data-key="${id}">
           <input type="checkbox" data-link-id="${id}" ${raw(draft.checked(id) ? 'checked' : '')}
-            ${disable(blocked || (!draft.issue && !state.available && !draft.base.has(id)))}>
+            ${disable(blocked || (!draft.base.has(id) && (!state.available || item.available === false)))}>
           ${resultText(item)}
           ${change ? html`<small>${change.checked ? '待添加' : '待移除'}</small>` : ''}
         </label>`;

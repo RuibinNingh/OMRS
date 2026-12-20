@@ -30,7 +30,7 @@ MCP 只监听 `127.0.0.1`，示例地址是 `http://127.0.0.1:18472/mcp`。外�
 
 完整授权共 57 个工具（28 读、27 业务写、2 技术准备），只读密钥发现 25 个，仅 `draft:create` 发现 2 个。发现与调用共用 `TOOL_SCOPES`，多权限依赖同时满足才开放。草稿创建与报告创建不强制额外授予读权限。
 
-工具描述、录题规范、参数与示例集中在`omrs/mcp/tool_docs.py`。注册后仅补中文说明，不改校验约束；新增参数须同步补说明。真实SDK与schema契约分别见`tests/test_mcp_protocol.py`、`tests/test_mcp_tool_docs.py`。
+工具描述、录题规范、参数与示例集中在`omrs/mcp/tool_docs.py`。注册后仅补中文说明，不改校验约束；新增参数须同步补说明。真实 SDK 测试等待同进程的 Web 和 MCP 服务都可连接后才对照两端结果。真实 SDK 与 schema 契约分别见`tests/test_mcp_protocol.py`、`tests/test_mcp_tool_docs.py`。
 
 MCP 学习查询的业务响应直接返回字段，不带内置助手的 `result` 包装。例如推荐读取 `selection`，读题读取 `images`、`question_id` 和 `content_hash`；审核操作自身的 `result` 字段仍是应用结果。SDK 可以通过 structuredContent 或文本 JSON 封装传递这些字段。客户端须刷新工具清单及服务端 instructions 才能加载更新后的说明。
 

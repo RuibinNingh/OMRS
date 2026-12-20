@@ -43,6 +43,7 @@ export function createLabels(layer, sim) {
   const order = sim.nodes.slice().sort((a, b) => Number(b.kind === 'problem') - Number(a.kind === 'problem') || b.degree - a.degree);
   // 大图只为可见标签和当前键盘目标挂接按钮，方向键仍然遍历完整序列。
   const dense = order.length > 320;
+  const problemCount = order.filter(n => n.kind === 'problem').length;
   function buttonFor(n) {
     if (n.button) return n.button;
     const button = document.createElement('button');
@@ -60,18 +61,24 @@ export function createLabels(layer, sim) {
   if (dense) fragment.append(buttonFor(order[0]));
   else for (const n of order) fragment.append(buttonFor(n));
   layer.replaceChildren(fragment);
-  const draw = ({ width, height, zoom, prefs, current, near, moving }) => {
+  const draw = ({ width, height, zoom, prefs, current, near, moving, controls }) => {
     const space = occupancy(), labels = occupancy(), small = width < 560;
-    const maxWidth = small ? 88 : zoom.k > 1.6 ? 210 : 144;
+    const spread = dense && zoom.k < 1.55 ? occupancy() : null;
+    const normalWidth = small ? Math.min(124, Math.round(width * 0.34)) : zoom.k > 1.6 ? 210 : 144;
+    const compact = small && problemCount > 40 && zoom.k < 1.4;
+    const shortWidth = Math.min(normalWidth, compact ? 72 : spread ? 80 : normalWidth);
+    const reserved = occupancy();
+    for (const box of controls) reserved.add(box.x, box.y, box.w, box.h);
     const priority = [], rest = [];
     for (const n of order) {
       n.rect = null;
       const active = current === n.id, related = near?.has(n.id);
+      n.related = related;
       const visible = n.sx > -16 && n.sy > -16 && n.sx < width + 16 && n.sy < height + 16;
       if (visible) {
         const r = n.radius + 1;
         space.add(n.sx - r, n.sy - r, r * 2, r * 2);
-        if (n.kind === 'problem') labels.add(n.sx - r, n.sy - r, r * 2, r * 2);
+        if (n.kind === 'problem' || active) labels.add(n.sx - r, n.sy - r, r * 2, r * 2);
         if (active) priority.unshift(n);
         else if (related) priority.push(n);
         else if (n.kind === 'problem' ? zoom.k >= 0.5 : prefs.numbers && zoom.k >= (n.degree > 1 ? 1.4 : 2)) rest.push(n);
@@ -81,22 +88,30 @@ export function createLabels(layer, sim) {
     for (const n of priority.concat(rest)) {
       const important = n.id === current || near?.has(n.id);
       const problem = n.kind === 'problem';
-      if (!important && !problem && zoom.k < 2.8 && order.length > 500) continue;
+      if (!problem && (!prefs.numbers || (!important && zoom.k < 2.8 && order.length > 500))) continue;
+      // 全图密集时先为不同区域保留少量标题。高亮目标始终先放，缩放后逐步补齐。
+      if (spread && !important && spread.busy(n.sx, n.sy, 1, 1)) continue;
+      const maxWidth = important ? normalWidth : shortWidth;
       if (n.maxWidth !== maxWidth) {
         n.caption = shorten(n.text, maxWidth, measure);
         n.width = measure(n.caption) + 8;
         n.maxWidth = maxWidth;
       }
-      const w = n.width, h = 20, d = n.radius + 3;
+      const w = n.width, h = 20, d = n.radius + (n.id === current ? 6 : 3);
       const placements = [[-w / 2, d], [-w / 2, -d - h], [d, -h / 2], [-d - w, -h / 2]];
-      let candidate = null;
+      let candidate = null, fallback = null;
       for (const [dx, dy] of placements) {
         const x = n.sx + dx, y = n.sy + dy;
         if (x < 2 || y < 2 || x + w > width - 2 || y + h > height - 2) continue;
+        if (reserved.busy(x, y, w, h)) continue;
+        if (n.id === current && !fallback) fallback = { x, y, w, h };
+        if (labels.busy(x, y, w, h)) continue;
         if (!space.busy(x, y, w, h)) { candidate = { x, y, w, h }; break; }
-        if ((important || (problem && order.length < 200 && !labels.busy(x, y, w, h))) && !candidate) candidate = { x, y, w, h };
+        if ((n.id === current || problem) && !candidate) candidate = { x, y, w, h };
       }
+      candidate ||= fallback;
       if (!candidate) continue;
+      spread?.add(n.sx - 132, n.sy - 52, 264, 104);
       const { x, y } = candidate;
       space.add(x, y, w, h);
       labels.add(x, y, w, h);

@@ -4,6 +4,18 @@ from collections import Counter, defaultdict
 from contextlib import closing
 
 from . import ledger, problem_store
+from .content_history import question_file
+
+
+def readable(vault, row):
+    """只检查身份和工作文件的可读性，题目正文仍等到用户预览时再取。"""
+    if not row or row['archived']:
+        return False
+    try:
+        path = question_file(vault, row)
+        return os.path.isfile(path) and not os.path.islink(path) and os.access(path, os.R_OK)
+    except (OSError, ValueError):
+        return False
 
 
 def _questions(vault, ids, snapshots, degree):
@@ -13,7 +25,7 @@ def _questions(vault, ids, snapshots, degree):
             for start in range(0, len(ids), 500):
                 chunk = ids[start:start + 500]
                 marks = ','.join('?' * len(chunk))
-                for row in db.execute(f'''SELECT question_id,uid,subject,category,archived
+                for row in db.execute(f'''SELECT question_id,uid,subject,category,archived,file_path
                         FROM question_projection WHERE question_id IN ({marks})''', chunk):
                     rows[row['question_id']] = row
     result = []
@@ -21,7 +33,7 @@ def _questions(vault, ids, snapshots, degree):
         row = rows.get(qid)
         result.append({'question_id': qid, 'uid': row['uid'] if row else snapshots.get(qid) or qid,
                        'subject': row['subject'] if row else '', 'category': row['category'] if row else '',
-                       'available': bool(row and not row['archived']), 'problem_count': degree[qid]})
+                       'available': readable(vault, row), 'problem_count': degree[qid]})
     return result
 
 
@@ -81,6 +93,7 @@ def read(vault, limit, query='', center='', depth=2):
     ids = list(dict.fromkeys(q for _, q in links))
     return {'problems': values, 'questions': _questions(vault, ids, snapshots, degree),
             'links': links, 'total': total, 'truncated': not center and total > len(values), 'center': center, 'depth': depth if center else 0}
+
 
 def preview(vault, identity):
     """读取一个节点的完整邻居。跳过成绩、历史错因与题面，正文由题目详情按需加载。"""

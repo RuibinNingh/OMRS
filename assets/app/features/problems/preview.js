@@ -7,17 +7,26 @@ import { currentQuestion } from './preview-view.js';
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
 /** 在节点四周试放，优先不挡中心、少遮邻近节点、少贴边的位置。 */
-export function placeCard(anchor, nodes, width, height, w, h) {
+export function placeCard(anchor, nodes, width, height, w, h, transient = false) {
   const delta = anchor.radius + 16;
   const x = anchor.sx, y = anchor.sy;
   const places = [[x + delta, y - h / 2], [x - w - delta, y - h / 2], [x - w / 2, y + delta], [x - w / 2, y - h - delta]];
+  // 稍微让开路径，避免盖住刚刚选中的题目和与它直接相连的问题。
+  for (const gap of transient ? [] : [54, 120, 184]) {
+    places.push([x + delta + gap, y - h / 2, gap], [x - w - delta - gap, y - h / 2, gap]);
+  }
+  const verticalGap = height - h >= 116 ? 56 : 8;
   let best = Infinity, result;
-  for (const [left, top] of places) {
-    const a = clamp(left, 8, width - w - 8), b = clamp(top, 8, height - h - 8);
-    let cost = (Math.abs(left - a) + Math.abs(top - b)) / 12;
+  for (const [left, top, gap = 0] of places) {
+    const a = clamp(left, 8, width - w - 8), b = clamp(top, verticalGap, height - h - verticalGap);
+    let cost = (Math.abs(left - a) + Math.abs(top - b)) / 12 + gap / 9;
     for (const n of nodes) {
+      const r = n.rect;
+      if (r && r.x < a + w && r.x + r.w > a && r.y < b + h && r.y + r.h > b) {
+        cost += n === anchor ? 80 : n.related ? 20 : 1;
+      }
       if (n.sx < a - 4 || n.sx > a + w + 4 || n.sy < b - 4 || n.sy > b + h + 4) continue;
-      cost += n === anchor ? 10000 : n.kind === 'problem' ? 4 : 1;
+      cost += n === anchor ? 10000 : n.related ? 30 : n.kind === 'problem' ? 4 : 1;
     }
     if (cost < best) { best = cost; result = { x: Math.round(a), y: Math.round(b) }; }
   }
@@ -43,7 +52,7 @@ export function previews(root, model, graph, callbacks) {
     const stage = popup.parentElement, w = stage.clientWidth, h = stage.clientHeight;
     const anchor = graph.node(p.id);
     const at = anchor && Number.isFinite(anchor.sx)
-      ? placeCard(anchor, graph.nodes, w, h, popup.offsetWidth, popup.offsetHeight)
+      ? placeCard(anchor, graph.nodes, w, h, popup.offsetWidth, popup.offsetHeight, p.transient)
       : { x: w - popup.offsetWidth - 8, y: 8 };
     popup.style.transform = `translate(${at.x}px, ${at.y}px)`;
   }
@@ -100,7 +109,7 @@ export function previews(root, model, graph, callbacks) {
     if (s.peek) { s.peek = null; if (paint) { model.emit(); graph.paint(); } }
   }
   function hover(id) {
-    if (media.matches || s.mode !== 'graph' || s.detail || s.opening || s.menu || s.choosing || s.graphLoading || s.preview?.mode === 'float') return;
+    if (media.matches || s.mode !== 'graph' || s.detail || s.opening || s.menu || s.choosing || s.graphLoading || s.previewPending || s.lookup || s.preview?.mode === 'float') return;
     clearTimeout(hoverTimer); clearTimeout(leaveTimer);
     const mine = ++hoverSerial;
     hoverTarget = id;
@@ -119,6 +128,8 @@ export function previews(root, model, graph, callbacks) {
   }
   function reset(clearTrail = true) {
     serial++; dismissHover(false);
+    if (s.previewPending && s.graphLoading) model.cancelGraph();
+    s.previewPending = '';
     s.preview = null; s.selection = ''; s.expanded = false; s.previewError = ''; s.retryPreview = null;
     if (clearTrail) s.trail = [];
   }
@@ -133,33 +144,40 @@ export function previews(root, model, graph, callbacks) {
     if (!await callbacks.guard() || !alive || mine !== serial) return;
     const old = s.preview, cached = s.peek?.id === id ? s.peek : null;
     dismissHover(false); s.menu = ''; s.previewError = ''; s.retryPreview = null;
+    s.previewPending = id;
+    if (s.graphLoading) model.cancelGraph();
     if (s.detail || s.opening) model.close();
     const local = opts.local ?? (s.choosing || !!s.graph?.center || media.matches || !graph.node(id));
     const depth = media.matches ? 1 : 2;
     const needGraph = local && (s.graph?.center !== id || s.graph?.depth !== depth);
-    if (s.graphLoading && !needGraph) model.cancelGraph();
-    if (needGraph && !await model.loadGraph(id, depth)) {
-      if (alive && mine === serial) s.retryPreview = () => open(id, opts);
-      return;
-    }
-    if (!alive || mine !== serial) return;
+    const pool = opts.pool || opts.restore?.pool || (media.matches && !s.graph?.center
+      ? s.graph?.questions.filter(q => q.available).map(q => q.question_id) : null);
     try {
+      // 先拿齐预览，失败时保留当前局部图和阅读位置。Esc 可取消第一次点击的慢请求。
+      model.emit();
       const data = cached || await load(id);
+      if (!alive || mine !== serial) return;
+      if (needGraph && !await model.loadGraph(id, depth)) {
+        if (alive && mine === serial) s.retryPreview = () => open(id, opts);
+        return;
+      }
       if (!alive || mine !== serial) return;
       remember(old);
       const preferred = opts.preferred || currentQuestion(old)?.question_id;
-      const p = prepare(data, id, { ...opts, preferred });
+      const p = prepare(data, id, { ...opts, preferred, pool: pool?.includes(id) ? pool : null });
       if (opts.restore) Object.assign(p, { reveal: opts.restore.reveal, scroll: opts.restore.scroll, directory: opts.restore.directory });
       if (old && old.id !== id && !opts.replace) {
-        s.trail.push({ id: old.id, scroll: old.scroll, reveal: old.reveal, directory: old.directory, question: currentQuestion(old) });
+        s.trail.push({ id: old.id, pool: old.pool, scroll: old.scroll, reveal: old.reveal, directory: old.directory, question: currentQuestion(old) });
         if (s.trail.length > 40) s.trail.shift();
       }
       if (opts.back) s.trail.pop();
-      s.preview = p; s.selection = id; s.choosing = false; model.emit();
+      s.preview = p; s.selection = id; s.choosing = false;
       requestAnimationFrame(() => { if (alive && s.preview === p) graph.reveal(id); });
     } catch (e) {
       if (!alive || mine !== serial) return;
-      s.previewError = e.message; s.retryPreview = () => open(id, opts); model.emit();
+      s.previewError = e.message; s.retryPreview = () => open(id, opts);
+    } finally {
+      if (alive && mine === serial) { s.previewPending = ''; model.emit(); }
     }
   }
   async function refresh(linked) {

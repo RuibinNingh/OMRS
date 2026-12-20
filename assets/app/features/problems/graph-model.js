@@ -44,12 +44,15 @@ export function zoomAt(z, factor, px, py) {
   return { x: px - (px - z.x) * r, y: py - (py - z.y) * r, k };
 }
 
-export function projection(bounds, width, height, zoom) {
-  const room = height < 350 ? 76 : 96;
+export const centerY = height => height / 2 + (height < 350 ? 12 : 0);
+
+export function projection(bounds, width, height, zoom, countBottom = 0) {
+  // 超过 500 个问题时，范围提示会多占一行。适应画布时给它留出空间。
+  const room = Math.max(height < 350 ? 94 : 100, Math.min(height / 2, countBottom * 2));
   const horizontal = Math.min(Math.max(1, width - 18) / bounds.w, 1.65);
   const vertical = Math.min(Math.max(1, height - room) / bounds.h, 1.65);
   const sx = Math.min(horizontal, vertical * 1.9) * zoom.k;
   const sy = Math.min(vertical, horizontal * 1.9) * zoom.k;
   return { sx, sy, scale: Math.sqrt(sx * sy), x: zoom.x + width / 2 - (bounds.x + bounds.w / 2) * sx,
-    y: zoom.y + height / 2 - (bounds.y + bounds.h / 2) * sy };
+    y: zoom.y + centerY(height) - (bounds.y + bounds.h / 2) * sy };
 }

@@ -124,7 +124,7 @@ KaTeX固定版本的来源、62项哈希与完整MIT见assets/vendor/katex/manif
 
 问题页和原位错因样式分别在features/problems与domain/question，入口按features/domain层加载；使用现有text、leading、surface、状态色与间距token，760px以下单层详情。调度提醒设置使用同一控件和图片预览规范，不引入新框架或颜色常量。
 
-全库检索与关联对话框样式在 `features/problems/links.css`，复用原生表单、全站对话框和通知。问题图谱和预览样式分别在 `features/problems/graph.css` 和 `features/problems/preview.css`。侧栏和浮窗共用阅读样式；手机阅读区位于图下，展开时隐藏图谱，预留底部导航和设备安全区。浅深主题的 `--prb-problem`、`--prb-question`、`--prb-shared` 区分问题、普通题和共享题，`--prb-edge` 是辅助连线，`--prb-focus` 是高亮文字和关联路径，`--prb-halo` 是选中光圈。对比度检查使用实际画布底色 `--prb-canvas`，节点至少 3:1，焦点文字至少 4.5:1。
+全库检索与关联对话框样式在 `features/problems/links.css`，复用原生表单、全站对话框和通知。问题图谱和预览样式分别在 `features/problems/graph.css` 和 `features/problems/preview.css`。侧栏和浮窗共用阅读样式；手机阅读区位于图下，展开时隐藏图谱，预留底部导航和设备安全区。浅深主题的 `--prb-problem`、`--prb-question`、`--prb-shared` 区分问题、普通题和共享题，`--prb-edge` 是辅助连线，`--prb-focus` 是高亮文字和关联路径，`--prb-halo` 是选中光圈。`--prb-grid` 只绘制点阵背景，`--prb-paper` 给题图与问题配图提供浅底，深色主题也能看清透明图上的深色线条。对比度检查使用实际画布底色 `--prb-canvas`，节点至少 3:1，焦点文字至少 4.5:1。
 
 题目弹窗以面板自身的容器宽度决定错因布局：1040px起为题目区加340px侧栏，否则错因在题后。侧栏模式题目与答案上下排列，两区独立滚动；底部模式统一滚动且头部固定。错因页签复用共享`ui/tabs`及键盘规则，录入、历史和辅助详情逐层展开；浅深主题沿用surface、fg与warning语义色，不新增调色板或动效。
 

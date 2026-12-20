@@ -1,6 +1,6 @@
 /** 每个工作台拥有自己的布局任务、坐标和动画时钟。空闲时不持有帧回调。 */
 import { layoutSteps, simulation, problemRadius, QUESTION_R, focus, advance, bloomStart, bloomAt, boundsOf, DRAG_ALPHA } from './graph-layout.js';
-import { adjacent, FIT, visibleGraph, zoomAt } from './graph-model.js';
+import { adjacent, centerY, FIT, visibleGraph, zoomAt } from './graph-model.js';
 import { createRenderer } from './graph-render.js';
 
 function arrange(data, done) {
@@ -41,6 +41,7 @@ function scene(data, placed) {
     const n = sim.byId.get(item.id || item.question_id);
     n.text = item.title || item.uid || n.id;
     n.degree = item.question_count ?? item.problem_count ?? 0;
+    if (item.id) n.r = problemRadius(n.degree);
     n.off = item.question_id && !item.available;
   }
   return sim;
@@ -102,7 +103,7 @@ export function createMotion(surface, s, onMove) {
     schedule();
   }
   function sync(force = false) {
-    const selected = s.selection || s.detail?.id;
+    const selected = s.previewPending || s.selection || s.detail?.id;
     if (selection !== selected) { selection = selected; schedule(); }
     if (!force && source === s.graph && shared === s.prefs.shared) return;
     cancel?.();
@@ -152,7 +153,7 @@ export function createMotion(surface, s, onMove) {
     target = null; zoom.x += x; zoom.y += y; schedule();
   }
   function scale(factor, x = surface.clientWidth / 2, y = surface.clientHeight / 2, smooth = true) {
-    const z = zoomAt(target || zoom, factor, x - surface.clientWidth / 2, y - surface.clientHeight / 2);
+    const z = zoomAt(target || zoom, factor, x - surface.clientWidth / 2, y - centerY(surface.clientHeight));
     if (smooth && !reduced.matches && sim) target = z;
     else { zoom = z; target = null; }
     if (!sim) output.textContent = Math.round(zoom.k * 100) + '%';
@@ -164,9 +165,14 @@ export function createMotion(surface, s, onMove) {
     zoom = { ...FIT }; target = null; schedule();
   }
   function reveal(n) {
-    if (n && (n.sx < 26 || n.sy < 26 || n.sx > surface.clientWidth - 26 || n.sy > surface.clientHeight - 26)) {
-      pan(surface.clientWidth / 2 - n.sx, surface.clientHeight / 2 - n.sy);
-    }
+    if (!n) return;
+    // 侧栏刚打开时屏幕坐标仍来自上一帧的宽画布，按当前尺寸重新投影再决定是否平移。
+    const width = surface.clientWidth, height = surface.clientHeight;
+    if (!width || !height) return;
+    const view = painter.project(bounds, zoom, width, height);
+    const x = view.x + (opening ? n.tx : n.x) * view.sx;
+    const y = view.y + (opening ? n.ty : n.y) * view.sy;
+    if (x < 26 || y < 26 || x > width - 26 || y > height - 26) pan(width / 2 - x, centerY(height) - y);
   }
   const resize = new ResizeObserver(() => { painter?.resize(); schedule(); });
   const theme = new MutationObserver(() => { painter?.theme(); schedule(); });

@@ -22,9 +22,8 @@ function gestures(surface, motion, actions) {
     surface.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, p);
     highlight(null, true);
-    actions.interact?.();
     if (pointers.size === 2) {
-      motion.end(); press = null; moving = true; dragNode = null;
+      actions.interact?.(); motion.end(); press = null; moving = true; dragNode = null;
     } else {
       const node = hit(p, e);
       press = { ...p, node, dx: (node?.sx ?? p.x) - p.x, dy: (node?.sy ?? p.y) - p.y };
@@ -46,7 +45,7 @@ function gestures(surface, motion, actions) {
     } else {
       if (!moving) {
         if (Math.hypot(p.x - press.x, p.y - press.y) < (e.pointerType === 'touch' ? 7 : 4)) return;
-        moving = true; dragNode = press.node;
+        moving = true; dragNode = press.node; actions.interact?.();
         surface.classList.add('is-moving');
         if (dragNode) motion.start(dragNode);
       }

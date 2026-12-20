@@ -142,7 +142,7 @@ zuoyebang 用途单独支持 PNG/JPEG/WebP，完成时验证完整解码、8MiB�
 
 正式复习计划支持网页 `POST /api/session/pause` 和 `POST /api/session/resume`；请求、响应、占用冲突和反馈边界见 `AI/api/boards.md`。列表／详情及助手、MCP 的 `list_sessions` 可读取或筛选 `paused` 状态。
 
-问题工作台在 `GET /api/problems/graph?light=1` 上用 `find=all|questions|problems` 搜索，`query`、`limit`、`cursor` 分页，`linked` 限定既有关联，`ids` 按逗号分隔的 ID 重查问题。列表的 `related=1` 扩大到关联题号与题干，跳过成绩计算。`POST /api/problems/write` 新增网页专用 `manage_problem_links`，一次提交按问题分组的版本与 add、remove 差异，合计最多 100 条，冲突返回 409。
+问题工作台在 `GET /api/problems/graph?light=1` 上用 `find=all|questions|problems` 搜索，`query`、`limit`、`cursor` 分页，`linked` 限定既有关联，`ids` 按逗号分隔的 ID 重查问题。列表的 `related=1` 扩大到关联题号与题干，跳过成绩计算。`POST /api/problems/write` 新增网页专用 `manage_problem_links`，一次提交按问题分组的版本与 add、remove 差异，合计最多 100 条，冲突返回 409。不可用的题目可以从原有关联移除，不能新增关联。轻量图、预览及选择器的 `available` 按投影未归档且工作文件可读判定，停用不影响阅读。
 
 AI 问题提案的 16 字标题、120 字说明校验在 MCP 和内置助手创建待审记录前完成。网页人工写入、审核中心修订和历史续办沿用领域存储限制，见 `AI/problems.md`。
 

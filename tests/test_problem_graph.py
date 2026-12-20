@@ -106,6 +106,31 @@ class ProblemGraphTests(unittest.TestCase):
                 problems.graph(self.vault, light=True, preview=identity)
         self.assertEqual(len(problems.graph(self.vault, light=True, preview=q[1])['problems']), 1)
 
+    def test_missing_file_and_unknown_projection_remain_removable_without_rewriting_history(self):
+        q = self.questions()
+        a = self.write(title='丢失的材料', question_ids=q[:2])['problem']
+        entry = self.write('add_reflection_entry', question_id=q[0], problem_ids=[a['id']], content_md='先核对区间')
+        path = Path(self.vault, self.rows[0]['File_Path'])
+        path.rename(path.with_suffix('.away'))
+        with problem_store.connect(self.vault, write=True) as db:
+            db.execute('INSERT INTO links VALUES (?,?,?)', (a['id'], 'OP-999999', '历史题号'))
+        light = problems.graph(self.vault, light=True, preview=a['id'])
+        self.assertEqual([item['available'] for item in light['questions']], [False, True, False])
+        node = problems.graph(self.vault, light=True, preview='OP-999999')['question']
+        self.assertEqual(node['uid'], '历史题号')
+        self.assertFalse(node['available'])
+        detail = problems.get(self.vault, a['id'])
+        self.assertEqual(detail['entries'][0]['id'], entry['entry']['id'])
+        self.assertNotIn('content_hash', detail['entries'][0])
+        for find in ('questions', 'all'):
+            results = problems.graph(self.vault, light=True, find=find, query=self.rows[0]['UID'])['items']
+            self.assertFalse(results[0]['available'])
+            self.assertNotIn('file_path', results[0])
+        self.write('manage_problem_links', items=[{'id': a['id'], 'expected_revision': 1, 'remove': [q[0], 'OP-999999']}])
+        self.assertEqual(len(problems.get(self.vault, a['id'])['questions']), 1)
+        with self.assertRaisesRegex(ValueError, '无法读取'):
+            self.write('manage_problem_links', items=[{'id': a['id'], 'expected_revision': 2, 'add': q[:1]}])
+
     def test_search_all_titles_description_and_stem_without_answer(self):
         extra = create_question(self.vault, '数学', '几何', 5, question_text=r'求弦长 $\sin 2x$',
                                 answer_text='只在答案里', cause='只在错因里')

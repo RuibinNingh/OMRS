@@ -5,7 +5,7 @@ from itertools import zip_longest
 
 from . import ledger, problem_store
 from .content_history import read_question_file
-from .problem_graph import _network
+from .problem_graph import _network, readable
 
 
 def _stem(content):
@@ -33,8 +33,8 @@ def _question_matches(vault, query, snapshots=None):
     keyword, wanted = norm(query), query.casefold()
     pending = dict(snapshots) if snapshots is not None else None
     if os.path.isfile(ledger.ledger_path(vault)):
-        columns = 'q.question_id, q.uid, q.subject, q.category, q.archived'
-        sql = (f'SELECT {columns}, q.file_path, q.content_hash, b.content FROM question_projection q '
+        columns = 'q.question_id, q.uid, q.subject, q.category, q.archived, q.file_path'
+        sql = (f'SELECT {columns}, q.content_hash, b.content FROM question_projection q '
                'LEFT JOIN blobs b ON b.hash=q.content_hash') if query else f'SELECT {columns} FROM question_projection q'
         with closing(ledger.connect(vault)) as db:
             identities = list(pending) if pending is not None else None
@@ -52,17 +52,18 @@ def _question_matches(vault, query, snapshots=None):
                     if query and wanted not in ' '.join(meta).casefold() and not (keyword and keyword in normalized):
                         continue
                     pos = max(0, text.casefold().find(wanted) - 18)
-                    yield {'kind': 'question', 'question_id': qid, 'uid': row['uid'], 'available': not row['archived'],
-                           'category': row['category'], 'subject': row['subject'], 'excerpt': text[pos:pos + 100]}
+                    yield {'kind': 'question', 'question_id': qid, 'uid': row['uid'],
+                           'category': row['category'], 'subject': row['subject'], 'excerpt': text[pos:pos + 100]}, {
+                               'archived': row['archived'], 'file_path': row['file_path']}
     for qid, uid in (pending or {}).items():
         if wanted in (uid + ' ' + qid).casefold():
-            yield {'kind': 'question', 'question_id': qid, 'uid': uid, 'available': False, 'excerpt': ''}
+            yield {'kind': 'question', 'question_id': qid, 'uid': uid, 'excerpt': ''}, None
 
 
 def linked_problems(vault, db, query):
     rows = db.execute('SELECT question_id, uid, problem_id FROM links').fetchall()
     snapshots = {qid: uid for qid, uid, _ in rows}
-    matches = {v['question_id'] for v in _question_matches(vault, query.strip(), snapshots)}
+    matches = {v['question_id'] for v, _ in _question_matches(vault, query.strip(), snapshots)}
     return {pid for qid, _, pid in rows if qid in matches}
 
 
@@ -71,7 +72,7 @@ def candidates(vault, find, query, limit, cursor, linked, identities):
     if find not in ('all', 'questions', 'problems'):
         raise ValueError('未知的图谱搜索范围')
     query = query.strip()
-    problems, questions = [], []
+    problems, questions, files = [], [], {}
     wanted = set(identities.split(',')) if identities else set()
     if len(wanted) > 100:
         raise ValueError('一次最多核对 100 个问题')
@@ -86,7 +87,8 @@ def candidates(vault, find, query, limit, cursor, linked, identities):
                 problems.append({**value, 'kind': 'problem', 'excerpt': text[:100],
                                  'question_count': len(by_problem[value['id']])})
     if find == 'all':
-        for q in _question_matches(vault, query, snapshots):
+        for q, row in _question_matches(vault, query, snapshots):
+            files[q['question_id']] = row
             questions.append({**q, 'problem_count': degree[q['question_id']]})
     if find == 'questions':
         matches = None
@@ -96,7 +98,14 @@ def candidates(vault, find, query, limit, cursor, linked, identities):
                 if problem.get('deleted_at'):
                     raise ValueError('该问题已移入回收站')
                 matches = dict(db.execute('SELECT question_id,uid FROM links WHERE problem_id=?', (linked,)))
-        questions = list(_question_matches(vault, query, matches))
+        for q, row in _question_matches(vault, query, matches):
+            files[q['question_id']] = row
+            questions.append(q)
     # 混合搜索两种命中交错，避免许多同名问题把题号命中挤到末页。
     items = [item for pair in zip_longest(problems, questions) for item in pair if item]
-    return _page(items, limit, cursor)
+    page = _page(items, limit, cursor)
+    # 只为当前页核对可读性，不向前端返回工作文件路径。
+    for item in page['items']:
+        if item['kind'] == 'question':
+            item['available'] = readable(vault, files[item['question_id']])
+    return page

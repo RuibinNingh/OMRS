@@ -144,6 +144,9 @@ class MCPServerProcess:
         deadline = time.time() + 25
         while time.time() < deadline:
             try:
+                # 同进程先启动 MCP 再绑定 Web，协议测试会立即交叉访问两端。
+                with socket.create_connection(("127.0.0.1", self.web_port), timeout=1):
+                    pass
                 with urllib.request.urlopen(f"http://127.0.0.1:{self.mcp_port}/mcp", timeout=1):
                     break
             except urllib.error.HTTPError:
@@ -155,7 +158,7 @@ class MCPServerProcess:
                     raise RuntimeError(open(self._log.name, encoding="utf-8").read())
                 time.sleep(.15)
         else:
-            raise RuntimeError("MCP 服务未在限时内就绪")
+            raise RuntimeError("Web 与 MCP 服务未在限时内全部就绪")
         self.keys["all"] = create_key(self.vault, "integration", ["omrs:read", "draft:create"])
         self.keys["read"] = create_key(self.vault, "readonly", ["omrs:read"])
         expired = create_key(self.vault, "expired", ["omrs:read"])

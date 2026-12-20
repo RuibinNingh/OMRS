@@ -6,7 +6,7 @@ import json
 import re
 import time
 import uuid
-from . import problem_store as store
+from . import problem_store as store, problem_graph
 from .data_repository import storage_write, resolve_question
 from .vault_lifecycle import storage, generation
 from . import reflection_markdown as markdown
@@ -141,6 +141,8 @@ def _manage_links(vault, db, data, actor, now):
                 row = _question(vault, qid)
                 if row['archived']:
                     raise ValueError('已归档题目不能新增关联')
+                if not problem_graph.readable(vault, row):
+                    raise ValueError('题目无法读取，不能新增关联')
                 additions[qid] = row['uid']
 
     changed = []
@@ -173,17 +175,21 @@ def _page(values, limit=50, cursor=0):
     return {'items':values[offset:offset+limit], 'total':len(values), 'next_cursor':str(offset+limit) if offset+limit < len(values) else None}
 
 
-def _entries(vault, question_id, db, content=None):
+def _entries(vault, question_id, db, content=None, *, timeline=False):
     from .question_update import _read
-    row = _question(vault, question_id)
-    if content is None:
+    row = resolve_question(vault, question_id=question_id, include_archived=True) if timeline else _question(vault, question_id)
+    # 旧关联的题目缺失时，时间线仍可读已有历史，但不能把快照当作可编辑的当前正文。
+    historical = timeline and not problem_graph.readable(vault, row)
+    if content is None and not historical:
         try:
             content, _ = _read(vault, row)
         except FileNotFoundError:
-            if not row.get('archived'):
+            if not row.get('archived') and not timeline:
                 raise
-            from .ledger import get_blob
-            content = get_blob(vault, row.get('content_hash', '')) or ''
+            historical = True
+    if historical:
+        from .ledger import get_blob
+        content = (get_blob(vault, row.get('content_hash', '')) if row else None) or ''
     values = markdown.parse(content, question_id)
     seen = {v['id'] for v in values}
     if db:
@@ -193,7 +199,7 @@ def _entries(vault, question_id, db, content=None):
                 value['revisions'] = [json.loads(r[0]) for r in db.execute(
                     'SELECT data FROM events WHERE object_id=? ORDER BY seq DESC', (value['id'],))]
                 values.append(value)
-    if not row.get('archived'):
+    if not historical and not row.get('archived'):
         from .ledger import blob_hash
         current_hash = blob_hash(content)
         for value in values:
@@ -271,7 +277,6 @@ GRAPH_LIMIT = 500
 def graph(vault, query='', status='', *, light=False, center='', depth=2, preview='', find='', limit=30, cursor=0, linked='', identities=''):
     """图谱读模型：未删除问题（最多500个，最近更新优先）、关联题与问题—题目边；不分页、不建库。"""
     if light:
-        from . import problem_graph
         if find:
             from .problem_search import candidates
             return candidates(vault, find, query, limit, cursor, linked, identities)
@@ -307,14 +312,14 @@ def get(vault, identity):
         value['questions'] = []
         for link in db.execute('SELECT * FROM links WHERE problem_id=?',(identity,)):
             row = resolve_question(vault, question_id=link['question_id'], include_archived=True)
-            value['questions'].append({'question_id':link['question_id'], 'uid':row['uid'] if row else link['uid'], 'available':bool(row and not row['archived'])})
+            value['questions'].append({'question_id':link['question_id'], 'uid':row['uid'] if row else link['uid'], 'available':problem_graph.readable(vault, row)})
         states = progress.attach(vault, [value], {identity: [q['question_id'] for q in value['questions']]})
         for question in value['questions']:
             question['killed'] = bool(states.get(question['question_id'], {}).get('killed'))
         value['events'] = [json.loads(r[0]) for r in db.execute('SELECT data FROM events WHERE object_id=? ORDER BY seq DESC LIMIT 100',(identity,))]
         qids = {q['question_id'] for q in value['questions']}
         qids.update(r[0] for r in db.execute("SELECT DISTINCT question_id FROM objects WHERE kind IN ('entry','entry_ref')"))
-        value['entries'] = [e for qid in qids for e in _entries(vault, qid, db) if identity in e.get('problem_ids', [])]
+        value['entries'] = [e for qid in qids for e in _entries(vault, qid, db, timeline=True) if identity in e.get('problem_ids', [])]
         return value
 
 

@@ -54,7 +54,7 @@
   /* 问题图谱只区分节点类型和焦点 */
   --prb-problem:#795dce; --prb-focus:#5f3bc1; --prb-halo:rgba(123,91,222,0.13);
   --prb-question:#818ca4; --prb-shared:#74819b;
-  --prb-grid:#e7e9f1; --prb-canvas:#f8f9fd; --prb-edge:#c8cfdf;
+  --prb-grid:#ebedf4; --prb-canvas:#f8f9fd; --prb-edge:#c8cfdf; --prb-paper:#fff;
 
   /* 题面块（qview 的 .q-md）等内嵌区：浅色即页面底，深色是叠在面板上的淡亮层 */
   --surface-sunken:var(--surface-0);
@@ -114,7 +114,7 @@
   --scrim:rgba(10,9,7,0.62);
   --prb-problem:#b29afc; --prb-focus:#cab8ff; --prb-halo:rgba(179,155,250,0.18);
   --prb-question:#9399aa; --prb-shared:#a2adc4;
-  --prb-grid:#313139; --prb-canvas:#1d1d23; --prb-edge:#4e5261;
+  --prb-grid:#2c2c34; --prb-canvas:#1d1d23; --prb-edge:#4e5261; --prb-paper:#f4f4fa;
   --surface-sunken:rgba(236,231,223,0.07);
   --success-subtle:rgba(143,191,154,0.06); --success-line:rgba(143,191,154,0.22);
 }

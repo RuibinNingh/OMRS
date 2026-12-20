@@ -112,7 +112,7 @@ export function* layoutSteps(problems, questions, links, { iterations = 240 } = 
   });
   const owners = new Map();
   for (const [p, q] of links) if (byId.has(p)) { if (!owners.has(q)) owners.set(q, []); owners.get(q).push(byId.get(p)); }
-  if (nodes.length >= 4 && nodes.length <= 120) seedByLinks(nodes, owners);
+  if (nodes.length >= 4) seedByLinks(nodes, owners);
   [...questions].map(q => q.question_id).sort().forEach(id => {
     const own = owners.get(id) || [];
     const t = hash(id) * Math.PI * 2, spread = own.length > 1 ? 14 : 56 + hash(`r${id}`) * 40;
@@ -175,20 +175,23 @@ export function bloomStart(sim, center, scale = 0.25) {
   let far = 1;
   for (const n of sim.nodes) far = Math.max(far, Math.hypot(n.x - center.x, n.y - center.y));
   for (const n of sim.nodes) {
-    n.tx = n.x; n.ty = n.y; n.sx = center.x + (n.x - center.x) * scale; n.sy = center.y + (n.y - center.y) * scale;
+    // 绽放起点始终是布局坐标，不能与渲染器每帧写入的屏幕坐标 sx、sy 共用。
+    n.tx = n.x; n.ty = n.y;
+    n.fromX = center.x + (n.x - center.x) * scale; n.fromY = center.y + (n.y - center.y) * scale;
     n.delay = Math.hypot(n.x - center.x, n.y - center.y) / far * 0.35;
-    n.x = n.sx; n.y = n.sy;
+    n.x = n.fromX; n.y = n.fromY;
   }
 }
 export function bloomAt(sim, t) {
   for (const n of sim.nodes) {
     const local = Math.min(1, Math.max(0, (t - n.delay) / 0.65)), e = local >= 1 ? 1 : easeOutBack(local);
-    n.x = n.sx + (n.tx - n.sx) * e; n.y = n.sy + (n.ty - n.sy) * e;
+    n.x = local >= 1 ? n.tx : n.fromX + (n.tx - n.fromX) * e;
+    n.y = local >= 1 ? n.ty : n.fromY + (n.ty - n.fromY) * e;
   }
   return t < 1;
 }
 
-/** 小图按共享题形成的邻接关系平滑初始坐标，减少螺旋初值带来的长边和交叉。
+/** 按共享题形成的邻接关系平滑初始坐标，减少螺旋初值带来的长边和交叉。
  * 每轮去中心、正交化并归一化，避免点全部缩到中心或退化到一条线。
  */
 function seedByLinks(nodes, owners) {
@@ -199,7 +202,9 @@ function seedByLinks(nodes, owners) {
   const active = nodes.filter(n => weights.get(n));
   if (active.length < 4) return;
   const scale = Math.sqrt(active.length) * 70;
-  for (let i = 0; i < 14; i++) {
+  // 问题多时多走几层邻居，减少横跨整个画布、每帧都要重新描画的长边。
+  const rounds = Math.min(48, Math.max(14, Math.round(active.length / 10)));
+  for (let i = 0; i < rounds; i++) {
     for (const n of active) { n.dx = n.x; n.dy = n.y; }
     for (const group of groups) {
       let x = 0, y = 0;

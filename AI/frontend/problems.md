@@ -4,14 +4,14 @@
 > - 职责：大量问题浏览、批量管理、回收站、Markdown预览、多题关联、图谱视图
 > - 入口：`assets/app/features/problems/index.js`、`assets/app/features/problems/store.js`、`assets/app/features/problems/view-detail.js`、`assets/app/features/problems/graph-view.js`、`assets/app/features/problems/graph-motion.js`
 > - 不变量：原生ES Module与共享UI组件；手机分层；关联只传稳定question_id
-> - 必跑测试：`tests/app/problems.test.mjs`、`tests/app/problems-graph.test.mjs`、`tests/app/problems-preview.test.mjs`、`tests/e2e/problems_graph.py`、`tests/e2e/problems_workspace.py`、`tests/e2e/problem_links.py`、`tests/e2e/problems.py`、`tests/e2e/reflection_layout.py`
+> - 必跑测试：`tests/app/problems.test.mjs`、`tests/app/problems-graph.test.mjs`、`tests/app/problems-preview.test.mjs`、`tests/e2e/problems_graph.py`、`tests/e2e/problem_graph_performance.py`、`tests/e2e/problems_workspace.py`、`tests/e2e/problem_links.py`、`tests/e2e/problems.py`、`tests/e2e/reflection_layout.py`
 > - 相关：`AI/problems.md`、`AI/frontend/qview.md`、`AI/frontend/design-system.md`
 
 审核中心的「查看关联问题」以稳定问题编号打开问题详情，路由为 `#/problems?problem=<id>`。
 
 ## 页面与内容
 
-侧栏「问题」默认进入全图。切换到列表后显示标题、说明摘要、关联题数和更新时间，宽于1160px时列表与详情分别滚动，其余宽度逐层查看。长标题及摘要截断，详情提供完整内容。工作台不展示或更改处理状态、进度和重要度。
+从「题库」进入「问题」默认展示全图，不选中节点。切换到列表后显示标题、说明摘要、关联题数和更新时间，宽于1160px时列表与详情分别滚动，其余宽度逐层查看。长标题及摘要截断，详情提供完整内容。工作台不展示或更改处理状态、进度和重要度。
 
 列表区分全部和回收站，按最近更新、最早更新、标题或关联题数排序。每页25／50／100条。搜索延迟220ms，输入法组合结束后查询。查询与详情请求按代次接收，读取失败保留上次列表并提供重试。
 
@@ -36,13 +36,15 @@
 
 顶部可切换图谱和列表，地址分别为 `#/problems?view=graph` 和 `#/problems?view=list`。切换时检查草稿，图谱只发 `GET /api/problems/graph?light=1`，请求按代次接收，失败保留原图并可重试。左上角统计问题数、题目数和共享题数，超出 500 个问题时提示显示范围。
 
-紫色大圆为问题，灰色小圆为题目。只画问题和题目之间的边，无关联的问题也保留。空心题目关联多个有效问题，含图外的问题。虚线圆代表归档或缺失的题目。停用题可以预览。
+紫色大圆为问题，灰色小圆为题目。只画问题和题目之间的边，无关联的问题也保留。空心题目关联多个有效问题，含图外的问题。虚线圆代表归档、身份缺失或工作文件无法读取的题目，允许移除这些关联。文件可读的停用题可以预览。
 
 ### 布局与绘制
 
-`graph-layout.js` 按稳定身份排序，小图用共享题平滑起点，再用邻格斥力、关联弹簧、向心力和碰撞分离计算。`graph-worker.js` 在模块 Worker 执行初始布局，无法创建或载入时在主线程按约 6ms 分帧推进同一个迭代器。换图和卸载均取消旧任务。
+`graph-layout.js` 按稳定身份排序，利用共享题平滑起点，随参与的问题数增加迭代次数以减少跨区长边，再用邻格斥力、关联弹簧、向心力和碰撞分离计算。`graph-worker.js` 在模块 Worker 执行初始布局，无法创建或载入时在主线程按约 6ms 分帧推进同一个迭代器。换图和卸载均取消旧任务。
 
-`graph-motion.js` 持有当前模拟和全图快照，`graph-render.js` 按设备像素比绘制点线，`graph-labels.js` 维护等字号文字和可聚焦按钮。空间不足时优先选中节点和直接邻居，放大后逐步显示题号，密集图只挂载可见标签和键盘焦点。完整节点序列可用方向键遍历，回车、空格打开。稳定后停止动画帧，主题和尺寸变化按需重绘。系统减少动效时跳过绽放和跟随。
+`graph-motion.js` 持有当前模拟和全图快照，`graph-render.js` 按设备像素比绘制点线，`graph-labels.js` 维护等字号文字和可聚焦按钮。空间不足时优先选中节点和直接邻居，放大后逐步显示题号，密集图只挂载可见标签和键盘焦点。高密度区域按分区保留部分标题，窄屏会进一步缩短长标题，超过 1000 个节点的密集图允许圆点继续缩小。创建和调整画布时测量计数、缩放条等控件，避开其实际占用的区域，适应画布时为多行范围提示留空。完整节点序列可用方向键遍历，回车、空格打开。稳定后停止动画帧，主题和尺寸变化按需重绘。系统减少动效时跳过绽放和跟随。
+
+绽放起点与屏幕投影坐标分别保存。预览区宽度变化后按新的画布尺寸检查选中节点，只在超出范围时平移。可独立运行 `python3 tests/e2e/problem_graph_performance.py`，以 100、600、2500 个合成节点测量 Worker 布局、稳定时间、可见标题、拖拽帧间隔和主线程长任务。600 节点拖拽 P95 上限 33ms。
 
 ### 操作
 
@@ -52,9 +54,9 @@
 
 ### 节点预览
 
-`preview.js` 与 `preview-view.js` 分开管理暂览和单击的代次。浮窗在中心周围择位，优先不遮住焦点、少挡邻居，坐标限制在画布内。问题显示完整标题、来源与 Markdown，默认取第一道未归档题，可翻页和展开题目目录。从题目进入问题时保留该题。题目显示题号、学科、分类和全部关联问题。阅读历史记录节点、当前题、答案展开、目录和滚动位置，保留最近 40 步。
+`preview.js` 与 `preview-view.js` 分开管理暂览和单击的代次。浮窗在中心周围择位，优先不遮住焦点、少挡邻居，坐标限制在画布内。问题显示完整标题、来源与 Markdown，默认取第一道可读题，可翻页和展开题目目录。从题目进入问题时保留该题。题目显示题号、学科、分类和全部关联问题。阅读历史记录节点、当前题、答案展开、目录和滚动位置，保留最近 40 步。
 
-预览取 `GET /api/problems/graph?light=1&preview=<id>`。题面按稳定身份挂载 qview，复用正文、公式、图片及详情缓存，初始不生成答案，不带掌握度、练习记录与记忆预测。支持展开完整题目。问题预览的编辑按钮打开详情与历史。详情失败保留已打开预览并重试。
+预览取 `GET /api/problems/graph?light=1&preview=<id>`。题面按稳定身份挂载 qview，复用正文、公式、图片及详情缓存，初始不生成答案，不带掌握度、练习记录与记忆预测。支持展开完整题目。问题预览的编辑按钮打开详情与历史。同一节点的悬停和单击复用在途请求。先取预览再换局部图，读取失败保留已有页面并提供重试。切换目标或在请求期间按 Esc，迟到的结果不会重开预览。
 
 
 ## 题目弹窗

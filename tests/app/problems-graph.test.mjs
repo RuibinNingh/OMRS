@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { layout, layoutSteps, simulation, advance, focus, bloomStart, bloomAt, DRAG_ALPHA } from '../../assets/app/features/problems/graph-layout.js';
-import { zoomAt, adjacent, ZOOM_MAX, preferences, visibleGraph } from '../../assets/app/features/problems/graph-model.js';
+import { projection, zoomAt, adjacent, ZOOM_MAX, preferences, visibleGraph } from '../../assets/app/features/problems/graph-model.js';
 import { shorten } from '../../assets/app/features/problems/graph-labels.js';
 
 const { graphView } = await import('../../assets/app/features/problems/graph-view.js');
@@ -66,8 +66,35 @@ test('绽放从中心收拢处出发，结束时精确落回布局位置', () =>
   for (const n of sim.nodes) assert.deepEqual({ x: n.x, y: n.y }, target.get(n.id));
 });
 
+test('画布每帧回写屏幕坐标不改变绽放轨迹', () => {
+  const g = sample();
+  const placed = layout(g.problems, g.questions, g.links);
+  const sim = simulation(placed.nodes, g.links);
+  const center = { x: placed.bounds.x + placed.bounds.w / 2, y: placed.bounds.y + placed.bounds.h / 2 };
+  bloomStart(sim, center, 0.68);
+  for (let i = 0; i <= 36; i++) {
+    bloomAt(sim, i / 36);
+    for (const n of sim.nodes) {
+      const target = Math.hypot(n.tx - center.x, n.ty - center.y);
+      assert.ok(Math.hypot(n.x - center.x, n.y - center.y) <= target * 1.05 + 1e-8);
+      n.sx = n.x * 1.65 + 680;
+      n.sy = n.y * 1.65 + 400;
+    }
+  }
+});
+
 test('选中共享题时只高亮直接相邻的问题', () => {
   assert.deepEqual([...adjacent([['A', 'q1'], ['A', 'q2'], ['B', 'q2']]).get('q2')].sort(), ['A', 'B']);
+});
+
+test('适应画布时给多行数量提示留出空间，缩放仍保持焦点', () => {
+  const bounds = { x: -300, y: -400, w: 600, h: 800 };
+  const initial = { x: 0, y: 0, k: 1 };
+  const a = projection(bounds, 356, 592, initial, 78);
+  assert.ok(Math.abs(a.y + bounds.y * a.sy - 78) < 1e-6);
+  const anchor = { x: 143, y: 250 };
+  const b = projection(bounds, 356, 592, zoomAt(initial, 1.6, anchor.x - 178, anchor.y - 296), 78);
+  assert.ok(Math.abs((anchor.y - a.y) / a.sy - (anchor.y - b.y) / b.sy) < 1e-6);
 });
 
 test('缩放以给定点为中心并限制范围', () => {

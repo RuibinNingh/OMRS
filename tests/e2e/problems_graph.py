@@ -132,6 +132,8 @@ def main():
                 check('悬停预览完整标题', page.locator('.is-transient h2').inner_text() == b['title'])
                 page.mouse.click(*center(b['id']))
                 page.locator('.is-side .qv-q').wait_for()
+                check('从悬停转入侧栏不重复取节点和题面',
+                      sum('preview=' in url for url in requests) == 1 and sum('/api/question?' in url for url in requests) == 1, requests)
                 check('点问题默认开侧栏预览首题', page.locator('.is-side h2').inner_text() == b['title'] and page.locator('.is-side [data-prb-paper]').get_attribute('data-prb-paper') == q[2])
                 check('预览不显示答案和学习统计', not page.locator('.prb-preview .qv-a,.prb-preview .qv-rec,.prb-preview .qv-head').count())
                 page.locator('[data-preview="next"]').click()
@@ -142,6 +144,10 @@ def main():
                 page.locator('[data-preview="reveal"]').click()
                 page.locator('.q-answer-md').wait_for()
                 ready()
+                bounds = page.locator('.prb-surface').bounding_box()
+                check('侧栏改变画布宽度时全图节点仍在可见区',
+                      all(bounds['x'] <= x <= bounds['x'] + bounds['width'] and bounds['y'] <= y <= bounds['y'] + bounds['height']
+                          for x, y in (pos(i) for i in [a['id'], b['id'], c['id'], d['id'], *q])))
                 page.mouse.move(*pos(a['id']))
                 page.locator('.is-transient').wait_for()
                 check('悬停不会替换侧栏', page.locator('.is-side h2').inner_text() == b['title'] and page.locator('.is-side .q-answer-md').is_visible())
@@ -176,6 +182,33 @@ def main():
                 page.keyboard.press('Escape')
                 page.wait_for_selector('.prb-preview', state='detached')
 
+                ready()
+                # 挂起响应而非让测试线程 sleep，确保 Esc、第二次点击都先于网络结果。
+                def defer(identity):
+                    held = []
+                    page.route('**/api/problems/graph?*preview=*', lambda r: held.append(r), times=1)
+                    with page.expect_request(lambda r: f'preview={identity}' in r.url):
+                        page.mouse.click(*pos(identity))
+                    page.wait_for_selector('.prb-graph[aria-busy="true"]')
+                    assert len(held) == 1
+                    return held[0]
+
+                def release(route):
+                    with page.expect_response(route.request.url):
+                        route.continue_()
+                    page.evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
+
+                slow = defer(c['id'])
+                page.keyboard.press('Escape')
+                release(slow)
+                check('首次预览等待时可按 Escape，迟到结果不重开',
+                      page.locator('.prb-preview').count() == 0 and page.locator('.prb-graph').get_attribute('aria-busy') == 'false')
+                slow = defer(d['id'])
+                page.mouse.click(*pos(b['id']))
+                page.locator('.prb-issue h2').wait_for()
+                release(slow)
+                check('连续点选保留最后一项，迟到结果不覆盖', page.locator('.prb-issue h2').inner_text() == b['title'])
+                page.keyboard.press('Escape')
                 ready()
                 page.locator('.prb-graph-settings [data-prb="settings"]').click()
                 page.locator('[data-graph-pref="pin"]').check()
@@ -283,7 +316,14 @@ def main():
                 ready()
                 check('只看共享题不隐藏孤立问题', page.locator('.prb-pn').count() == 4)
                 page.locator('[data-graph-pref="shared"]').uncheck()
+                page.locator('[data-graph-pref="numbers"]').uncheck()
                 page.locator('.prb-graph-settings [data-prb="settings"]').click()
+                ready()
+                page.mouse.move(*pos(a['id']))
+                page.wait_for_selector('.prb-pn[data-emphasis="selected"]')
+                check('隐藏题号仍高亮直接邻居', page.locator('.prb-qn[data-emphasis="near"]').count() == 3
+                      and not page.locator('.prb-qn span:not([hidden])').count())
+                page.mouse.move(400, 90)
                 page.locator('[data-prb="resetLayout"]').click(); ready()
                 page.evaluate('''() => {
                   const ctx = document.querySelector('.prb-surface canvas').getContext('2d'), original = ctx.clearRect;
@@ -306,6 +346,7 @@ def main():
                 stage = phone.locator('.prb-surface').bounding_box()
                 panel = phone.locator('.prb-preview').bounding_box()
                 check('手机点按进入一层局部图，预览在下方', phone.locator('.prb-qn').count() == 1 and phone.locator('.prb-pn').count() == 2 and panel['y'] >= stage['y'] + stage['height'])
+                check('手机局部图能继续翻看全图题目', phone.locator('.prb-turn').is_visible())
                 cdp = touch.new_cdp_session(phone)
                 def fingers(action, span):
                     points = [{'x': stage['x'] + stage['width'] / 2 + v, 'y': stage['y'] + stage['height'] / 2} for v in (-span, span)] if span else []

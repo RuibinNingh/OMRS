@@ -214,6 +214,7 @@ export const page = {
       '/': () => root.querySelector('[data-prb-field="query"]')?.focus(),
       'escape': { inInput: true, handler: () => {
         if (s.lookup) { lookup.dismiss(); return; }
+        if (s.previewPending) { reader.close(); return; }
         if (s.menu || s.choosing) { s.choosing = false; toggleMenu(''); return; }
         if (s.peek) { reader.dismissHover(); return; }
         if (s.preview || s.previewError) { reader.close(); return; }

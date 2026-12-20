@@ -11,7 +11,7 @@ export function createWorkspace(paint, api = { read, write }) {
     lookup: null,
     mode: 'graph', graph: null, graphLoading: false, graphError: '', prefs: loadPreferences(),
     menu: '', choosing: false, selection: '', retry: null,
-    preview: null, peek: null, trail: [], previewError: '', expanded: false,
+    preview: null, peek: null, trail: [], previewPending: '', previewError: '', expanded: false,
   };
   let alive = true, listId = 0, detailId = 0, graphId = 0, request = null;
   const emit = () => { if (alive) paint(s); };
