@@ -21,7 +21,7 @@
 | 记忆算法、调度、推荐与模拟验收 | `algorithm.md` |
 | 数据格式、Ledger、投影与配置 | `data.md`、`data/storage.md`、`ledger.md` |
 | 全库备份、恢复、生命周期与世代 | `backup.md`、`environment.md` |
-| 服务端 A4 PDF、HTML 导出与展示板打印 | `export.md`、`board.md` |
+| 服务端 A4 PDF、HTML 导出 | `export.md`、`board.md` |
 | 题目 SVG 配图、Obsidian 与双栏可读性 | `question-svg.md` |
 | AI 录入、标记、答题卡导入 | `frontend/create.md`、`labels.md`、`omr-import.md` |
 | 作业帮独立页、题框、官方服务、后端长图与选题加入录入 | `zuoyebang-service.md`、`zuoyebang.md`、`frontend/settings.md`、`frontend/zuoyebang.md` |
@@ -121,17 +121,17 @@
 | `agent.md` | AI 助手后端：运行时、循环、权限、工具、事件、接口、`agent.db`、按运行撤销 |
 | `mcp.md` | 外部 MCP 的 Streamable HTTP、API Key、工具白名单、正式复习调度、草稿与原图边界、独立调用记录 |
 | `mcp-tools.md` | MCP 工具完整清单、行为与所需权限 |
-| `mcp-storage.md` | MCP 调度/报告/草稿/展示板回执、网页确认与限时导出快照的存储恢复 |
+| `mcp-storage.md` | MCP 调度/报告/草稿回执、网页确认与归档兼容的存储恢复 |
 | `runtime.md` | 独立运行库、MCP 调用生命周期、脱敏白名单与草稿入库关联 |
 | `api.md`、`api/` | 按领域分册的请求体、响应字段、错误语义与限额 |
 | `routes.md` | 路由总表（自动生成，来源 `omrs/http/registry.py` 与 `omrs/agent/http.py`）：方法、路径、说明文档 |
 | `data.md`、`data/storage.md` | Markdown、身份、SQL 投影、配置镜像及各独立库格式 |
 | `backup.md` | 全库在线快照、生命周期屏障、恢复 journal 与启动恢复 |
-| `frontend.md` | 前端索引，分册在 `frontend/`：设计系统（token 与门禁）、架构（core、路由、启动顺序）、UI 组件库、外壳与主题、仪表盘与目录、题库与标记、qview、展示板页、复习调度、反馈录入、设置、录入题目、历史 / 复盘 / 报告 |
-| `export.md` | 服务端 A4 PDF，以及 A4、屏幕版与展示板自包含 HTML |
+| `frontend.md` | 前端索引，分册在 `frontend/`：设计系统（token 与门禁）、架构（core、路由、启动顺序）、UI 组件库、外壳与主题、仪表盘与目录、题库与标记、qview、复习调度、反馈录入、设置、录入题目、历史 / 复盘 / 报告 |
+| `export.md` | 服务端 A4 PDF，以及 A4 与屏幕版自包含 HTML |
 | `question-svg.md` | 题目静态 SVG、双栏规范、不可覆盖附件、审核与 AI 派生图 |
 | `ledger.md` | 不可变提交链、投影缓存、历史修正与迁移边界 |
-| `board.md` | 展示板引用模型、版面设置、打印与纸面记录 |
+| `board.md` | 展示板归档位置与历史存储边界 |
 | `zuoyebang.md` | 作业帮官方服务搜题、原图题框、1080完整后端渲染／原像素裁图、保真提取；旧版页内入库的存量恢复 |
 | `entry.md` | 自动录入任务：选题提交、程序化后台生成草稿、换候选、幂等与重启恢复 |
 | `zuoyebang-service.md` | 官方服务、密钥配置、目标校验与请求预算 |

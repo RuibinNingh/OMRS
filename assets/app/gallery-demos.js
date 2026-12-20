@@ -22,11 +22,11 @@ export const DEMOS = {
     { src: '/assets/app/omrs-favicon.svg', label: '图片二' },
   ]),
   dialog: () => dialog({
-    title: '重命名分组', hint: '只影响展示板里的显示名称。', okText: '保存',
+    title: '重命名分组', hint: '只影响分组的显示名称。', okText: '保存',
     body: field({ label: '分组名称', id: 'gdd-name', control: input({ id: 'gdd-name', value: '第三章 电磁学' }) }),
   }).then(r => done(r.ok, `已保存：${r.values['gdd-name']}`)),
-  confirm: () => confirm('删除这个展示板？', { hint: '板上的 12 道题不会被删除，只是从板上移走。', danger: true, okText: '删除' })
-    .then(ok => done(ok, '已删除展示板')),
+  confirm: () => confirm('删除这个分组？', { hint: '分组内的 12 道题会保留在题库。', danger: true, okText: '删除' })
+    .then(ok => done(ok, '已删除分组')),
   prompt: () => prompt('新建视图', '我的视图', { placeholder: '视图名称' }).then(v => done(v != null, `已新建：${v}`)),
   long: () => dialog({
     title: LONG, hint: LONG, size: 'md', hideCancel: true, okText: '知道了',
@@ -38,11 +38,11 @@ export const DEMOS = {
     footer: html`${button({ label: '重置' })}${button({ label: '应用', variant: 'primary' })}`,
   }),
   menu: anchor => openMenu(anchor, MENU_ITEMS, { label: '题目操作' }).then(v => { if (v != null) toast(`选择了：${v}`); }),
-  'toast-info': () => toast('已同步 3 个展示板', { kind: 'info' }),
+  'toast-info': () => toast('已同步 3 个分组', { kind: 'info' }),
   'toast-ok': () => toast('已复制题目 UID', { kind: 'ok' }),
   'toast-warn': () => toast('这些题已经在「考前冲刺」里了', { kind: 'warn' }),
   'toast-error': () => toast('保存失败：服务暂时不可用', { kind: 'error' }),
-  'toast-action': () => toast('已移出展示板', { kind: 'ok', actions: [{ label: '撤销', onClick: () => toast('已撤销', { kind: 'ok' }) }] }),
+  'toast-action': () => toast('已移出分组', { kind: 'ok', actions: [{ label: '撤销', onClick: () => toast('已撤销', { kind: 'ok' }) }] }),
   'toast-long': () => toast(`${LONG}。${LONG}`, { kind: 'warn' }),
   'toast-many': () => { for (let i = 1; i <= 5; i += 1) toast(`第 ${i} 条通知`, { kind: 'info' }); },
 };

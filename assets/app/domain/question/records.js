@@ -1,7 +1,7 @@
 /**
  * 练习记录（从旧 core.js 迁入）：题目详情 → 记录数组 → 派生统计 → 战绩带。
  * 正式记录是 GET /api/question 的 records[]（Ledger 投影）；只有老后端没给 records 时才解析 Markdown「## 历史」旧行。
- * 输出是字符串，旧代码（题库画廊、展示板画廊）直接拼接；战绩带的高度用 data-h 档位 + 样式表，不写 style=。
+ * 输出是字符串，题库画廊直接拼接；战绩带的高度用 data-h 档位 + 样式表，不写 style=。
  */
 import { escape } from '../../core/html.js';
 import { parseDay, daysBetween } from '../../core/date.js';

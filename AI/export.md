@@ -1,13 +1,13 @@
 # 导出（HTML 与 A4 PDF）
 
 > **速查**
-> - 职责：复习清单的服务端 A4 PDF，以及 A4、屏幕版与展示板的自包含 HTML
+> - 职责：复习清单的服务端 A4 PDF，以及 A4 与屏幕版的自包含 HTML
 > - 入口：`omrs/exporting.py`、`omrs/export_pdf.py`、`omrs/export_templates/`
 > - 不变量：PDF 与 A4 HTML 共用排版模板。服务端固定 PDF 纸页，HTML 在打开文件的设备上排版
-> - 必跑测试：`tests/test_export_pdf.py`、`tests/test_board_export.py`、`tests/test_report_export.py`、`tests/test_export_fonts.py`、`tests/test_schedule_export_history.py`、`tests/smoke_a4_print.py`、`tests/smoke_board_print.py`、`tests/e2e/schedule_export.py`
+> - 必跑测试：`tests/test_export_pdf.py`、`tests/test_report_export.py`、`tests/test_export_fonts.py`、`tests/test_schedule_export_history.py`、`tests/smoke_a4_print.py`、`tests/e2e/schedule_export.py`
 > - 相关：`AI/board.md`、`AI/api.md`
 
-复习调度的已有计划和全题库导出共用菜单，提供 A4 PDF、A4 HTML、屏幕版 HTML。PDF 由服务端按 A4 打印样式生成。HTML 内联图片、KaTeX 和所需字体，打开后可离线排版。屏幕版提供卡片复习、判对错、打分与进度。展示板打印单独导出左题右空的 HTML。
+复习调度的已有计划和全题库导出共用菜单，提供 A4 PDF、A4 HTML、屏幕版 HTML。PDF 由服务端按 A4 打印样式生成。HTML 内联图片、KaTeX 和所需字体，打开后可离线排版。屏幕版提供卡片复习、判对错、打分与进度。
 
 复习导出的题目难度沿用题目元数据中的人工难度。反馈推导出的记忆难度保存在学习投影。
 
@@ -24,7 +24,7 @@ HTML 把这两个问题一起消掉：**浏览器既负责分页、也负责打�
 错因从原题Markdown统一记录解析：旧裸文本和日期记录均进入原有错因输出，保留发生日期文字与正文，排除撤回记录、隐藏JSON和审计正文。网页备注去除错因不影响导出；错因仍留在答案／反馈区域，不提前显示在题面。格式与兼容归并见`AI/data.md`、`AI/problems.md`。
 
 自包含 HTML 组装使用标准库，分为以下步骤。
-1. **读题**：`_load_export_questions()` 从 SQL repository + 题目 `.md` 取题（停用标记为 `1` 的题目在此处跳过）；展示板导出与纸面指纹读取都把文件路径限制在 `错题/` 目录内，越界或损坏路径按缺失处理。
+1. **读题**：`_load_export_questions()` 从 SQL repository + 题目 `.md` 取题（停用标记为 `1` 的题目在此处跳过）；导出读题限制在 `错题/` 目录内，越界或损坏路径按缺失处理。
 2. **解析**：`_text_to_blocks()` 把正文转成三种块——非空文字行→`{t:'txt'}`，`![[名]]` / `![](路径)`→`{t:'img'}`，Markdown 表头 + 分隔行 + 数据行→`{t:'table', headers, rows}`。普通换行按文字块顺序保留，模板的题面、答案和备注使用 `white-space: pre-wrap`，不会把 AI 的逐行文本合并；空行不生成无内容块。表格支持 `\|` 转义；对齐冒号会被识别但当前不保留对齐语义，行宽按表头补空或截断。跨行 `$$...$$` 会先合并为单个文字块。围栏代码按字面文本成块。
 3. **取图**：`_img_payload()` 用 `_find_image()` 定位、`_read_image_info()`（纯 `struct` 解析 PNG/JPEG/GIF 尺寸，无 Pillow）读出宽高，base64 成 data-uri。
 4. **组装**：`_build_export_data()` 产出 `{meta, questions, answers}`。`questions[i].notes` 只带 `关联`，`answers[i].notes` 只带 `错因`——错因会提示解法，不能出现在题面区；`include_answers=false` 时 `answers[i].blocks` 为空数组但 `notes` 照旧，反馈区因此仍能只列错因。`meta.question_gap_lines` 经 `_normalize_question_gap_lines()` 钳制到 `0–20`，`meta.a4_two_columns` 经 `_normalize_a4_two_columns()` 归一化；`_build_html()` 读 `export_templates/{variant}.css` 与 `.js`，并把本地 `assets/vendor/katex/` 的 CSS/JS/字体一起内联（`_read_katex_bundle()`）。数据 JSON 会做 `</` 转义防提前闭合脚本，A4 另由 `export_fonts.inline_print_fonts()` 按导出文字选择本地中文字体分片并内联，最终仍是单个自包含 HTML。
@@ -42,11 +42,10 @@ HTML 把这两个问题一起消掉：**浏览器既负责分页、也负责打�
 | 文件 | 作用 |
 |---|---|
 | `a4.css` / `a4-layout.js` / `a4.js` | A4 样式、分页引擎、题面构造与打印生命周期（按此顺序内联） |
-| `board.css` / `board.js` | 展示板 A4 左题右空样式、分页与答案附页 |
 | `screen.css` / `screen.js` | 屏幕版样式 + 复习 App 逻辑（卡片/判分/进度/持久化） |
 | `history.css` / `history.js` | A4 与屏幕版共用的离线 SVG 历史条；在对应变体前内联脚本 |
 
-三种 HTML 导出内联网页的双星号识别模块。正文和表格单元格的成对标记显示为半粗字，正文颜色沿用模板。A4 与展示板在加粗区间的公式处换栏或分页时，两侧均保留字重。
+两种 HTML 导出内联网页的双星号识别模块。正文和表格单元格的成对标记显示为半粗字，正文颜色沿用模板。A4 在加粗区间的公式处换栏或分页时，两侧均保留字重。
 
 导出模板中的 `$...$` / `$$...$$` 由内联 KaTeX 在浏览器端渲染；跨行行间公式在后端块化时保持完整，再交给模板的 `appendExportText()`。若 KaTeX 资源缺失或单个公式解析失败，会安全降级为原始公式文本。KaTeX 字体在导出时改写为 data URI，因此离线打开 HTML 也不需要访问 `assets/` 目录。
 
@@ -73,7 +72,7 @@ PDF 获取单并发渲染名额后读取题库快照。写锁与 Vault 租约释
 
 1. **选择栏模式**：`meta.a4_two_columns` 默认为 `true`（双栏），设为 `false` 时**整份** A4 导出只排左栏，栏宽仍约 `348.85px`；每页仅创建一栏，右侧不放题目、不加线框或底纹，满栏后从下一页左栏继续。网页在统一参数面板选择并记忆，单栏示意和提示明确右半页留白；屏幕版不受影响。引擎不会自行检测表格改变栏模式。表格单元格仍使用 `mathText()` 渲染公式；恰好三列时按 `8% / 39% / 53%` 为选项与方程式分配宽度，其它列数由固定表格布局均分栏宽，不向前三列套用三列比例。列宽规则同时用于题面与答案，行高随内容自然增长，不设固定高行。
 2. **测真实高度、块级防截断与公式续栏**：文字和表格按当前栏宽 `colW` 进入离屏测量容器，读取布局高度。图片高度按等比宽度计算。元素放入纸页后，按栏的布局高度与显示高度的比例换算实际落位底边。题头、小问、关联等按内容块顺序尽量填满当前栏。某个块放不下时移到下一栏或下一页。含 `$...$` / `$$...$$` 的文字先尝试在靠后的公式边界拆开，前缀留在当前栏，公式及后文从下一栏顶部继续。无公式文字整段换栏。
-3. **稳定字体与打印复核**：A4 正文使用内嵌 `OMRS Print Serif`（Noto Serif SC），元信息使用 `OMRS Print Sans`（Noto Sans SC）；标题、题头、元信息和标签均有显式行高。`omrs/export_fonts.py` 保留上游 Unicode 分片，按数据与固定文案选择所需分片，跳过图片 data URI；资源读缓存按文件时间戳和大小失效，只用标准库，不联网或依赖系统 `local()`。WOFF2 与 SIL OFL 许可随 HTML 内嵌，源文件与 SHA256 分别在 `assets/vendor/fonts/PRINT_SOURCES.json` 和既有 `SOURCES.json`。导出件会变大，大小取决于字符覆盖；新增字体仅用于 A4，屏幕版与展示板沿用既有模板。
+3. **稳定字体与打印复核**：A4 正文使用内嵌 `OMRS Print Serif`（Noto Serif SC），元信息使用 `OMRS Print Sans`（Noto Sans SC）；标题、题头、元信息和标签均有显式行高。`omrs/export_fonts.py` 保留上游 Unicode 分片，按数据与固定文案选择所需分片，跳过图片 data URI；资源读缓存按文件时间戳和大小失效，只用标准库，不联网或依赖系统 `local()`。WOFF2 与 SIL OFL 许可随 HTML 内嵌，源文件与 SHA256 分别在 `assets/vendor/fonts/PRINT_SOURCES.json` 和既有 `SOURCES.json`。导出件会变大，大小取决于字符覆盖；新增字体仅用于 A4，屏幕版沿用既有模板。
 
    初次排版先等待图片和已有字体，生成中文与 KaTeX DOM 后再次等待 `document.fonts.ready` 和两帧，再按最终字体重排。页面先挂到 `#stage`，测量宽度和可用栏高来自当前 DOM；每次插入后用元素底边复核，放不下就撤回换栏。`beforeprint`、打印媒体变化、`afterprint` 均同步重排；窗口 resize 去抖 80ms 后复核，涵盖浏览器缩放。打印媒体与屏幕字体度量不同时允许改变分页，以完整内容为准。`keepNext` 若落在栏底 56px 内则换栏；题间留白仍为普通定高块。
 
@@ -106,121 +105,6 @@ PDF 获取单并发渲染名额后读取题库快照。写锁与 Vault 租约释
 `questions[].history` 与 `answers[].history` 只在选定位置携带最近记录，数据数组保持新到旧。共用 `history.js` 对副本反转后绘制，柱子和无障碍说明均为左旧右新，左端标最早日期、右端标最新日期；单条只标一个日期，不修改原数组。参数面板示意采用相同方向。
 
 柱高统一按 0–10 分缩放，绿对红错与分数独立，零分保留细条；每柱有 ✓ / ×，首尾日期可关闭，跨年显示年份。历史条高 51px（约 13.5mm），最多 8 次时优先与题头并排，更多记录移到题头下方以保留字宽。整个题头由排版器一起测量、换栏；纸面字体字符覆盖包含固定图表文案。屏幕版共用同一 SVG，反馈位置折在「显示答案」之后。
-
-## 展示板打印版（`board.css` / `board.js`，v1.14.0）
-
-展示板导出是独立的 `format:"board"` 变体，输入为 `board_id` 而不是临时 UID 列表。
-服务端（`build_board_export_data`）读取 `boards.json` 中的题目引用，跳过缺失题和停用题
-（不自动从板里清理），分块、内联图片与标记颜色后交给浏览器；**分页、切片、续排全部在
-浏览器完成**，与 A4 引擎同一套思路。完整设计见 `board.md`，这里只记导出契约。
-
-### 固定几何与纸面规则
-
-- A4 纵向 `793.7 × 1122.52px`，`@page{size:A4;margin:0}`；左右 10mm、上下 12mm，
-  页脚安全带 8.5mm，不额外预留装订区。
-- 页眉每页固定「错题集」；`show_meta` 开启且数据有生成日期时在标题右侧显示日期，否则只有标题。页脚只印板内**绝对页码**；
-  板名不上纸。
-- 题栏宽 = `(内容宽 − 24px) × (1 − note_ratio)`，`note_ratio` 默认 0.50（0.30–0.55）；
-  扣除 24px 间距后题栏与右侧留白默认等宽。右侧留白不生成任何 DOM（无横线 / 底纹 / 笔记框）。
-- `mode:"new"` 使用 `printed.print` 中记录的原纸 `note_ratio / gap_lines` 排版占位区之后的新题，
-  不使用当前板设置覆盖原纸几何；锁定板因此能保持已打印的比例。每次浏览器排版完成都会把实际采用的
-  `PRINT_STATE` 写进 `layout.print`；记录纸面时，`mode:"all"` 保存这份快照，`mode:"new"` 保留原纸
-  快照；缺少该字段的旧导出件在整板记录时回退当前板设置。
-- 题间留白由**每题绝对行数**决定（每行 18px）：导出数据里每道题都带算好的 `gap_lines`
-  （0–48），继承关系已在服务端解开，模板不需要再知道板的全局值。留白放不下就贴到页底，
-  不为它另起一页。
-- 题头「第 N 题 [UID] 标记芯片」单行，元信息「科目 · 分类 · 难度」一行；题目跨页时新页顶部
-  补「第 N 题（续）」。文字按公式边界拆段、表格整块、长图切白缝——与 `a4.js` 相同规则。
-  题面栏里只有题面和 `关联`；`错因` 不出现在题面栏，改跟在答案附页**同题答案之后**（与 A4 /
-  屏幕版一致）。`answers:"none"` 时错因无处可去，整份不输出错因——展示板是打印作答纸，不导出
-  答案时也就不给错因。
-- 长图找白缝时，宽于 600px 的图先等比缩到 600px 宽再逐行统计墨量，缝位按比例映射回原图坐标
-  （`analyze()` 的 `ANALYZE_W`）。手机拍的大图从逐像素扫描的几百毫秒降到几毫秒，缝位误差在
-  一两个原图像素内，落在切片安全余量里；600px 以内的图行为与原来完全一致。
-- 标记芯片打印变体：18% 淡底 + 同色相压暗到 AA 对比度的文字（`_board_label_ink`，与
-  `assets/app/domain/labels/color.js::lblInk` 同算法），高 15px。
-- 不绘制装订导引线、3 孔、26 孔或其他打孔圆圈。
-- **切割线**（`.cut-line`）画在每题留白的末尾，是「这道题写到这里为止」的提示。样式由
-  `cut_line` 决定：`none` 不画、`dash` 淡虚线、`solid` 淡实线；`cut_label` 开启时右端加一枚
-  「第 N 题止」小标。线画在 `.page-inner` 上而不是 `.col` 里（`.col` 是 `overflow:hidden`，
-  画在里面会被裁掉），`top = HEAD_H + 留白末尾相对题栏顶的偏移`，宽度等于**内容全宽**
-  （题栏 + 24px 间距 + 右侧留白区）。打印色比屏幕深一档（`#ddd6c9`），否则喷墨印不出来。
-- `answers:"append"` / `include_answers:true` 时答案排在新页附页，不占右侧留白。
-- 表格沿用 A4 的列宽规则：仅三列使用选项／方程式比例，其它列数均分实际题栏宽度；答案附页采用同样规则。`tests/smoke_a4_print.py` 覆盖 A4 单／双栏、展示板题面与答案的 1–6 列，在屏幕和打印媒体下检查列宽、内容溢出与表高。
-
-#### 四种情况不画切割线
-
-`recordCut()` 的守卫，改动时要连同 `tests/smoke_board_print.py::BoardCutLineSmokeTest` 一起看：
-
-1. `cut_line: "none"`；
-2. 留白贴到页底（`y >= COL_H - 2`）——撕下来就是整页，标了没有意义；
-3. 留白被顶到新页顶部（`y <= 0.5`）；
-4. 答案页，以及仅新增模式里已打印占位区之内的位置（`y <= cursor.y`）。
-
-所以「切割线条数 ≤ 题数」，不是恒等；断言条数时只能用上界。
-
-### 打印模式与纸面记录
-
-`mode:"all"`（默认）整板从第 1 页排；`mode:"new"` 只排尚未进入纸面记录的题目：模板在
-`printed.cursor.page` 页顶部放一个高度为 `cursor.y` 的占位块（屏幕上斜纹提示，打印时透明，
-该页页眉页脚也隐藏），新题从占位块下方续排，需要新页时跳到 `printed.pages + 1`；占位页
-没放进任何新题时不输出。`mode:"new"` 沿用纸面记录里的 `note_ratio / gap_lines`；预览内的
-增量 `relayout` 也固定使用本次导出初始化时的纸面快照，宿主后来改变的当前板比例不会改变旧纸的
-占位几何。
-没有可导出的题目、没有纸面记录却请求续印、或没有新题时，抛出 `BoardExportUnavailable`，HTTP 返回 400 和原有 `{status:"error", msg:"…"}`。该异常继承 `RuntimeError` 并携带 `status=400`；未知异常仍按服务器错误返回 500。网页在已知无可打印题目时直接展示空状态并拦截打印／下载。
-
-### 宿主 ↔ 模板消息协议
-
-导出 HTML 既是打印产物，也是展示板页里那个常驻预览 iframe 的内容，两边靠 `postMessage`
-对话（同源 `srcdoc`，`sandbox="allow-same-origin allow-scripts allow-modals"`）。
-常驻预览的每份 srcdoc 注入独立 `window.OMRS_PREVIEW_TOKEN`，双向消息携带 `previewToken`；宿主核对来源窗口、token、板 ID 与模式，模板拒绝不同 token 的宿主消息。独立导出件不设 token，回传值为空。内嵌 HTML 自带 `embedded`，首轮排版前就收起顶栏。
-
-**模板 → 宿主**（`opener` 与 `parent` 都发）：
-
-| 消息 | 时机 | 载荷 |
-|---|---|---|
-| `omrs-board-layout` | 首轮排完、每次 relayout 之后 | `{boardId, mode, layout, view}` |
-| `omrs-board-view-state` | 单页 / 缩放变化后 | 同上，`layout` 复用上一次 |
-| `omrs-board-printed` | 顶栏点「✓ 已打印，记录纸面」（嵌入式预览里顶栏是收起的，这条只来自独立窗口） | `{boardId, mode, layout}` |
-| `omrs-board-select` | 点纸面上某道题 | `{boardId, uid, idx, page}` |
-
-**宿主 → 模板**：
-
-| 消息 | 作用 |
-|---|---|
-| `omrs-board-relayout {print, gaps}` | 就地重算几何并重排；`gaps` 是 `uid → 绝对行数 \| null`（null = 继承 `print.gap_lines`），整份覆盖 |
-| `omrs-board-goto {page}` / `{uid}` | 翻到某页 / 跳到某题所在页 |
-| `omrs-board-view {single, page, scale, embedded, motion}` | 一次一面 / 页码 / 缩放及嵌入式动效配置；`motion` 为 `{kind:"fade|slide|paper|none",duration:100..800}`。仅 `embedded:true` 的单页预览播放动效；独立下载和打印保持静态。只写一条 `<style>`，不重排。缩放以 `#stage` 左上角为原点、舞台宽度放到 `100% / scale`，缩放后正好占满视口且纸页仍居中。`embedded:true` 给 `<body>` 加 `.embedded`，收起顶栏 `#bar`，上边距改为 24px 的桌面留白 |
-| `omrs-board-request-layout` | 补要一次已有的 layout |
-
-关键取舍：**几何类改动全程零网络请求**。拖版面滑块、改题间留白、换切割线样式都走
-`omrs-board-relayout` 在 iframe 里就地重排，不重新请求那份将近 1MB 的导出 HTML；
-翻页动效也只在 iframe 内改变 `transform` / `opacity`，不重新排版。动效未完成时再次翻页会取消当前动画，只执行最新目标；动画结束会清掉 `fill: forwards` 的残留效果，确保纸面恢复静态几何；`prefers-reduced-motion: reduce` 或关闭动效时立即切换。
-增删题、排序、换模式以及答案 / 标记显示开关变化会在保存后重新导出。
-
-排版完成后模板写 `window.OMRS_LAYOUT`（`{mode, print, pages, page_numbers, rendered_pages,
-partial_page, cursor, items[{question_id, uid, hash, segments[{page,top,height}]}], answer_pages,
-warnings}`）与 `window.OMRS_LAYOUT_TIMING`（`{total_ms, passes}`），设置
-`<html data-omrs-layout-ready="1">`，并向 `opener`/`parent` 发送
-`{type:"omrs-board-layout"}`；顶栏「✓ 已打印，记录纸面」发送 `omrs-board-printed`。主程序
-将独立打印窗口的 layout 绑定到导出任务；下载的 HTML 在记录时用同份内容测量。`POST /api/board/printed` 保存这份快照与导出时正文指纹，展示板「预计页数」则取常驻预览的 layout（见 `board.md` §4.2）。
-
-`board.js` 的 `initialRun()` 在首轮排版前先并行做两件事：预载图片、按数据里是否出现 `$`
-决定要不要 `document.fonts.load()` 预热常用 KaTeX 字体族。首轮排完再比对
-`document.fonts` 里新加载的字体，只有确实多出字体时才用最终字体重排第二遍。含公式的板因此
-通常一趟排完（`passes: 1`），30 题板的就绪时间约 0.28s；纯文本板本来就不会触发第二遍。
-
-顶栏（不打印）有「打印 / 导出 PDF」「已打印，记录纸面」「显示切口」和状态（本次页数 / 页码范围 /
-排版耗时 / 告警数）；仅新增模式另有橙色提示条说明哪一页要放回原纸。
-
-### API 形态
-
-```json
-{"format": "board", "board_id": "BD-20260904-a1b2c3", "mode": "new", "include_answers": false}
-```
-
-响应为 `text/html; charset=utf-8` 自包含文件，文件名 `OMRS-BD-<板名>[-新增]-错题集.html`
-（`Content-Disposition` 带 ASCII 兜底 + `filename*`）。
 
 ## 屏幕版（`screen.js` / `screen.css`）—— 全屏卡片复习 App
 
@@ -262,14 +146,6 @@ warnings}`）与 `window.OMRS_LAYOUT_TIMING`（`{total_ms, passes}`），设置
 
 - Markdown 表格当前只保留结构与公式，不保留对齐语义；A4 把整张表格作为一个不可拆块，极端超长表格可能超出单页。后续扩展时应同时修改 `_text_to_blocks()`、A4 与屏幕版模板，并补两种变体的回归测试。
 
-## MCP 不可变快照
-
-export_board 按 all/new 调用现有展示板模板，附件回调绑定当前题目的 images 列表并复用受限原图读取。没有任意路径回退，PNG/JPEG/GIF 每张8 MiB及完整解码保护；图片内联仍保留原字节。Markdown题文件拒绝越界和链接。SVG按独立规范保留向量原件与纸面检查元数据，重复引用同样计入输出预算。输出最多64 MiB，文件名过滤控制字符及路径符号，移除已打印按钮，不写纸面或学习Ledger。
-
-快照由 mcp_exports.py 保存：同request_id复用原板版本的字节；独立SQLite先原子登记稳定编号与完整HTML恢复副本，再原子落0600 HTML文件。崩溃重试/下载从恢复副本重建同一快照，不重新读取已变板。24小时后访问或下一次导出清理文件及恢复副本，保留幂等墓碑防止旧请求重新生成。
-
-响应只含export_id、板版本、范围、大小、SHA、期限及主Web下载链接。GET /api/mcp/exports/download?export_id=编号 需Web登录（沿用本机免PIN），MCP凭据拒绝；下载禁止缓存，HTML可离线排版，PDF通过浏览器打印。
-
 ## 安全路径与计划身份
 
 题图只从 `错题/附件/` 中按安全相对路径或唯一文件名读取，不接受绝对路径、链接、穿越或第二次URL解码；图片读取和 `/api/image` 使用同一受限读取器。按Session导出先检查绑定条目；unresolved/archived必须由用户在详情处理，稳定身份不存在时不按UID重用回退。停用题仍按原导出规则跳过。
@@ -280,11 +156,11 @@ export_board 按 all/new 调用现有展示板模板，附件回调绑定当前�
 
 ## 静态 SVG 配图
 
-题目SVG按 `AI/question-svg.md` 保留原字节和纸面检查元数据，自包含内联至三种HTML。A4和展示板最多按90mm宽整图放置，剩余栏高不足则整图换栏，实际栏宽更窄时复核字号与线宽。A4 按布局宽度检查，预览显示缩放不改变可读性判定。缺失、校验失败、解码失败或实际尺寸不达标均明确失败。A4 禁打印，实际栏宽不足时提示放大图中文字与线条后重新导出。展示板清空有效版面并通知宿主停止纸面测量与记录，修正栏宽后可重新排版。SVG内文字依赖设备字体，不继承宿主文档内嵌字体。
+题目SVG按 `AI/question-svg.md` 保留原字节和纸面检查元数据，自包含内联至两种HTML。A4 最多按90mm宽整图放置，剩余栏高不足则整图换栏，实际栏宽更窄时复核字号与线宽。A4 按布局宽度检查，预览显示缩放不改变可读性判定。缺失、校验失败、解码失败或实际尺寸不达标均明确失败。A4 禁打印，实际栏宽不足时提示放大图中文字与线条后重新导出。SVG内文字依赖设备字体，不继承宿主文档内嵌字体。
 
 ## 调度首页SVG提醒
 
-`omrs/schedule_banner.py`保存默认关闭的服务端模板。正式Session在创建事实中快照SVG字节与摘要；之后修改模板不改变既定Session，旧Session没有快照则不显示。导出可明确关闭、选当前模板或提供替换SVG，仅作用本次HTML。展示板不注入此区域。
+`omrs/schedule_banner.py`保存默认关闭的服务端模板。正式Session在创建事实中快照SVG字节与摘要；之后修改模板不改变既定Session，旧Session没有快照则不显示。导出可明确关闭、选当前模板或提供替换SVG，仅作用本次HTML。
 
 横幅使用共享静态安全层和197.3mm通栏纸面profile，最大28mm高，文字至少8.5pt；题目图规范维持90mm。A4等待图像解码与字体稳定后真实测量：第一页通栏横幅位于题目之前，同时扣减左右栏高度，后续页恢复原高，无横幅不创建节点。超高、危险或解码失败阻止导出/打印。屏幕版开始处仅显示一次，HTML内嵌SVG字节，离线可用。
 

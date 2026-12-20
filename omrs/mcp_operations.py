@@ -11,7 +11,7 @@ from contextlib import closing
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import boards, locking
+from . import locking
 from .common import omrs_data_dir
 from .mcp.common import RequestError
 
@@ -192,10 +192,26 @@ def _receipt(vault, row):
                 receipt = json.loads(saved['result_json'])
                 return {'digest': receipt['digest'], 'result': _session_view(vault, db, receipt, True)}
         return None
-    from . import mcp_board
-    if row['tool'] in mcp_board.SCOPES:
+    from .ai_review import ARCHIVED_BOARD_TOOLS
+    if row['tool'] in ARCHIVED_BOARD_TOOLS:
         identity = (row.get('actor') or {}).get('native_identity', row['identity'])
-        return boards.load_boards(vault)['mcp_receipts'].get(identity)
+        return archived_board_receipt(vault, identity)
+    return None
+
+
+def archived_board_receipt(vault, identity):
+    """仅从旧文件核对已提交的回执，归档数据不再由运行时写入。"""
+    path = Path(omrs_data_dir(vault)) / 'boards.json'
+    if path.is_symlink():
+        return None
+    try:
+        stored = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    receipts = stored.get('mcp_receipts') if isinstance(stored, dict) else None
+    receipt = receipts.get(identity) if isinstance(receipts, dict) else None
+    if isinstance(receipt, dict) and isinstance(receipt.get('result'), dict):
+        return receipt
     return None
 
 
@@ -313,7 +329,7 @@ def get(vault, operation_id, key_id=None, web_url=''):
 
 @storage
 def review_decide(vault, row, decision):
-    from . import ai_review, mcp_board
+    from . import ai_review
     if decision == 'reject':
         return _save_state(vault, row, 'rejected')
     key_id = (row.get('actor') or {}).get('key_id', '')
@@ -373,27 +389,9 @@ def review_decide(vault, row, decision):
             return _save_state(vault, row, 'expired' if code == 'expired' else 'conflict', error_code=code)
     if row['tool'] == 'create_review_session':
         return _apply_session(vault, row)
-    if row['tool'] not in mcp_board.SCOPES:
-        raise ai_review.ReviewError('unknown_tool', '审核操作类型不支持')
-    def auth():
-        mcp_board.authorize(vault, key_id, row['tool'])
-    try:
-        auth()
-        _, _, snapshot = mcp_board.preview(vault, row['tool'], row['payload'], auth)
-        if snapshot != row['snapshot']:
-            return _save_state(vault, row, 'conflict', error_code='revision_conflict')
-        # applying 持久化后才动领域；跨文件崩溃以同一原子回执恢复。
-        row = _save_state(vault, row, 'approved')
-        row = _save_state(vault, row, 'applying')
-        result = boards.transaction(vault, lambda: mcp_board.dispatch(vault, row['tool'], row['payload']),
-                                    row['identity'], row['digest'], auth, protect_paper=True)
-        return _finish_applied(vault, row, result)
-    except (PermissionError, boards.BoardConflict, RequestError, ValueError) as exc:
-        receipt = boards.load_boards(vault)['mcp_receipts'].get(row['identity']) if row['status'] == 'applying' else None
-        if receipt and receipt['digest'] == row['digest']:
-            return _finish_applied(vault, row, receipt['result'])
-        code = 'forbidden' if isinstance(exc, PermissionError) else getattr(exc, 'code', 'invalid_request')
-        return _save_state(vault, row, 'expired' if code == 'expired' else 'conflict', error_code=code)
+    if row['tool'] in ai_review.ARCHIVED_BOARD_TOOLS:
+        return _save_state(vault, row, 'cancelled', error_code='feature_archived')
+    raise ai_review.ReviewError('unknown_tool', '审核操作类型不支持')
 
 
 def _finish_applied(vault, row, result):

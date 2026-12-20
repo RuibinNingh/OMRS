@@ -50,29 +50,6 @@
 返回未归档的用户标记定义。每项包含 `id`、`name`、`color`、`order`、
 `priority_bonus`、`archived`、`created_at` 和引用题目数 `count`。
 
-### `/api/boards`
-返回 `{"status":"ok","boards":[…],"folders":[…]}`。
-
-每个板包含 `id`、`name`、`note`、`folder_id`（空串表示未归档）、`order`（组内位置）、
-`count`、`uids`、`created_at`、`updated_at`、`print`、`missing`、`suspended` 和纸面摘要
-`printed_summary`（`{at, pages, count, new_count, changed_count, cursor, answer_pages, print}`）。
-`uids` 是板内题目的当前 UID 列表，供前端选板浮层在点击之前本地算出「这个板已经有几道」，
-避免逐板再发一次请求。
-
-每个文件夹包含 `id`、`name`、`order`、`created_at`、`updated_at`。板按「文件夹顺序 + 组内
-`order`」返回，未归档的板恒排在最后。
-
-### `/api/board?id=<board_id>`
-返回指定展示板及解析后的题目引用。每个 `items[]` 附带
-`question_id`、当前 `uid`、`subject`、`category`、`difficulty`、`mastery`、
-`due_date`、`labels`、`suspended`、`missing`、`added_at`、`gap_lines`、
-`effective_gap_lines` 和 `pin`，以及纸面相关的 `printed`、`printed_page`、`changed`。
-`gap_lines` 是这道题之后留白的**绝对行数**，`null` 表示继承板的全局 `print.gap_lines`；
-`effective_gap_lines` 是服务端算好的实际行数，前端不必自己再解一遍继承关系。
-读取时优先按 `question_id` 命中；题目删除或无法解析时保留引用并标记 `missing`。
-
----
-
 ### `/api/status`
 返回服务运行状态，用于辨别当前运行的 OMRS 版本和题库实例。
 

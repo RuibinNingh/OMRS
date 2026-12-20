@@ -1,11 +1,11 @@
 """生成可重复的演示 Vault，供截图对比、端到端和手工验收使用（不含任何真实数据）。
 
-    python3 tests/fixtures/make_vault.py --out /tmp/omrs-fixture              # full：约 40 题 + 标记 + 反馈 + 展示板
+    python3 tests/fixtures/make_vault.py --out /tmp/omrs-fixture              # full：约 40 题 + 标记 + 反馈
     python3 tests/fixtures/make_vault.py --out /tmp/omrs-empty --profile empty # 空库，用来看空状态
 
 full 档内容：4 科 12 个分类、LaTeX 行内/块级、长题面、中英混排、3 张生成的示意图、3 个标记、
-3 轮反馈（对错混合，产生熟练度差异与时间线）、1 道停用题、1 块展示板。题目直接调用
-omrs.creation.create_question 创建；标记、反馈、停用和展示板通过临时启动的本地实例走 HTTP API，
+3 轮反馈（对错混合，产生熟练度差异与时间线）、1 道停用题。题目直接调用
+omrs.creation.create_question 创建；标记、反馈、停用通过临时启动的本地实例走 HTTP API，
 与真实用户路径一致。同一 --seed 生成的题目集合、标记和反馈分数完全相同（时间戳随运行时刻变化）。
 """
 import argparse
@@ -25,7 +25,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
-LONG = ("这是一道题干较长的题目，用来观察长文本在表格、画廊卡片、详情页和展示板中的换行、截断与行高是否合理，"
+LONG = ("这是一道题干较长的题目，用来观察长文本在表格、画廊卡片、详情页中的换行、截断与行高是否合理，"
         "同时混入 English words 与数字 12345 检查中英混排的基线对齐。")
 
 QUESTIONS = [
@@ -108,14 +108,6 @@ def free_port():
 
 
 def post(port, path, body):
-    if path.startswith("/api/board/"):
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/boards", timeout=10) as response:
-            catalog = json.load(response)
-        body = {**body, "expected_catalog_revision": catalog["catalog_revision"]}
-        if body.get("id") and "/folder/" not in path:
-            board = next((b for b in catalog["boards"] if b["id"] == body["id"]), None)
-            if board:
-                body["expected_revision"] = board["revision"]
     req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=60) as resp:
@@ -152,7 +144,6 @@ def build_full(vault, seed):
                           "source": "manual", "note": ""} for uid in batch]
             post(port, "/api/feedback", {"session_id": f"FIXTURE-{seed}-{round_no}", "feedbacks": feedbacks})
         post(port, "/api/question/suspend", {"uid": uids[-1], "reason": "演示：暂不复习"})
-        post(port, "/api/board/create", {"name": "三角与数列", "uids": uids[:6]})
     finally:
         proc.terminate()
         proc.wait(timeout=10)

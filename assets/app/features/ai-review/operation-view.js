@@ -23,10 +23,10 @@ function actionChoices(s) {
   const options = {
     labels: actions.labels?.length ? '添加标记 · ' + actions.labels.join('、') : '',
     review: actions.review ? '创建复习计划' : '',
-    board: actions.board ? (actions.board.board_id ? '加入展示板 · ' : '创建展示板 · ') + actions.board.name : '',
   };
   const entries = Object.entries(options).filter(([, label]) => label);
-  return entries.length ? html`<section class="arv-related"><h3>入库后整理</h3>${entries.map(([name, label]) => {
+  const archived = actions.board && s.item.payload?.include_board && !s.item.result?.post_actions?.board;
+  return entries.length || archived ? html`<section class="arv-related"><h3>入库后整理</h3>${archived ? html`<p class="arv-muted">展示板已归档，提交后会跳过此项。</p>` : ''}${entries.map(([name, label]) => {
     const field = 'include_' + name;
     return html`<label class="arv-label-check"><input type="checkbox" data-change="ai-review.workflowAction" data-arg="${field}"${s.edited[field] ? html` checked` : ''}${s.busy || s.item.result?.applied_steps?.length ? html` disabled` : ''}>${label}</label>`;
   })}</section>` : '';
@@ -70,7 +70,7 @@ export function operationView(s) {
     ${item.revision > 1 ? html`<p class="arv-muted">提案已人工修订，以下展示当前版本。</p>` : ''}
     ${item.decision ? html`<p class="arv-muted">${item.decision.decision === 'approve' ? '已批准' : '已拒绝'} · ${time(typeof item.decision.decided_at === 'number' ? item.decision.decided_at * 1000 : item.decision.decided_at)}</p>` : ''}
     ${s.error ? status({ tone: 'danger', text: s.error }) : ''}${unread ? button({ label: '重试详情', action: 'ai-review.retry', disabled: s.busy }) : ''}${s.note ? status({ tone: 'success', text: s.note }) : ''}
-    ${item.error_code && item.result?.status !== 'partially_applied' ? status({ tone: 'danger', text: `未应用：${item.error_code}` }) : ''}
+    ${item.error_code && item.result?.status !== 'partially_applied' ? status({ tone: 'danger', text: `未应用：${item.error_code === 'feature_archived' ? '展示板功能已归档' : item.error_code}` }) : ''}
     ${isLabelPlan(item) ? labelPlanView(s) : html`${s.editing && extraFields(s) ? editForm(s) : ''}${item.tool === 'commit_draft' ? draftSnapshot(preview) : ''}${relatedPreview(item)}${changes.length ? changeCards(s) : impactView(preview)}
       ${preview.question || preview.answer ? html`<details class="ui-disclosure arv-context"><summary>对照完整题目与答案</summary><h3>题目</h3>${readable(preview.question)}<h3>答案解析</h3>${readable(preview.answer)}</details>` : ''}
       `}

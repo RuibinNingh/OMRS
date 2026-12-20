@@ -10,14 +10,10 @@ class McpRoutes:
             elif path == '/api/mcp/operations/detail':
                 from ..mcp_operations import get
                 self._json({'status': 'ok', 'operation': get(self.vault_path, params.get('operation_id', ''))})
-            elif path == '/api/mcp/exports/download':
-                from ..mcp_exports import download
-                payload, filename = download(self.vault_path, params.get('export_id', ''))
-                self._download(payload, filename, 'text/html; charset=utf-8')
             else:
                 self._json({'status': 'error', 'msg': 'not found'}, 404)
         except self.services.RequestError as exc:
-            self._json({'status': 'error', 'error': exc.code, 'msg': str(exc)}, 404 if exc.code == 'not_found' else 410 if exc.code == 'export_expired' else 409)
+            self._json({'status': 'error', 'error': exc.code, 'msg': str(exc)}, 404 if exc.code == 'not_found' else 409)
         except (ValueError, TypeError) as exc:
             self._error(exc)
         except (OSError, self.services.sqlite3.Error):

@@ -1,4 +1,4 @@
-"""统计、题目、反馈、计划、展示板及维护 HTTP 适配。"""
+"""统计、题目、反馈、计划及维护 HTTP 适配。"""
 
 class CoreRoutes:
 
@@ -10,14 +10,6 @@ class CoreRoutes:
             self._json({'status': 'ok', 'taxonomy': self.services.collect_taxonomy(self.vault_path)})
         elif path == '/api/labels':
             self._json({'status': 'ok', 'labels': self.services.list_label_defs(self.vault_path)})
-        elif path == '/api/boards':
-            self._json({'status': 'ok', **self.services.board_mod.catalog(self.vault_path)})
-        elif path == '/api/board':
-            board = self.services.get_board(self.vault_path, params.get('id', ''))
-            if board is None:
-                self._json({'status': 'error', 'msg': '展示板不存在'}, 404)
-            else:
-                self._json({'status': 'ok', 'board': board})
         elif path == '/api/status':
             try:
                 stats = self.services.get_stats(self.vault_path)

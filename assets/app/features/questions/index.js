@@ -16,7 +16,6 @@ import { editQuestion, suspendQuestion, resumeQuestion, deleteQuestion, moveQues
 import { allItems, filterAll, dueDays, facets, itemOf } from '../../domain/items.js';
 import { editEntryDate, showsEntryDate } from '../../domain/entry-date.js';
 import { listLabels, openLabelPicker, openLabelManager, pickerOpen } from '../../domain/labels/index.js';
-import { boardQuickAdd, boardChooseAndAdd } from '../../domain/board/index.js';
 import { askAi, provideAiContext, AI_MAX_REFS } from '../../domain/ai-context.js';
 import * as S from './state.js';
 import { view } from './view.js';
@@ -193,14 +192,12 @@ function createController(root, ctx) {
     async more(uid, anchor) {
       const item = { ...itemOf(uid) };
       const value = await openMenu(anchor, S.rowMenuItems(item), { label: `${uid} 的操作` });
-      // 等这次点击冒泡完再执行：标记选择器（旧 labels.js）与选板浮层（domain/board/picker.js）在 document 上监听点击关闭，同一次点击里打开会被立刻关掉
       if (value) setTimeout(() => { if (ctl) api.rowAction(value, item, anchor); }, 0);
     },
     rowAction(kind, item, anchor) {
       const uid = item.uid;
       const run = {
         view: () => api.open(uid),
-        board: () => boardQuickAdd(item, { anchor }),
         labels: () => openLabelPicker(item, anchor),
         edit: () => editQuestion(item),
         move: () => moveQuestion(item),
@@ -210,7 +207,6 @@ function createController(root, ctx) {
       }[kind];
       if (run) run();
     },
-    batchBoard(anchor) { if (!s.selected.size) return false; boardChooseAndAdd([...s.selected], { anchor: anchor || root.querySelector('.qlb-batch') }); return true; },
     async batchLabels() { if (!s.selected.size) return false; if (await openBatchLabels([...s.selected])) paint(); return true; },
     async batchSuspend() { if (s.selected.size && await batchSuspend([...s.selected])) { s.selected = new Set(); paint(); } },
     batchExport() { if (s.selected.size) exportA4([...s.selected]); },
@@ -335,7 +331,6 @@ export const page = {
     selectAll: ({ el }) => ctl?.selectAll(el.checked),
     clearSelection: () => ctl?.clearSelection(),
     more: ({ el, arg }) => ctl?.more(arg, el),
-    batchBoard: ({ el }) => ctl?.batchBoard(el),
     batchLabels: () => ctl?.batchLabels(),
     batchSuspend: () => ctl?.batchSuspend(),
     batchExport: () => ctl?.batchExport(),
@@ -356,7 +351,6 @@ export const page = {
     arrowup: ready(() => ctl.cursorMove(-1)),
     space: ready(event => (onButton(event) ? false : ctl.cursorToggle())),
     enter: ready(event => (onButton(event) ? false : ctl.cursorOpen())),
-    b: ready(() => ctl.batchBoard()),
     l: ready(() => ctl.batchLabels()),
     escape: { inInput: true, handler: ready(event => ctl.escape(event)) },
   },

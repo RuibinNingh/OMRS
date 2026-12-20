@@ -32,7 +32,7 @@ def launch_browser(p):
     return p.chromium.connect_over_cdp(url) if url else p.chromium.launch()
 
 PAGES = {"dashboard": ("仪表盘", False), "data": ("数据复盘", False), "questions": ("题目库", True),
-         "board": ("展示板", True), "catalog": ("目录", False), "schedule": ("复习调度", False),
+         "catalog": ("目录", False), "schedule": ("复习调度", False),
          "instant": ("即时练习", True), "feedback": ("反馈录入", True), "create": ("录入题目", False),
          "ai-review": ("审核中心", True), "history": ("历史记录", False), "reports": ("报告", False), "settings": ("设置", False)}
 STATE = """() => ({ hash: location.hash, title: document.getElementById('topbar-title').textContent,
@@ -67,7 +67,7 @@ def run_checks(page, base, vault, results):
     check("侧栏收为 5 个一级入口，二级页面按组放在顶栏", primary == [["today", "今天"], ["capture", "录入"], ["library", "题库"], ["review", "回顾"], ["settings", "设置"]] and groups == [
         {"title": "今天", "pages": ["dashboard", "schedule", "instant", "feedback"]},
         {"title": "录入", "pages": ["create", "zuoyebang", "ai-review"]},
-        {"title": "题库", "pages": ["questions", "problems", "board", "catalog"]},
+        {"title": "题库", "pages": ["questions", "problems", "catalog"]},
         {"title": "回顾", "pages": ["data", "reports", "history"]},
         {"title": "设置", "pages": ["settings"]},
     ], f"{primary} {groups}")
@@ -89,7 +89,7 @@ def run_checks(page, base, vault, results):
     page.wait_for_function("!!window.__omrs && window.__omrs.router.current() === 'dashboard'")
     page.click('a.nav-primary[data-group="library"]')
     check("点一级入口同步切到分组首页", ev(STATE)["panel"] == "panel-questions" and ev("location.hash") == "#/questions" and ev(STATE)["group"] == "library")
-    page.click('a.tab[data-tab="board"]')
+    page.click('a.tab[data-tab="catalog"]')
     page.go_back()
     page.wait_for_function("location.hash === '#/questions'")
     back1 = ev(STATE)["panel"]
@@ -99,14 +99,14 @@ def run_checks(page, base, vault, results):
     page.go_forward()
     page.wait_for_function("location.hash === '#/questions'")
     check("浏览器后退 / 前进", back1 == "panel-questions" and back2 == "panel-dashboard" and ev(STATE)["panel"] == "panel-questions")
-    ev("() => { window.__omrs.router.go('board'); window.__guardDispose = window.__omrs.router.setLeaveGuard(() => new Promise(resolve => { window.__guardResolve = resolve; })); }")
+    ev("() => { window.__omrs.router.go('catalog'); window.__guardDispose = window.__omrs.router.setLeaveGuard(() => new Promise(resolve => { window.__guardResolve = resolve; })); }")
     ev("window.history.back()")
     page.wait_for_function("typeof window.__guardResolve === 'function'")
     waiting = ev(STATE)
     ev("window.__guardResolve(false)")
-    settle(page, "location.hash === '#/board' && history.state?.omrsRouteIndex >= 0")
+    settle(page, "location.hash === '#/catalog' && history.state?.omrsRouteIndex >= 0")
     page.wait_for_timeout(100)
-    check("异步离页守卫取消后退时保留页面与地址", waiting["panel"] == "panel-board" and ev(STATE)["hash"] == "#/board")
+    check("异步离页守卫取消后退时保留页面与地址", waiting["panel"] == "panel-catalog" and ev(STATE)["hash"] == "#/catalog")
     ev("window.__guardResolve = null; window.history.back()")
     page.wait_for_function("typeof window.__guardResolve === 'function'")
     ev("window.__guardResolve(true)")
@@ -125,11 +125,12 @@ def run_checks(page, base, vault, results):
     check("仪表盘「完整时间线」按钮（data-action）切到历史记录", ev(STATE)["panel"] == "panel-history")
     page.goto(f"{base}/#/nope", wait_until="networkidle")
     check("未知地址回到仪表盘", ev(STATE)["panel"] == "panel-dashboard" and ev("location.hash") == "#/dashboard")
-    ev("window.__omrs.router.go('board')")
+    page.goto(f"{base}/#/board?id=legacy", wait_until="networkidle")
+    check("旧展示板书签返回仪表盘", ev(STATE)["panel"] == "panel-dashboard" and ev("location.hash") == "#/dashboard")
+    ev("window.__omrs.router.go('catalog')")
     ev("location.hash = '#'")
-    settle(page, "location.hash === '#/board'")
-    check("非路由 hash 不切页并恢复地址", ev(STATE)["panel"] == "panel-board" and ev("location.hash") == "#/board")
-    # 展示板使用独立窄导航；侧栏折叠控件在普通页面验证。
+    settle(page, "location.hash === '#/catalog'")
+    check("非路由 hash 不切页并恢复地址", ev(STATE)["panel"] == "panel-catalog" and ev("location.hash") == "#/catalog")
     ev("window.__omrs.router.go('questions')")
     width = "Math.round(document.querySelector('.sidebar').getBoundingClientRect().width)"
     page.click(".sidebar-collapse")
@@ -179,7 +180,7 @@ def run_mobile(browser, base, results):
     open_app(page, base, "questions")
     tabs = page.evaluate("[...document.querySelectorAll('.subnav .tab')].filter(t => t.offsetParent).map(t => [t.textContent, t.classList.contains('active')])")
     buttons = page.evaluate("[...document.querySelectorAll('.topbar-action')].map(b => [Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().height)])")
-    results.append(("手机：顶栏显示当前分组的二级标签，当前页高亮", tabs[:1] == [["题目库", True]] and len(tabs) == 4, str(tabs)))
+    results.append(("手机：顶栏显示当前分组的二级标签，当前页高亮", tabs[:1] == [["题目库", True]] and len(tabs) == 3, str(tabs)))
     results.append(("手机：顶栏只有一个 40×40 图标按钮（录入题目）", buttons == [[40, 40]], str(buttons)))
     shell = page.evaluate("""() => ({ sidebar: getComputedStyle(document.querySelector('.sidebar')).display, hamburger: getComputedStyle(document.querySelector('.topbar-hamburger')).display,
       bottom: [...document.querySelectorAll('.bottom-nav > *')].filter(e => e.offsetParent).map(e => e.textContent.trim()),
@@ -199,11 +200,9 @@ def run_mobile(browser, base, results):
     page.tap('.capture-sheet [data-go="zuoyebang"]')
     results.append(("手机：「拍照」给出录入题目与作业帮，选作业帮进入搜题页",
                     options == ["create", "zuoyebang"] and settle(page, "location.hash === '#/zuoyebang'"), str(options)))
-    page.evaluate("window.__omrs.router.go('board')")
-    hint = page.evaluate("[document.getElementById('mobile-hint').hidden, document.getElementById('mobile-hint').textContent]")
-    page.evaluate("window.__omrs.router.go('dashboard')")
-    gone = page.evaluate("document.getElementById('mobile-hint').hidden")
-    results.append(("手机：展示板顶部提示「建议在电脑上使用」，离开后消失", hint[0] is False and "建议在电脑上使用" in hint[1] and gone, str(hint)))
+    page.tap('.bottom-nav [data-action="app.more"]')
+    page.wait_for_selector('.more-sheet')
+    results.append(("手机：更多面板无展示板入口", page.locator('.more-sheet [data-go="board"]').count() == 0, ""))
     results.append(("手机：页面无脚本错误", not errors, "; ".join(errors[:2])))
     context.close()
 

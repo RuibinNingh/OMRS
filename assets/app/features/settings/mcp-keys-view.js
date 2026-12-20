@@ -9,7 +9,7 @@ export const mcpKeysView = () => html`<section class="st-mcp-card" aria-label="�
       <div class="st-mcp-heading"><span class="st-mcp-symbol">${icon('link')}</span><h3>外部 AI / MCP</h3></div>
       <button class="ui-btn ui-btn--primary ui-btn--lg" type="button" data-action="settings.mcpCreate">${icon('plus')}创建密钥</button>
     </div>
-    <p class="st-mcp-lead">让外部 AI 查询学习数据、创建复习计划、修订待审核草稿、提交题目修改提案、保存报告与管理展示板。</p>
+    <p class="st-mcp-lead">让外部 AI 查询学习数据、创建复习计划、修订待审核草稿、提交题目修改提案与保存报告。</p>
     <div class="st-mcp-capabilities">
       <div>${icon('book')}<div><strong>查询学习数据</strong><p>题目、练习记录与复习建议</p></div></div>
       <div>${icon('edit')}<div><strong>创建待审核草稿</strong><p>由你审核后，再进入正式题库</p></div></div>
@@ -48,8 +48,7 @@ export const MCP_SCOPE_INPUTS = Object.freeze({ 'st-mcp-scope-read': 'omrs:read'
   'st-mcp-scope-reminder': 'reminder:create',
   'st-mcp-scope-update': 'draft:update', 'st-mcp-scope-question': 'question:propose', 'st-mcp-scope-session': 'session:create', 'st-mcp-scope-report': 'report:create',
   'st-mcp-scope-problem-read': 'problem:read', 'st-mcp-scope-problem-write': 'problem:write',
-  'st-mcp-scope-label-write': 'label:write', 'st-mcp-scope-label-delete': 'label:delete',
-  'st-mcp-scope-board': 'board:write', 'st-mcp-scope-delete': 'board:delete' });
+  'st-mcp-scope-label-write': 'label:write', 'st-mcp-scope-label-delete': 'label:delete' });
 
 const advanced = [
   ['st-mcp-scope-reminder', '创建复习提醒素材', '只新增静态SVG；由你在调度页预览和选用，不自动修改默认'],
@@ -61,8 +60,6 @@ const advanced = [
   ['st-mcp-scope-update', '修订待审核草稿', '需同时授予查询；人工修改受保护'],
   ['st-mcp-scope-session', '创建正式复习计划', '需同时授予查询；提交审核，批准后生成正式计划'],
   ['st-mcp-scope-report', '保存分析报告', '新建报告，沿用沙箱预览'],
-  ['st-mcp-scope-board', '管理展示板', '需同时授予查询；影响已有纸面时由你确认'],
-  ['st-mcp-scope-delete', '删除板与文件夹', '需同时授予查询；每次删除需网页确认'],
 ];
 function mcpAdvancedScopes(scopes = []) {
   return advanced.map(([id, label, hint]) => html`<label>${icon('edit')}<span><strong>${label}</strong><small>${hint}</small></span><input id="${id}" type="checkbox" ${scopes.includes(MCP_SCOPE_INPUTS[id]) ? html`checked` : ''}></label>`);
@@ -82,7 +79,7 @@ export const mcpSecretView = secret => html`<div id="st-mcp-secret">
 
 const scopeLabel = scope => ({ 'omrs:read': '查询', 'draft:create': '创建草稿', 'draft:update': '修订草稿',
   'reminder:create': '创建提醒素材',
-  'problem:read': '问题查询', 'problem:write': '问题写审核', 'label:write': '整理标记', 'label:delete': '合并删除标记', 'question:propose': '题目修改提案', 'session:create': '创建复习计划', 'report:create': '保存报告', 'board:write': '管理展示板', 'board:delete': '删除板' })[scope] || scope;
+  'problem:read': '问题查询', 'problem:write': '问题写审核', 'label:write': '整理标记', 'label:delete': '合并删除标记', 'question:propose': '题目修改提案', 'session:create': '创建复习计划', 'report:create': '保存报告' })[scope] || scope;
 const statusLabel = status => ({ active: '有效', revoked: '已吊销', expired: '已到期' })[status];
 
 function detailsView(key, openKeys) {

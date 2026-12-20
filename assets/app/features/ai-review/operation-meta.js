@@ -36,7 +36,7 @@ export function reviewGuide(item) {
   if (tool === 'set_knowledge_points') return '核对知识点的前后值。';
   if (tool === 'move_question') return '核对当前位置、目标分类与移动原因。';
   if (tool === 'suspend_question' || tool === 'resume_question') return '核对题目状态、理由及是否参与后续复习推荐。';
-  if (item.type === 'board') return '核对展示板、板内引用与纸面记录的实际影响。';
+  if (item.type === 'board') return '展示板已归档，此记录仅供查阅。';
   if (tool === 'create_category') return '核对科目与完整分类路径。';
   return item.type === 'question' ? '核对修改前后正文与配图；未修改字段保持。' : '核对实际结果和关联内容。';
 }

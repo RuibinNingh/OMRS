@@ -17,7 +17,7 @@ import { openModal, topModal, guestOpen } from '../../ui/overlay.js';
 import { qvRender, qvUnmount, qvContext } from './mount.js';
 import { askAi } from '../ai-context.js';
 
-const OPTS = { layout: 'split', actions: ['edit', 'board', 'labels', 'suspend', 'delete'] };
+const OPTS = { layout: 'split', actions: ['edit', 'labels', 'suspend', 'delete'] };
 let nav = { list: [], index: -1 };
 let current = null;   // { el, stage, entry, returnFocus }
 

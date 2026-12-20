@@ -131,7 +131,7 @@ function overview(env) {
 }
 
 const uidCell = row => html`<span class="dat-uid">${row.uid}</span>`;
-const actions = row => html`<span class="dat-acts">${button({ label: '查看', size: 'sm', action: 'data.view', arg: row.uid })}${button({ label: '加入展示板', size: 'sm', variant: 'ghost', action: 'data.board', arg: row.uid })}</span>`;
+const actions = row => html`<span class="dat-acts">${button({ label: '查看', size: 'sm', action: 'data.view', arg: row.uid })}</span>`;
 
 function masteryAnalysis(env) {
   const a = env.a;

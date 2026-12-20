@@ -34,7 +34,7 @@ from .http import MCPRequestGuard
 from .. import locking
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .. import drafts, boards, mcp_operations, ai_review
+from .. import drafts, mcp_operations, ai_review
 from .. import question_workflow
 from .. import runtime_records
 from ..draft_prepare import merge_answer_text_runs
@@ -45,7 +45,7 @@ from .common import NONBLANK_PATTERN, RequestError
 from .tool_docs import SERVER_INSTRUCTIONS, TOOL_DESCRIPTIONS, apply_parameter_docs
 from . import problems as problem_tools
 from . import reminders as reminder_tools
-from . import queries, analysis_reports, draft_edit, board_read, board_write, board_export, session_write, question_write, labeling
+from . import queries, analysis_reports, draft_edit, session_write, question_write, labeling
 
 MAX_IMAGES = 6
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -58,6 +58,7 @@ TOOL_SCOPES = {
     "get_question": "omrs:read",
     "get_question_image": "omrs:read",
     "get_overview": "omrs:read",
+    "get_mcp_operation": "omrs:read",
     "get_recommendations": "omrs:read",
     "list_sessions": "omrs:read",
     "get_session": "omrs:read",
@@ -72,9 +73,6 @@ TOOL_SCOPES.update(reminder_tools.SCOPES)
 TOOL_SCOPES.update(queries.SCOPES)
 TOOL_SCOPES.update(analysis_reports.SCOPES)
 TOOL_SCOPES.update(draft_edit.SCOPES)
-TOOL_SCOPES.update(board_read.SCOPES)
-TOOL_SCOPES.update(board_write.SCOPES)
-TOOL_SCOPES.update(board_export.SCOPES)
 TOOL_SCOPES.update(session_write.SCOPES)
 TOOL_SCOPES.update(question_write.SCOPES)
 TOOL_SCOPES.update(labeling.SCOPES)
@@ -254,7 +252,7 @@ class RestrictedMCP(FastMCP):
         except ValidationError:
             raise ToolError("invalid_arguments: 参数不符合工具 schema") from None
         audit_id = None
-        if tool.annotations and not tool.annotations.readOnlyHint and name != 'export_board' and name not in (labeling.PREPARE_TOOLS | reminder_tools.PREPARE_TOOLS):
+        if tool.annotations and not tool.annotations.readOnlyHint and name not in (labeling.PREPARE_TOOLS | reminder_tools.PREPARE_TOOLS):
             if ai_review.classify('mcp', name) is None:
                 raise ToolError('unknown_tool: 工具缺少业务写审核分类')
             if name in ai_review.AUTO_MCP:
@@ -286,8 +284,6 @@ class RestrictedMCP(FastMCP):
             if isinstance(cause, drafts.DraftError):
                 raise ToolError(f"{cause.code}: {cause}") from None
             if isinstance(cause, RequestError):
-                raise ToolError(f"{cause.code}: {cause}") from None
-            if isinstance(cause, boards.BoardConflict):
                 raise ToolError(f"{cause.code}: {cause}") from None
             if isinstance(cause, ValueError):
                 raise ToolError(f"invalid_request: {cause}") from None
@@ -601,6 +597,12 @@ def build_server(vault, host="127.0.0.1", port=8472, public_url=None, web_url='h
         _require(vault, "omrs:read")
         return MCPImage(data=raw, format=image_format)
 
+    def get_mcp_operation(operation_id: Annotated[str, Field(min_length=1, max_length=200)]):
+        token = _require(vault, "omrs:read")
+        result = mcp_operations.get(vault, operation_id, token.client_id, web_url)
+        _require(vault, "omrs:read")
+        return result
+
     def get_overview(subject: str = ""):
         _validate_read_texts(subject=subject)
         return _read_call(vault, read_tools.get_overview, {"subject": subject})
@@ -846,12 +848,13 @@ def build_server(vault, host="127.0.0.1", port=8472, public_url=None, web_url='h
                     description=TOOL_DESCRIPTIONS['create_question_workflow'],
                     annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
                                                 openWorldHint=True), meta={"openai/fileParams": ["images"]})
+    server.add_tool(_threaded(get_mcp_operation), name="get_mcp_operation",
+                    description=TOOL_DESCRIPTIONS["get_mcp_operation"],
+                    annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False,
+                                                idempotentHint=True, openWorldHint=False))
     queries.register(server, vault, _require, _threaded)
     analysis_reports.register(server, vault, _require, _threaded)
     draft_edit.register(server, vault, _require, _threaded)
-    board_read.register(server, vault, _require, _threaded)
-    board_write.register(server, vault, _require, _threaded, web_url)
-    board_export.register(server, vault, _require, _threaded, web_url)
     session_write.register(server, vault, _require, _threaded, web_url)
     question_write.register(server, vault, _require, _threaded, web_url)
     labeling.register(server, vault, _require, _threaded, web_url)

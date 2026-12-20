@@ -13,7 +13,6 @@ import { viewQ } from '../../domain/question/modal.js';
 import { refreshSessions } from '../../domain/sessions.js';
 import { notifyHistoryChanged } from '../../domain/history.js';
 import { selectedDraftId } from '../../domain/drafts.js';
-import { boardDetailPort } from '../../domain/board/detail-port.js';
 import { createDrafts } from './drafts.js';
 import { draftActions } from './draft-actions.js';
 import { editableValues, editedValue, changedPatch, changesOf, mergePage, isPending } from './state.js';
@@ -48,7 +47,7 @@ export function createReviewController(root, ctx, options = {}) {
     async afterRun() {
       if (!alive) return;
       await Promise.all([load(), refreshReviewCounts(), reloadData(), refreshSessions()]);
-      invalidateQuestions(); notifyHistoryChanged('ai-review'); ctx.bus.emit('board:reload'); ctx.bus.emit('catalog:refresh');
+      invalidateQuestions(); notifyHistoryChanged('ai-review'); ctx.bus.emit('catalog:refresh');
       if (draft && !draft.state.dirty) await draft.reload();
       else if (s.selectedId && !s.dirty) await readDetail(s.selectedId, { refresh: true });
     } });
@@ -241,7 +240,7 @@ export function createReviewController(root, ctx, options = {}) {
     if (out.ok) {
       setItem(out.item); s.note = decision === 'approve' ? '决定已送达，执行结果以当前状态为准。' : '已拒绝。';
       await Promise.all([load(), refreshReviewCounts(), reloadData(), refreshSessions()]);
-      invalidateQuestions(); notifyHistoryChanged('ai-review'); ctx.bus.emit('board:reload'); ctx.bus.emit('catalog:refresh');
+      invalidateQuestions(); notifyHistoryChanged('ai-review'); ctx.bus.emit('catalog:refresh');
       // 正常结束才自动打开下一项；失败、部分成功等留在当前详情供核对。
       const settled = ['applied', 'success', 'approved', 'unchanged', 'rejected'].includes(out.item?.status);
       const next = following.find(value => s.items.some(row => row.id === value));
@@ -342,7 +341,6 @@ export function reviewActions(current) {
     openDraft: ({ arg }) => current()?.openDraft(arg),
     openQuestion: ({ arg }) => viewQ(arg, [arg]),
     openProblem: ({ arg }) => current()?.openPage(`problems?problem=${encodeURIComponent(arg)}`),
-    openBoard: ({ arg }) => boardDetailPort.open(arg),
     openSession: () => current()?.openPage('schedule'),
     openPractice: ({ arg }) => current()?.openPage(`instant?practice=${encodeURIComponent(arg)}`),
   };

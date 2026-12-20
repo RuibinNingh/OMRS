@@ -23,29 +23,11 @@ from .reports import create_report, delete_report, get_report_html, list_reports
 from . import security
 from . import locking
 from . import http_io, uploads, vault_lifecycle, web_assets
-from . import boards as board_mod
 from .errors import RequestError
 from .ai_assist import recognize_question, collect_taxonomy
 from .creation import create_question
-from .exporting import _find_image, _read_image_info, export_schedule_artifact, export_board_html, board_export_filename
+from .exporting import _find_image, _read_image_info, export_schedule_artifact
 from .labels import delete_label, list_label_defs, merge_labels, save_label
-from .boards import (
-    add_items as board_add_items,
-    create_board,
-    create_folder as board_create_folder,
-    delete_board,
-    delete_folder as board_delete_folder,
-    duplicate_board,
-    get_board,
-    list_boards,
-    list_folders as board_list_folders,
-    move_board as board_move,
-    record_printed as board_record_printed,
-    remove_items as board_remove_items,
-    reset_printed as board_reset_printed,
-    update_board,
-    update_folder as board_update_folder,
-)
 from .feedback import process_feedback
 from .indexing import build_index
 from . import drafts as drafts_mod
@@ -94,7 +76,6 @@ OMRS_INSTANCE_ID = secrets.token_hex(16)
 from .http.problems import ProblemsRoutes
 from .http.learning import LearningRoutes
 from .http.questions import QuestionsRoutes
-from .http.boards import BoardsRoutes
 from .http.core import CoreRoutes
 from .http.drafts import DraftsRoutes
 from .http.mcp import McpRoutes
@@ -107,7 +88,7 @@ from .http.zuoyebang import ZuoyebangRoutes
 from .http.entry import EntryRoutes
 
 
-class OMRSHandler(ProblemsRoutes, QuestionsRoutes, BoardsRoutes, LearningRoutes, CoreRoutes, DraftsRoutes, AiReviewRoutes, McpRoutes, AuthRoutes, PwaRoutes, MediaRoutes, HistoryRoutes, ZuoyebangRoutes, EntryRoutes, http.server.SimpleHTTPRequestHandler):
+class OMRSHandler(ProblemsRoutes, QuestionsRoutes, LearningRoutes, CoreRoutes, DraftsRoutes, AiReviewRoutes, McpRoutes, AuthRoutes, PwaRoutes, MediaRoutes, HistoryRoutes, ZuoyebangRoutes, EntryRoutes, http.server.SimpleHTTPRequestHandler):
     @property
     def services(self):
         # 领域层通过此对象复用应用服务，测试替换仍只需修改 omrs.server。
@@ -355,19 +336,6 @@ class OMRSHandler(ProblemsRoutes, QuestionsRoutes, BoardsRoutes, LearningRoutes,
             self._json({"status": "error", "msg": "写入繁忙，请稍后重试"}, 503)
 
 
-    def _board_versions(self, data, board=False, catalog=False):
-        result = {}
-        for needed, key in ((board, 'expected_revision'), (catalog, 'expected_catalog_revision')):
-            if needed:
-                value = data.get(key)
-                if type(value) is not int or value < (1 if key == 'expected_revision' else 0):
-                    raise ValueError(f'{key} 必须提供当前版本')
-                result[key] = value
-        return result
-
-    def _board_json(self, data, status=200):
-        self._json({**data, 'catalog_revision': board_mod.load_boards(self.vault_path)['catalog_revision']}, status)
-
     # ────────────────────────── AI 草稿区 /api/drafts/* 只读接口（P1-1；写接口见 P2） ──────────────────────────
 
 
@@ -601,9 +569,6 @@ if(window.isSecureContext&&"serviceWorker" in navigator)navigator.serviceWorker.
         self.send_header("Content-Length", str(size))
         for name, value in (headers or {}).items():
             self.send_header(name, value)
-        if urllib.parse.urlparse(self.path).path.startswith('/api/mcp/exports/'):
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('X-Content-Type-Options', 'nosniff')
         self.end_headers()
 
     def _download(self, payload, filename, content_type, headers=None):

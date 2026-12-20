@@ -52,7 +52,6 @@ export function refreshLabelViews(uids = []) {
   emit('questions:render');
   emit('schedule:render');
   emit('feedback:render');
-  emit('board:reload');
 }
 export async function saveQuestionLabels(value, labels) {
   const item = questionItem(value);

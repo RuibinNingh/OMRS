@@ -51,8 +51,6 @@
   --elev-2:0 4px 16px rgba(16,24,40,0.10);
   --elev-3:0 16px 48px rgba(16,24,40,0.18);
   --scrim:rgba(16,18,20,0.40);
-  --brd-desk:#e4e6e9;
-  --brd-desk-line:#d8dbdf;
   /* 问题图谱：节点颜色表达重要程度（红／橙／黄）、疑似解决（绿）与已结束（灰） */
   --prb-high:var(--danger);    --prb-high-fill:rgba(208,32,32,0.14);
   --prb-medium:#c2410c;        --prb-medium-fill:rgba(194,65,12,0.14);
@@ -117,8 +115,6 @@
   --elev-2:0 6px 20px rgba(0,0,0,0.45);
   --elev-3:0 20px 56px rgba(0,0,0,0.55);
   --scrim:rgba(10,9,7,0.62);
-  --brd-desk:#0e0d0c;
-  --brd-desk-line:#26231f;
   --prb-high:var(--danger);    --prb-high-fill:rgba(229,154,140,0.22);
   --prb-medium:#eea36b;        --prb-medium-fill:rgba(238,163,107,0.22);
   --prb-low:var(--warning);    --prb-low-fill:rgba(220,176,106,0.22);

@@ -42,7 +42,6 @@ export const page = {
     drop: () => ctl?.drop(),
     label: ({ arg }) => ctl?.toggleLabel(arg),
     labels: ({ el }) => ctl?.openLabels(el),
-    board: ({ el, event }) => ctl?.board(el, event.shiftKey),
     submit: () => ctl?.submit(),
     skip: ({ arg }) => ctl?.skip(arg === '1'),
     finish: () => ctl?.finish(),

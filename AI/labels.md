@@ -47,7 +47,7 @@ OMRS 里有三种容易混淆的题目标签：
 - `order` 控制管理页和选择器顺序；`priority_bonus` 为 `0–1` 的可选调度加成。
 - `archived` 的定义不会出现在常规列表和选择器中；当前管理 API 删除定义而不是保留归档记录。
 
-写入使用临时文件、`fsync` 和 `os.replace`，但 `labels.json` 当前没有像 CSV/展示板
+写入使用临时文件、`fsync` 和 `os.replace`，但 `labels.json` 当前没有像 CSV
 那样的滚动 `.bak.1/2/3` 文件。
 
 ## 3. 题目 YAML 与投影链
@@ -101,7 +101,7 @@ Markdown 标记:
 - `openLabelPicker(uid, anchor)` 为已有题打开选择器；`openCreateLabelPicker(anchor, {get, onSave})` 为录入表单复用选择器。底层 `picker.js` 还接收自定义 `get` / `onSave` / `title`。支持搜索、键盘切换、创建、最近标记与 Esc；点「完成」才保存，失败回滚并提示。
 - `openLabelManager()` 管理名称、颜色、调度加成、合并、删除与新建；改名、删除和合并提示影响范围，并重载全站数据。
 - 筛选状态由各页面的 controller / state 持有，条件交给 `domain/items.js` 的 `filterItems()`；名称也参与全文搜索。
-- `state.js` 的 `saveQuestionLabels()` 与 `batchLabels()` 负责单题和批量写入；`refreshLabelViews()` 失效题面缓存，并通知标记、题库、调度、反馈和展示板重绘。
+- `state.js` 的 `saveQuestionLabels()` 与 `batchLabels()` 负责单题和批量写入；`refreshLabelViews()` 失效题面缓存，并通知标记、题库、调度、反馈重绘。
 
 ## 6. 统计与调度
 

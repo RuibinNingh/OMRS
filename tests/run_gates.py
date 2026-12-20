@@ -25,13 +25,12 @@ def gates(ref, *, upgrade_ref='17d6d84', out=None):
         ('unit','pytest-export',[py,'-m','pytest','tests/test_report_export.py','-q']),
         ('ui','node',['node','--test',*[str(p.relative_to(ROOT)) for p in sorted((ROOT/'tests/app').glob('*.test.mjs'))]]),
         ('ui','components',[py,'tests/app/run_browser.py']),
-        ('ui','print',[py,'-m','unittest','tests.smoke_board_print','-q']),
         ('ui','print-a4',[py,'-m','unittest','tests.smoke_a4_print','-q']),
         ('ui','discipline',[py,'tests/check_ui.py']),
         ('ui','contrast',[py,'tests/check_contrast.py']),
     ]
     for path in sorted((ROOT/'tests/e2e').glob('*.py')):
-        if path.stem in {'board_empty', 'entry_review', 'zuoyebang_mobile', 'zuoyebang_paper'}:
+        if path.stem in {'entry_review', 'zuoyebang_mobile', 'zuoyebang_paper'}:
             continue  # 由 E2E 脚本调用的辅助模块，没有独立验收入口。
         command = [py,str(path.relative_to(ROOT))]
         result.append(('e2e','e2e-'+path.stem,command))

@@ -78,7 +78,7 @@ function filterBar(s, env) {
 function tools(s, row) {
   return html`<div class="inst-tools" data-key="tools" role="group" aria-label="题目工具">
     ${button({ label: '记错因', icon: 'edit', action: 'instant.reflection' })}
-    <span class="inst-tools__desktop">${button({ label: '编辑', action: 'instant.edit' })}${button({ label: '标记', icon: 'tag', action: 'instant.labels' })}${button({ label: '加入展示板', icon: 'plus', action: 'instant.board' })}</span>
+    <span class="inst-tools__desktop">${button({ label: '编辑', action: 'instant.edit' })}${button({ label: '标记', icon: 'tag', action: 'instant.labels' })}</span>
     <button class="ui-btn" data-action="instant.tools" aria-label="更多题目操作" aria-haspopup="menu" aria-expanded="${s.menu === 'tools' ? 'true' : 'false'}">${icon('more-h')}<span>更多</span></button>
     ${row.submitted ? tag({ label: '已提交', tone: 'success' }) : isJudged(row) ? tag({ label: '待提交', tone: 'warning' }) : ''}
   </div>`;

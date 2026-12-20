@@ -44,7 +44,7 @@
 
 - 结构：`.qv > .qv-head`（UID / chips / 工具栏）+ `.qv-q`（题目）+ `.qv-a`（答案 / 备注）+ `.qv-rec`（记录模块，通栏）+ `.qv-creation`（创建信息，完整详情视图显示）。`.qv-creation` 位于记录之后，显示 Markdown `录入日期` 和 Ledger 精确 `创建时间`；旧迁移题缺少精确时间时显示 `—`，时间按设置页 Ledger 时区格式化。
 - `reveal:false` 不渲染答案 DOM，只给「显示答案」按钮（`opts.onReveal` 回调）。
-- `actions`：`edit`、`board`、`labels`、`suspend`（按当前状态显示停用 / 恢复）、`delete`、`open`（关弹窗，经过渡桥 `questionsLoadPreset({'q-search': uid, …})` 切到题库并按 UID 搜索，停用题同时放开停用筛选）。按钮只带 `data-qv-act`，由 `mount.js` 的委托处理器调 `ops.js`（编辑、停用 / 恢复、删除）或旧全局（`boardQuickAdd`、`openLabelPicker`）。
+- `actions`：`edit`、`labels`、`suspend`（按当前状态显示停用 / 恢复）、`delete`、`open`（关弹窗，经过渡桥 `questionsLoadPreset({'q-search': uid, …})` 切到题库并按 UID 搜索，停用题同时放开停用筛选）。按钮只带 `data-qv-act`，由 `mount.js` 的委托处理器调 `ops.js`（编辑、停用 / 恢复、删除）或旧全局（`openLabelPicker`）。
 - `bare:true` + `clamp:N` 给画廊缩略卡：去掉正文边框底色，正文写 `data-clamp="N"`（1–12），由 `qview.css` 的档位规则截断。
 - 详情取不到时 `ensureDetail` 缓存一份带 `_fallback:true` 的降级副本，qview 显示「无法加载题目预览 + 重试」，重试即 `qvInvalidate`。
 - 击杀题在到期chip后显示「复核第 N 档」，到期显示「复燃 · 第 N 档」；共用 `review-cycle.js`，显示当前档位和实际下次复核日。`due_date` 是实际排期，提前练习不延期；旧击杀题缺可靠日期时显示「待复核」。
@@ -76,7 +76,7 @@
 | `qvSetContext(name, uids)` | 登记一段 uid 序列供弹窗翻页：`'q'`（题库表格 / 画廊当前筛选）、`'export'`、`'export-selection'`、`'leech'` |
 | `viewQ(uid, context?, options?)` | 打开题目弹窗（见 §4.1）；context 可传数组或上下文名，不传时弹窗开着就沿用当前翻页序列；`options.returnFocus(uid)` 返回关闭后接焦点的元素 |
 
-详情缓存归 `mount.js`（v1.25.0 起）：模块内的两个对象，`ensureDetail()` 去重拉取、`dropDetail()` 失效；旧画廊、展示板、导出读的 `QUESTION_CACHE` / `QUESTION_PENDING` 是过渡桥 `installDataBridge` 挂的只读全局，指向同一对象（`detailCacheObject()` / `pendingDetailsObject()`）。
+详情缓存归 `mount.js`（v1.25.0 起）：模块内的两个对象，`ensureDetail()` 去重拉取、`dropDetail()` 失效；旧画廊和导出读的 `QUESTION_CACHE` / `QUESTION_PENDING` 是过渡桥 `installDataBridge` 挂的只读全局，指向同一对象（`detailCacheObject()` / `pendingDetailsObject()`）。
 
 ### 4.1 题目弹窗（modal.js）
 
@@ -88,7 +88,7 @@
 
 快捷键：`←/→` 翻页登记在 `core/keys.js` 的 `global` 作用域（`inDialog:true`）；弹窗不在最上层（编辑器、确认框叠在上面）或有客人浮层时让位，输入框里不触发。`Esc` 由 `ui/overlay` 在捕获阶段处理，页面与全局的 Esc 处理函数都收不到。
 
-叠在弹窗上的旧浮层（标记选择器、选板浮层、标记管理）经过渡桥 `__omrsUi.host(node, {close, escape})` 放进弹窗（`ui/overlay` 的客人，见 `AI/frontend/components.md` §4），不会被 inert；Esc 与点外面先关浮层，弹窗关闭时一并关掉浮层，浮层关掉后焦点回到打开它的按钮。
+叠在弹窗上的旧浮层（标记选择器、标记管理）经过渡桥 `__omrsUi.host(node, {close, escape})` 放进弹窗（`ui/overlay` 的客人，见 `AI/frontend/components.md` §4），不会被 inert；Esc 与点外面先关浮层，弹窗关闭时一并关掉浮层，浮层关掉后焦点回到打开它的按钮。
 
 ### 4.2 Markdown 编辑器（editor.js）
 
@@ -98,11 +98,10 @@
 
 | 调用点 | 用法 |
 |---|---|
-| 题目弹窗 `viewQ`（modal.js） | `{layout:'split', actions:['edit','board','labels','suspend','delete']}` |
-| 反馈录入（`features/feedback`） | `mountQuestionStage` = `{layout:'split', actions:['edit','board','labels','suspend','open']}` |
+| 题目弹窗 `viewQ`（modal.js） | `{layout:'split', actions:['edit','labels','suspend','delete']}` |
+| 反馈录入（`features/feedback`） | `mountQuestionStage` = `{layout:'split', actions:['edit','labels','suspend','open']}` |
 | 即时练习（`features/instant`） | `mountQuestion` = `{layout, reveal, showAnswer:reveal, showMeta:false, showHistory:false, actions:[]}`，工具及翻答案由页面提供：练习中不显示记录，免得未答先看见历史分数 |
 | 题库画廊（`features/questions`） | 挂载点 + `qvRender(el, uid, galleryCardOpts(prefs))`（`bare`、`clamp` 随密度 / 元数据 3–8 行）；卡片外壳由页面自己画，见 `AI/frontend/library.md` |
-| 展示板滑入详情（`features/board/index.js`） | `qvRender(el, uid, {layout:'stack', showMeta:false, actions:[]})` |
 | 复习调度「安排复习」画廊（`features/schedule/arrange-ctl.js`） | `qvRender(节点, uid, {...QV_CARD_OPTS, clamp:8})` |
 
 画廊缩略预览容器 `.gallery-preview` 带 `white-space:pre-wrap`，而 qview 输出是多行模板，标签之间的空白文本节点在 pre-wrap 下不会折叠；旧 `styles.css` 用 `.gallery-preview .qv{white-space:normal}` 关掉，正文 `.qv .q-md` 自己声明 `pre-wrap` 保留题目里的换行。P5 第 4 轮起 qview 的全部外观都在 `qview.css` 并换成 token：题面 / 答案 `--text-lg` + `--leading-read`（设计系统的阅读正文），缩略卡（`bare`）`--text-sm`；题面块底色 `--surface-sunken`，答案块 `--success-subtle` / `--success-line`，战绩带 `--streak-ok` / `--streak-bad`。题头是 `<header>`，旧全局 `header{}` 在 legacy 层仍生效，所以内外边距、边框、对齐都显式写。旧页面容器（`.gallery-preview`、`.gallery-card`、`.sch-gallery-preview`）对 qview 的覆盖也在该文件末尾，随各页迁移删除。

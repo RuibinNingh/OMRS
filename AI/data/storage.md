@@ -2,7 +2,7 @@
 
 > **速查**
 > - 职责：报告、标记定义、展示板、助手、草稿、系统运行记录与作业帮私有来源
-> - 入口：`omrs/reports.py`、`omrs/drafts.py`、`omrs/boards.py`、`omrs/agent/store.py`
+> - 入口：`omrs/reports.py`、`omrs/drafts.py`、`omrs/agent/store.py`
 > - 不变量：独立存储不由学习 Ledger 重放；备份屏障覆盖全部数据库与工作文件
 > - 必跑测试：`tests/test_draft_cleanup.py`、`tests/test_practice_card.py`、`tests/test_runtime_records.py`、`tests/test_migration_compat.py`
 > - 相关：`AI/data.md`、`AI/ledger.md`、`AI/mcp-storage.md`、`AI/agent.md`
@@ -52,102 +52,9 @@
 
 ---
 
-## 4. 展示板 `boards.json`
+## 4. 已归档的展示板文件
 
-路径：`错题/.omrs/boards.json`，当前 `version: 4`。展示板是呈现层引用集合，不进入 Ledger，也不
-复制题目正文。文件写入会滚动 `.bak.1/2/3`，再使用临时文件、`fsync` 和
-`os.replace` 原子替换。
-
-文件顶层是 `{version, folders, boards, catalog_revision, mcp_receipts}`，当前为 v4；每板另有单调 `revision`。旧文件读取不落盘，实际写入才迁移，版本/回执的原子性见 `AI/mcp-storage.md`。`folders[]` 是单层（不嵌套）的展示板文件夹，每项为
-`{id, name, order, created_at, updated_at}`，id 形如 `BF-20260907-a1b2c3`。板用 `folder_id`
-指向所属文件夹，空串表示未归档；`order` 是它在组内的位置。读写时都会重新编号：文件夹按 `order`
-排 0..n-1，板在组内排 0..n-1，因此顺序字段始终连续且无重复。
-
-`folder_id` 指向不存在的文件夹时静默归入未归档，不报错也不丢板——文件夹是分类，坏掉的分类不该
-连累数据。折叠状态属于 UI 状态，存在 `localStorage['omrs-board-folders-collapsed']`，不写进本文件。
-
-板记录包含板元数据、打印设置和 `items[]`。每个条目同时保存
-`question_id` 与 `uid`；有稳定 `question_id` 时只按该身份读取，即使找不到也不回退 UID；仅旧条目缺少 `question_id` 时按 UID 查找。
-停用题继续保留在板内但导出跳过；题目删除或无法按稳定身份解析时显示
-`missing`，不会自动从板文件中删除。
-
-### 4.1 版面设置 `print`
-
-`normalize_print()` 的当前字段与取值范围：
-
-| 字段 | 范围 | 说明 |
-|---|---|---|
-| `note_ratio` | 0.30–0.55 | 右侧留白占可分配宽度的比例，默认 0.50 |
-| `gap_lines` | 0–24 | 板的**全局**题间留白行数（每行 18px） |
-| `answers` | `none` \| `append` | 是否在末页附答案 |
-| `show_labels` / `show_meta` | bool | 题头是否显示标记 / 科目·难度 |
-| `cut_line` | `none` \| `dash` \| `solid` | 每题留白末尾的裁切提示线，默认 `dash` |
-| `cut_label` | bool | 切割线右端是否标「第 N 题止」，默认关 |
-| `locked` | bool | 保护纸面版式；真实影响已印区域的版式/有效留白变更才重置，引用增删排序不重置，见 `board.md` §4.6 |
-
-未知键忽略，缺失键回默认；旧的 `note_align`、`note_min_lines`、`note_pattern`、
-`last_printed_page` 读取时直接丢弃。
-
-### 4.2 每题留白：v2 `extra_gap_lines` → v3 `gap_lines`
-
-v2 的语义是「全局 + 每题额外」，v3 改成**每题绝对行数**：
-
-- `items[].gap_lines = null` → 继承板的全局 `print.gap_lines`；
-- `items[].gap_lines = 数字` → 这道题之后固定留这么多行，上限 `MAX_GAP_LINES = 48`。
-
-迁移在 `_normalize_item()` 里就地完成，不需要单独的迁移脚本：读到 v2 的
-`extra_gap_lines`（先夹到 0–24）时折算成 `全局 + 额外`，因此**迁移前后每题的有效留白逐题等值，
-纸面像素不变**。折算后 `extra_gap_lines` 恒为 0，只读不写，所以重复归一化是空操作——
-`load → save → load` 的结果与一次 `load` 完全相同（`tests/test_boards.py`
-的 `BoardGapMigrationTests` 逐条锁住这两点）。
-
-`extra_gap_lines == 0` 的条目不折算，保持 `gap_lines = null`（继承），避免把「没设过」
-写死成一个具体数字。读不懂的 `gap_lines`（`"x"`、NaN）同样按「没设」处理而不是折成 0：
-0 是「这题后面不留白」的真实选择，把坏数据折成 0 会静默改掉纸面。
-
-`update_board(items=…, print=…)` 同一请求里同时提交两者时，`print` 先生效，
-`items` 的 v2 折算用的是**本次请求之后**的全局留白，不会用旧值折算出错值。
-
-`effective_gap_lines(item, print)` 是「这道题实际留几行」的唯一算式，服务端与前端
-（`boardEffectiveGap`）必须同解；导出时由 `_board_gap_lines()` 落成绝对值交给浏览器模板，
-导出数据里**不再出现** `extra_gap_lines`。
-
-### 4.3 纸面记录 `printed`
-
-`printed` 描述**纸上现在有什么**：`pages`（已打印总页数）、`cursor{page,y}`
-（下一道新题的续排位置）、打印时的 `print` 几何、`items[]`（每题 `question_id / uid /
-hash`（正文指纹）/ `segments[{page,top,height}]`）和 `answer_pages`。`print` 是实际排版时的
-几何快照，其中 `note_ratio / gap_lines` 是仅新增续排的权威比例与留白；它不因板当前设置变化而
-被覆盖。`pages == 0` 表示没有记录；由 `POST /api/board/printed` 在用户「标记为已打印」时写入，
-`mode:"all"` 优先采用导出模板回传的 `layout.print`，缺失时兼容回退当前板 `print`；`mode:"new"`
-追加题目但保留原 `printed.print` 快照。`hash` 优先沿用导出时回传的 `layout.items[].hash`，旧导出件缺失时才读取记录时的正文指纹。设计见 `board.md` §4。
-
-纸面记录独立于板的引用集合：追加、去重、移出、清空引用、排序和未打印题留白更新都保留完整记录。已印题从板移除仍保留旧占位；重新加入同一稳定 `question_id` 不重复打印，后续新增题号仍按纸面记录中的题数续接，不按当前板内题数计算。
-
-记录入口会拒绝无法解析或与板内 / 既有纸面不一致的题目身份，且所有段页码、答案页码和续排页码都必须不超过 `pages`；`mode:"new"` 不能在空纸面上建立伪基线。
-
-### 4.4 纸面历史 `boards_printed_history.jsonl`
-
-路径：`错题/.omrs/boards_printed_history.jsonl`，一行一条 JSON，**只增不改**。
-记录纸面（`record_printed`）与重置纸面（`reset_printed`，包括锁定版式真实变更触发的重置）会在覆盖之前，追加旧纸面的**摘要**：页数、题数、cursor 和设置。没有逐题 `items/segments/hash`，不能据此直接恢复完整纸面；完整占位必须从 `boards.json` 或其备份核验，恢复时还需保留后续新增引用。
-
-```json
-{"at":"2026-09-09T04:00:00+00:00","board_id":"BD-…","board_name":"考前速览",
- "event":"record","mode":"all","pages":3,"count":12,
- "cursor":{"page":3,"y":493.56},"print":{"note_ratio":0.50,"…":"当时的版面"}}
-```
-
-- `event ∈ {record, reset}`；`mode` 只在 `record` 时有值（`all` / `new`）。
-- 旧纸面为空（`pages <= 0`）时没有可留存的历史，跳过——所以**第一次**「标记为已打印」
-  不会产生任何一行。
-- 展示板不进 Ledger，这份 jsonl 是审计辅助而不是事实链；写失败只记运行日志
-  （`board_printed_history_failed`），绝不打断打印记录本身。
-- `read_printed_history(vault, board_id="", limit=20)` 按时间**倒序**读回，可按板过滤；
-  文件不存在返回空列表，坏行跳过不报错。**目前没有 UI 也没有 HTTP 端点**读它，
-  只能直接读文件或在 Python 里调用。
-
-备份整个 `错题/` 目录时，`labels.json`、`boards.json` 和 `boards_printed_history.jsonl`
-都随 `.omrs/` 一起进入备份。
+旧版 `错题/.omrs/boards.json` 保存题目引用、文件夹、版式、纸面记录与 MCP 回执。`boards_printed_history.jsonl` 保存旧纸面摘要，原始格式文档位于 archive/display-board/AI/data/storage.md。现有文件及滚动备份原位保留，业务运行不再创建或修改它们；升级仅只读核对已提交回执。既有导出快照及其 SQLite 数据也随全库备份保存。
 
 ## 5. 对话库 `agent.db`
 
@@ -171,7 +78,7 @@ MCP新题SVG作为独立配图保存在草稿库的blocks.svg_data（BLOB）与s
 
 ## 10. MCP 技术存储
 
-报告/草稿/展示板幂等回执、独立确认库与限时导出快照的字段、权限和恢复统一见 `AI/mcp-storage.md`；它们不进入学习 Ledger。
+报告、草稿幂等回执、独立确认库及归档回执的字段、权限和恢复统一见 `AI/mcp-storage.md`；它们不进入学习 Ledger。
 
 ## 11. 作业帮 `错题/.omrs/zuoyebang/`
 

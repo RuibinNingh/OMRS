@@ -49,7 +49,7 @@ RULES = {
         "人工编辑目标整批保留，只给建议；冲突后先重读核对。只有用户明确要求独立建永久分类才申请 create_category。",
         "需要同时录入新题并建立问题关联时，使用 create_question_workflow，把问题写成 existing_problem_id 或 new_problem；"
         "新问题还可填写 description_md、subject、status。reflection.content_md 可省略并复用草稿 cause 或 cause_statement。"
-        "post_actions 可填已有标记名称数组 labels、复习选项 review（true 或 source 对象）和展示板 board（board_id 或新板 name），由用户勾选。",
+        "post_actions 可填已有标记名称数组 labels、复习选项 review（true 或 source 对象），由用户勾选。",
         "任务会送到审核中心一次核对，不能把它拆成先入库再猜题号的连续调用。"
         "只有已提供 commit_draft 且用户要求时，才读取当前草稿 revision 并按聊天权限请求入库。"
         "拒绝、失效或版本变化时重新核对，旧许可不得沿用。自动录入任务的草稿在审核中心确认。",

@@ -19,7 +19,6 @@
 
 普通即时练习可带practice_round_id获得逐题持久回执，推荐支持label_mode在截断前匹配全部标记，无可调度题返回HTTP200空结果；请求字段与兼容边界见 `AI/api/mutations.md` 和 `AI/api/queries.md`。
 
-展示板导出没有可打印内容、没有新增题目或缺少续印所需纸面记录时，使用携带 `status=400` 的专用业务异常；未知异常仍返回 500。请求与错误体不变，详见 `AI/api/boards.md`。
 
 锁屏入口将既有 OMRS SVG 图标内联为 favicon，不另请求图标路径；入口资源与工作台鉴权的契约见 `AI/api/queries.md`。
 
@@ -39,7 +38,7 @@
 |---|---|
 | GET、HEAD 与查询 | `AI/api/queries.md` |
 | 题目、反馈、配置、认证与备份写入 | `AI/api/mutations.md` |
-| 调度、导出与展示板 | `AI/api/boards.md` |
+| 调度、导出与报告 | `AI/api/boards.md` |
 | 作业帮、草稿与 MCP | `AI/api/extensions.md` |
 | 作业帮官方服务 Key、原图／题框、搜题与完整长图 | `AI/zuoyebang.md`、`AI/zuoyebang-service.md` |
 | 自动录入任务 `/api/entry/*`（选题提交、进度、重试、换候选） | `AI/entry.md`、`AI/api/extensions.md` |
@@ -163,3 +162,5 @@ POST /share-target 未经 Service Worker 接管时返回 303，跳转录入页�
 内置助手的作业帮搜题、预览及录入任务沿用 `/api/agent/message` 与工具事件。批次查询可返回本批新增项和复用的既有项，见 `AI/entry.md`。
 
 助手每轮根据对话已加载的组公布工具。整节替换需要本运行通过 `get_question_content` 读完当前目标节或整个正文，服务端在准备审核意图时核对。问题附件的助手输入为对话图片引用或 SVG，审批沿用统一审核接口。
+
+归档的展示板管理端点及 MCP 展示板快照下载端点返回 404。

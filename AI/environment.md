@@ -86,7 +86,6 @@ python3 tests/e2e/ai_dock.py       # AI 侧栏、命令面板、就地 AI 动作
 python3 tests/e2e/instant.py       # 即时练习主路径与审计（同上）
 python3 tests/e2e/feedback.py      # 反馈录入主路径、导入与审计（同上）
 python3 tests/e2e/questions.py     # 题目库主路径（筛选 / 视图 / 键盘 / 批量 / 视图预设 / 旧入口）、题目弹窗（焦点、叠加浮层、Markdown 编辑器）、D4 与审计（同上）
-python3 tests/e2e/board_picker.py  # 选板浮层：键盘、过滤、折叠、连加 / 撤回、新建、叠在弹窗上、居中与审计（同上）
 ```
 
 **隔离实例。** 用临时 Vault 和高端口启动，`</dev/null` 防止依赖检查等待输入：
@@ -97,7 +96,7 @@ mkdir -p /tmp/v/错题 && python3 omrs_engine.py --vault /tmp/v create --subject
 curl -s http://127.0.0.1:18471/api/auth/session
 ```
 
-**演示数据。** `tests/fixtures/make_vault.py` 生成不含真实数据的 Vault：`full` 档约 40 题，含 LaTeX、长题面、3 张示意图、标记、3 轮反馈、1 道停用题和 1 块展示板；`empty` 档是空库，专看空状态。标记、反馈等经临时实例的 HTTP API 写入，全程约数秒：
+**演示数据。** `tests/fixtures/make_vault.py` 生成不含真实数据的 Vault：`full` 档约 40 题，含 LaTeX、长题面、3 张示意图、标记、3 轮反馈、1 道停用题；`empty` 档是空库，专看空状态。标记、反馈等经临时实例的 HTTP API 写入，全程约数秒：
 
 路由与 PIN 的 `tests/e2e/shell_router.py` 使用合成静态入口背景；默认黑洞 WebGL、自定义背景及窄屏显示由独立 `tests/e2e/entry_background.py` 验证。普通页面验收使用 `tests/browser_runtime.py` 的 `open_app`，入口专项仍走真实锁屏与登录请求。
 
@@ -210,9 +209,7 @@ AI 草稿的开发与浏览器测试使用独立 Git 工作树，服务仍从临
 
 草稿 P4 鼠标验收在获取缩放柄坐标前等待来源图片加载，并通过 hover 等平滑滚动稳定与命中检查，随后执行真实拖动；避免布局移动让拖动落到画布外，保存和人工调整断言保持完整。
 
-展示板夹具写入先读取 /api/boards 的目录和板版本，按当前 CAS 契约建板；并发验证独立保留旧版本以实测 409，不使用夹具 helper 自动刷新来掩盖冲突。视觉比较可用 --pages board 限定四组主题/屏幕组合。
 
-MCP 扩展闭环由 tests/e2e/mcp_expansion.py 启动真实临时 Web/MCP 服务并用 SDK 与浏览器验证；tests/test_mcp_board.py 覆盖确认幂等/崩溃/纸面边界。所有实例清除生产控制环境变量。路由生成器同时枚举 _mcp_get/_mcp_post。
 
 ## 8. 审计修复回归入口
 
@@ -258,7 +255,7 @@ MCP 扩展闭环由 tests/e2e/mcp_expansion.py 启动真实临时 Web/MCP 服务
 
 ## 门禁入口与隔离
 
-tests/run_gates.py 枚举客户端 E2E，排除由主脚本调用的纸面、手机与空展示板辅助模块。跳过记为 skipped，空筛选退出 2。摄像头专项独起 Chromium，其余子进程沿用浏览器配置。
+tests/run_gates.py 枚举客户端 E2E，排除由主脚本调用的纸面与手机辅助模块。跳过记为 skipped，空筛选退出 2。摄像头专项独起 Chromium，其余子进程沿用浏览器配置。
 
 合成／视觉夹具仅使用临时 Vault 与随机高端口。截图由OMRS_E2E_SHOTS分项保存；文档门禁递归检查分册和file::symbol路径。
 
@@ -287,3 +284,5 @@ tests/run_gates.py 枚举客户端 E2E，排除由主脚本调用的纸面、手
 录入附图假模型场景匹配「请把这些题录成草稿」，使用 fixtures 目录的 agent_faux.json；PWA 验收用真实刷新触发离线导航。
 
 助手合成模型脚本通过 `load_tools` 显式加载后续轮次工具；自动预载使用用户消息的附图和页面上下文。Responses 的本地合成供应商核对工具追加顺序、跨轮请求前缀和用量回执。
+
+展示板专用实现、测试与原设计文档放在 archive/display-board，当前门禁只枚举 tests/ 下的现行测试。A4 和调度导出使用共用的合成长图夹具。pytest.ini 将默认发现范围限制在 tests/。

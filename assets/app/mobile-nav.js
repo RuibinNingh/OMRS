@@ -2,7 +2,6 @@
  * 手机外壳（≤760px）：底栏「今天 / 搜题 / AI / 拍照 / 更多」的高亮，以及「拍照」「更多」两个底部面板。
  * 底栏在 omrs_dashboard.html，样式在 styles/shell.css；AI 键走 assistant.dock（≤760px 时 AI 侧栏全屏）。
  * 「今天」回到今天分组上次停留的页面（shell.js 维护 a[data-group] 的 href）；「搜题」是题库。
- * 不适合手机的页面（展示板）在窄屏顶部提示「建议在电脑上使用」，仍可进入。
  * 动作：app.capture、app.more；app.drawer 在窄屏改开「更多」（助手整页的主导航键沿用它）。
  */
 import { html, each } from './core/html.js';
@@ -11,13 +10,12 @@ import { defineActions } from './core/events.js';
 import { icon } from './ui/icon.js';
 import { openDrawer } from './ui/drawer.js';
 
-const DESKTOP_FIRST = { board: '展示板编辑需要较大屏幕和鼠标拖放' };
 const CAPTURE = [
   { go: 'create', icon: 'camera', label: '录入题目', hint: '拍照或选图交给 AI，也可以手动填写' },
   { go: 'zuoyebang', icon: 'search', label: '作业帮拍题搜索', hint: '拍题即搜，选中结果加入错题本' },
 ];
 
-/** 切页时调用：底栏高亮与「建议在电脑上使用」提示。 */
+/** 切页时调用：底栏高亮。 */
 export function syncMobileChrome(page, group, doc = document) {
   const which = page.id === 'questions' ? 'search' : group === 'today' ? 'today' : group === 'capture' ? 'capture' : 'more';
   doc.querySelectorAll('.bottom-nav [data-bottom]').forEach(item => {
@@ -26,11 +24,6 @@ export function syncMobileChrome(page, group, doc = document) {
     if (on && item.tagName === 'A') item.setAttribute('aria-current', 'page');
     else item.removeAttribute('aria-current');
   });
-  const hint = doc.getElementById('mobile-hint');
-  if (hint) {
-    hint.hidden = !DESKTOP_FIRST[page.id];
-    hint.querySelector('[data-hint-text]').textContent = DESKTOP_FIRST[page.id] ? `建议在电脑上使用：${DESKTOP_FIRST[page.id]}，手机上可以查看。` : '';
-  }
 }
 
 /** 「更多」面板的分组与页面：读顶栏二级导航，保证与桌面导航一致。 */

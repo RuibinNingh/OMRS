@@ -9,7 +9,6 @@ import { button } from '../../ui/button.js';
 import { toast } from '../../ui/toast.js';
 import { itemsOf } from '../../domain/items.js';
 import { labelChips, openCreateLabelPicker } from '../../domain/labels/index.js';
-import { boardQuickAdd } from '../../domain/board/index.js';
 import { reloadData } from '../../domain/data.js';
 import { loadTaxonomy, mergeTaxonomy } from '../../domain/taxonomy.js';
 import { notifyHistoryChanged } from '../../domain/history.js';
@@ -315,7 +314,6 @@ export function createQuick(root, ctx) {
     },
     reset() { state = newQuickState(); paint(); },
     submit,
-    boardAdd(el, direct) { if (state.result?.uid) boardQuickAdd(state.result, { anchor: el, direct }); },
     dispose() { alive = false; combobox.dispose(); stopLabels(); host.removeEventListener('input', onInput); document.removeEventListener('paste', onPaste, true); },
   };
 }

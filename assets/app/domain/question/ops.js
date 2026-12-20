@@ -80,7 +80,7 @@ export async function moveQuestion(value) {
   const categories = uniq(all.map(i => i.category));
   const res = await dialog({
     title: `迁移「${uid}」到其他分类`, okText: '迁移', focus: '#qop-mv-category', size: 'md',
-    hint: '迁移会改名（UID 按目标分类重新编号）并保留 question_id 与全部历史；展示板引用按 question_id 自动跟随。',
+    hint: '迁移会改名（UID 按目标分类重新编号）并保留 question_id 与全部历史。',
     body: html`<div class="qop-form">
       <label class="ui-field__label" for="qop-mv-subject">科目</label>
       <input class="ui-input" id="qop-mv-subject" list="qop-mv-subjects" value="${item.subject || ''}" autocomplete="off">

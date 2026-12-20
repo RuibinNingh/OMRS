@@ -39,7 +39,7 @@ def main():
                 'problem': {'new_problem': {'title': '移项时符号错误', 'subject': '数学'}},
                 'reflection': {'content_md': '移项时漏改符号', 'occurred_at': '2026-12-20'},
                 'problem_asset': {'image': 'IMG-1'},
-                'post_actions': {'review': True, 'board': {'name': '联合整理'}}
+                'post_actions': {'review': True}
             }}]},
             {'text': '题目和问题已作为一个联合任务送到审核中心。'},
         ],
@@ -90,7 +90,7 @@ def main():
                   and operation['preview']['problem']['title'] == '移项时符号错误'
                   and operation['preview']['reflection']['content_md'] == '移项时漏改符号'
                   and operation['preview']['asset']['mime'] == 'image/png'
-                  and operation['preview']['post_actions']['board']['name'] == '联合整理')
+                  and operation['preview']['post_actions']['review'] is True)
             draft = drafts.get_draft(vault, operation['payload']['draft_id'], readonly=True)
             check('对话图片随题目草稿保留', len(draft['source_images']) == 1)
 
@@ -101,7 +101,6 @@ def main():
                   '待录入题目' in card.inner_text() and '问题提案' in card.inner_text()
                   and '移项时符号错误' in card.inner_text() and '错因记录' in card.inner_text()
                   and '移项时漏改符号' in card.inner_text() and '问题附件预览' in card.inner_text()
-                  and '联合整理' in card.inner_text()
                   and page.locator('[data-action="ai-review.approve"]').inner_text() == '同意录入题目并处理问题关联')
             page.locator('[data-action="ai-review.edit"]').click()
             page.locator('[data-input="ai-review.editField"][data-arg="problem_title"]').fill('修订后的移项问题')
@@ -111,8 +110,7 @@ def main():
             check('整项修订后问题和错因仍在联合预览',
                   '修订后的移项问题' in card.inner_text() and '修订后的错因记录' in card.inner_text())
             review_choice = card.get_by_role('checkbox', name='创建复习计划')
-            board_choice = card.get_by_role('checkbox', name='创建展示板 · 联合整理')
-            check('后续动作默认不勾选', not review_choice.is_checked() and not board_choice.is_checked())
+            check('后续动作默认不勾选', not review_choice.is_checked())
             for width in (390, 1365):
                 page.set_viewport_size({'width': width, 'height': 900})
                 check(f'{width}px 下联合详情无横向溢出',
@@ -120,7 +118,6 @@ def main():
                 if shots:
                     page.screenshot(path=str(Path(shots) / f'workflow-{width}.png'), animations='disabled')
             review_choice.check()
-            board_choice.check()
             page.locator('[data-action="ai-review.approve"]').click()
 
             deadline = time.monotonic() + 10
@@ -138,9 +135,9 @@ def main():
             check('问题详情引用刚入库题目的正式身份',
                   [item['question_id'] for item in issue['questions']] == [question_id]
                   and result['asset']['asset']['id'] in issue['description_md'])
-            check('后续动作建立正式复习计划和展示板',
+            check('后续动作建立正式复习计划',
                   final['result']['post_actions']['review']['count'] == 1
-                  and final['result']['post_actions']['board']['name'] == '联合整理')
+                  and 'board' not in final['result']['post_actions'])
             card.get_by_role('button', name='查看入库题目').click()
             page.get_by_text('求 x+1=2。', exact=True).last.wait_for()
             page.keyboard.press('Escape')

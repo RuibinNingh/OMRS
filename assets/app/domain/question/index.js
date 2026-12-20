@@ -21,7 +21,7 @@ export { mountReflections } from './reflections.js';
 
 /** 即时练习题面：可选上下／双栏、工具与答案显示；默认保留双栏工具和翻答案回调，题头由页面提供。 */
 export function mountQuestion(el, uid, { reveal = false, onReveal, question_id, layout = 'split',
-  actions = ['edit', 'board', 'labels'], showAnswer = true } = {}) {
+  actions = ['edit', 'labels'], showAnswer = true } = {}) {
   if (!el) return Promise.resolve(null);
   return qvRender(el, uid, { layout, reveal, showAnswer, showMeta: false, showHistory: false, actions, onReveal, question_id });
 }
@@ -29,7 +29,7 @@ export function mountQuestion(el, uid, { reveal = false, onReveal, question_id, 
 /** 反馈录入的题面：完整题头，工具按钮多给「停用」「打开」。 */
 export function mountQuestionStage(el, uid, question_id, readOnly = false) {
   if (!el) return Promise.resolve(null);
-  const actions = readOnly ? ['open'] : ['edit', 'board', 'labels', 'suspend', 'open'];
+  const actions = readOnly ? ['open'] : ['edit', 'labels', 'suspend', 'open'];
   return qvRender(el, uid, { layout: 'split', actions, question_id });
 }
 

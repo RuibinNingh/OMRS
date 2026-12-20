@@ -324,7 +324,7 @@ export function galleryCardOpts(prefs) {
 }
 export function rowMenuItems(item) {
   return [
-    { value: 'view', label: '查看详情', icon: 'eye' }, { value: 'board', label: '加入展示板', icon: 'bookmark', hint: 'Shift 直加' },
+    { value: 'view', label: '查看详情', icon: 'eye' },
     { value: 'labels', label: '打标记', icon: 'tag' }, { value: 'edit', label: '编辑 Markdown', icon: 'edit' },
     { value: 'move', label: '迁移分类', icon: 'folder' },
     item?.suspended ? { value: 'resume', label: '恢复题目', icon: 'play' } : { value: 'suspend', label: '停用题目', icon: 'pause' },

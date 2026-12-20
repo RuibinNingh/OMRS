@@ -9,7 +9,7 @@ import base64
 import copy
 import json
 
-from . import ai_review, boards, drafts, problems, problem_store
+from . import ai_review, drafts, problems, problem_store
 from .mcp.common import RequestError, fingerprint, request_identity
 
 
@@ -86,10 +86,10 @@ def _asset_payload(value):
     return {"data_base64": base64.b64encode(raw).decode("ascii")}
 
 
-def _post_actions(vault, value):
+def _post_actions(value):
     if value in (None, {}):
         return {}
-    if not isinstance(value, dict) or set(value) - {"labels", "review", "board"}:
+    if not isinstance(value, dict) or set(value) - {"labels", "review"}:
         raise ValueError("post_actions 字段不正确")
     labels = value.get("labels") or []
     if not isinstance(labels, list) or any(not isinstance(item, str) or not item.strip() for item in labels):
@@ -101,18 +101,7 @@ def _post_actions(vault, value):
         review = {"source": review.get("source", "due")}
     elif review is not None and type(review) is not bool:
         raise ValueError("post_actions.review 必须是布尔值或对象")
-    board = value.get("board")
-    if board is not None:
-        if isinstance(board, dict) and set(board) == {"board_id"}:
-            current = boards.get_board(vault, board["board_id"])
-            if not current:
-                raise ValueError("所选展示板不存在")
-            board = {"board_id": current["id"], "name": current["name"]}
-        elif isinstance(board, dict) and not set(board) - {"name", "label", "folder_id"} and str(board.get("name") or "").strip():
-            board = {key: str(board.get(key) or "").strip() for key in ("name", "label", "folder_id")}
-        else:
-            raise ValueError("post_actions.board 需要已有 board_id 或新板 name")
-    return {"labels": list(dict.fromkeys(item.strip() for item in labels)), "review": review, "board": board}
+    return {"labels": list(dict.fromkeys(item.strip() for item in labels)), "review": review}
 
 
 def _stable_mcp_payload(value):
@@ -213,14 +202,15 @@ def _editable_fields(problem, reflection):
 
 def _enabled_actions(payload):
     actions = payload.get("post_actions") or {}
-    return {name: value for name, value in actions.items() if payload.get("include_" + name)}
+    return {name: actions[name] for name in ("labels", "review")
+            if name in actions and payload.get("include_" + name)}
 
 
 def prepare_revision(vault, row, patch):
     if (row.get("result") or {}).get("applied_steps"):
         raise ai_review.ReviewError("state_conflict", "已有步骤完成，请继续执行或放弃剩余步骤", 409)
     payload = copy.deepcopy(row["payload"])
-    allowed = set(row.get("editable_fields") or [])
+    allowed = set(row.get("editable_fields") or []) - {"include_board"}
     if not isinstance(patch, dict) or not patch or set(patch) - allowed:
         raise ai_review.ReviewError("forbidden", "包含本任务不允许修订的字段", 403)
     for key, value in patch.items():
@@ -396,19 +386,7 @@ def apply(vault, row):
                 f"workflow:{row['operation_id']}", f"{row['operation_id']}:review", lambda: None,
                 source=row["source"])
             applied.append("review")
-        if actions.get("board") and "board" not in post_results:
-            board = actions["board"]
-            identity = f"workflow:{row['operation_id']}:board"
-            items = [{"question_id": qid}]
-            def apply_board():
-                if "board_id" in board:
-                    saved = boards.add_items(vault, board["board_id"], items)
-                else:
-                    saved = boards.create_board(vault, board["name"], items, board["label"], board["folder_id"])
-                return {"id": saved["id"], "name": saved["name"], "revision": saved["revision"]}
-            post_results["board"] = boards.transaction(
-                vault, apply_board, identity=identity, digest=fingerprint([board, qid]))
-            applied.append("board")
+        _settle_archived_board(vault, row, post_results, applied)
         pending = []
         return workflow_result(row, {"workflow_id": row["operation_id"], "status": "applied", "question": question,
                 "problem": problem_result, "reflection": reflection_result, "asset": asset_result,
@@ -424,8 +402,7 @@ def apply(vault, row):
             actions = _enabled_actions(payload)
             pending.extend(step for step, enabled in (
                 ("labels", bool(actions.get("labels"))),
-                ("review", bool(actions.get("review"))),
-                ("board", bool(actions.get("board")))) if enabled)
+                ("review", bool(actions.get("review")))) if enabled)
             pending = [step for step in dict.fromkeys(pending) if step not in post_results]
         else:
             pending = ["question"]
@@ -507,14 +484,7 @@ def recovery_result(vault, row):
                 applied.append("review")
         else:
             pending.append("review")
-    if actions.get("board"):
-        board_receipt = _board_receipt(vault, row)
-        if board_receipt:
-            post_results.setdefault("board", board_receipt)
-            if "board" not in applied:
-                applied.append("board")
-        else:
-            pending.append("board")
+    _settle_archived_board(vault, row, post_results, applied)
 
     return workflow_result(row, {"workflow_id": row["operation_id"],
             "status": "partially_applied" if pending else "applied",
@@ -557,10 +527,17 @@ def _session_receipt(vault, row, question, value):
         return _session_view(vault, db, json.loads(saved[0]), True)
 
 
-def _board_receipt(vault, row):
-    identity = f"workflow:{row['operation_id']}:board"
-    receipt = boards.load_boards(vault)["mcp_receipts"].get(identity)
-    return receipt.get("result") if receipt else None
+def _settle_archived_board(vault, row, post_results, applied):
+    payload = row["payload"]
+    if not payload.get("include_board") or not (payload.get("post_actions") or {}).get("board"):
+        return
+    if "board" not in post_results:
+        from .mcp_operations import archived_board_receipt
+        receipt = archived_board_receipt(vault, f"workflow:{row['operation_id']}:board")
+        post_results["board"] = receipt["result"] if receipt else {
+            "status": "skipped", "reason": "feature_archived"}
+    if post_results["board"].get("status") != "skipped" and "board" not in applied:
+        applied.append("board")
 
 
 def verify(vault, row):
@@ -609,7 +586,7 @@ def create_agent(vault, args, ctx, web_url=""):
         asset = _asset_payload(raw_asset)
     if asset and not problem:
         raise ValueError("问题附件需要选择关联的问题")
-    post_actions = _post_actions(vault, args.get("post_actions"))
+    post_actions = _post_actions(args.get("post_actions"))
     draft_args = {key: args.get(key) for key in ("subject", "category", "difficulty", "blocks", "knowledge_points",
                                                   "images", "cause", "cause_statement", "labels") if key in args}
     draft_out = create_draft_tool({**ctx, "vault": vault}, draft_args)
@@ -658,7 +635,7 @@ def create_mcp(vault, key_id, request_id, draft_payload, problem, create_draft, 
                 "pending_review": existing["status"] in ai_review.ACTIVE,
                 "executed": existing["status"] in ("applied", "unchanged")}
     normalized_problem = _problem_payload(vault, problem)
-    post_actions = _post_actions(vault, raw_actions)
+    post_actions = _post_actions(raw_actions)
     if asset and not normalized_problem:
         raise ValueError("问题附件需要选择关联的问题")
     draft = create_draft(draft_payload)

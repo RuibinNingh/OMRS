@@ -47,7 +47,6 @@ export function resultView(result) {
   if (result.error) return html`<div class="crw-result is-error" role="alert">${icon('alert-circle')}<span>${result.error}</span></div>`;
   return html`<div class="crw-result is-success" role="status">
     ${icon('check-circle')}<div><strong>${result.uid}</strong> 已创建${result.imageCount ? `，已保存 ${result.imageCount} 张图片` : ''}<br>${result.filePath}
-      <div class="crw-result__action">${button({ label: '加入展示板', icon: 'plus', action: 'create.boardAdd' })}<span>加入最近用过的板；没有板会先新建</span></div>
     </div>
   </div>`;
 }

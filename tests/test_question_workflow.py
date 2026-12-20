@@ -154,36 +154,55 @@ class QuestionWorkflowTests(unittest.TestCase):
             self.assertEqual(refreshed["preview"]["draft"]["note"], "手工校对")
             question_workflow.verify(vault, refreshed)
 
+    def test_legacy_board_action_skips_without_writing_board(self):
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as vault:
+            row = question_workflow.create_agent(
+                vault, {**self._agent_args(), "post_actions": {"review": True}},
+                {"conversation_id": "conv", "run_id": "run", "tool_call_id": "legacy"})
+            review = ai_review.get(vault, row["operation_id"])
+            payload = review["payload"]
+            payload["post_actions"]["board"] = {"name": "旧版整理"}
+            payload.update(include_board=True, include_review=True)
+            board_file = Path(vault, "错题", ".omrs", "boards.json")
+            original = b'{"boards":[],"mcp_receipts":{}}'
+            board_file.write_bytes(original)
+            result = question_workflow.apply(vault, review)
+            self.assertEqual(result["status"], "applied")
+            self.assertEqual(result["post_actions"]["board"], {"status": "skipped", "reason": "feature_archived"})
+            self.assertIn("review", result["applied_steps"])
+            self.assertEqual(board_file.read_bytes(), original)
+            recovered = question_workflow.recovery_result(vault, {**review, "result": {}})
+            self.assertEqual(recovered["status"], "applied")
+            self.assertEqual(recovered["post_actions"]["board"], result["post_actions"]["board"])
+
     def test_post_action_receipts_are_reused_after_workflow_result_loss(self):
         with tempfile.TemporaryDirectory() as vault:
-            from omrs import boards, labels, sessions
+            from omrs import labels, sessions
             labels.save_label(vault, name="待复习")
             row = question_workflow.create_agent(
                 vault, {**self._agent_args({"new_problem": {"title": "待复习问题"}}),
                         "reflection": {"content_md": "符号迁移时出错"},
-                        "post_actions": {"labels": ["待复习"], "review": True,
-                                         "board": {"name": "待整理"}}},
+                        "post_actions": {"labels": ["待复习"], "review": True}},
                 {"conversation_id": "conv", "run_id": "run", "tool_call_id": "call"})
             review = ai_review.get(vault, row["operation_id"])
             review = ai_review.update(vault, review["operation_id"], review["revision"],
-                                      {"include_labels": True, "include_review": True, "include_board": True})
+                                      {"include_labels": True, "include_review": True})
             question = drafts.commit_draft(vault, review["payload"]["draft_id"],
                                            review["payload"]["draft_revision"], actor="agent")["result"]
             partial = {**review, "result": {"question": question, "applied_steps": ["question"]}}
             first = question_workflow.apply(vault, partial)
             self.assertEqual(first["status"], "applied")
             self.assertEqual(len(sessions.list_sessions(vault)), 1)
-            self.assertEqual(len(boards.list_boards(vault)), 1)
             recovered = question_workflow.recovery_result(vault, {**review, "result": {}})
             self.assertEqual(recovered["status"], "applied")
             self.assertEqual(set(recovered["applied_steps"]),
-                             {"question", "problem", "reflection", "labels", "review", "board"})
+                             {"question", "problem", "reflection", "labels", "review"})
             self.assertEqual(recovered["pending_steps"], [])
-            # 模拟工作流结果尚未写回时再次执行，领域回执应复用原 Session 和展示板。
+            # 模拟工作流结果尚未写回时再次执行，领域回执应复用原 Session。
             second = question_workflow.apply(vault, partial)
             self.assertEqual(second["status"], "applied")
             self.assertEqual(len(sessions.list_sessions(vault)), 1)
-            self.assertEqual(len(boards.list_boards(vault)), 1)
 
 
 if __name__ == "__main__":

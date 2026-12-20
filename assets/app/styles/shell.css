@@ -127,10 +127,7 @@ html[data-density="compact"] .content { padding: var(--sp-4) var(--sp-5) var(--s
   :root { --bottom-safe: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom)); }
   html:has(.content.is-assistant) { --bottom-safe: 0px; }
   .content.is-assistant ~ .bottom-nav { display: none; }   /* 助手整页全屏，主导航键开「更多」 */
-  .mobile-hint { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--warning-soft); color: var(--warning-fg); font-size: var(--text-sm); }
 }
-@media not all and (max-width: 760px) { .mobile-hint { display: none; } }
-.mobile-hint[hidden] { display: none; }
 
 /* 「更多」「拍照」底部面板（mobile-nav.js，ui/drawer 在窄屏自动贴底） */
 .more-sheet { display: grid; gap: var(--sp-4); }

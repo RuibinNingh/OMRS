@@ -4,7 +4,7 @@
 > - 职责：列出外部 MCP 工具、行为与所需权限
 > - 入口：`omrs/mcp/server.py`、`omrs/mcp/tool_docs.py`
 > - 不变量：发现和调用均按当前 Key 权限过滤；写操作的审批边界见主文档
-> - 必跑测试：`tests/test_mcp_board.py`、`tests/test_mcp_tool_docs.py`
+> - 必跑测试：`tests/test_mcp_review_sessions.py`、`tests/test_mcp_tool_docs.py`
 > - 相关：`AI/mcp.md`、`AI/security.md`、`AI/problems.md`
 
 统一题目快照提供真实掌握度（新题null、已练0有效）、answer-v1语义标记、独立记忆预测及五个池内价值／占用字段。读取和预演不按单题重新计算基础价值，筛选不重编号。
@@ -33,10 +33,7 @@
 | `get_analytics` | 六种详细分析视图 | `omrs:read` |
 | `list_reports` | 报告元数据列表 | `omrs:read` |
 | `get_report` | 报告 HTML 源码分页，不执行脚本 | `omrs:read` |
-| `list_boards` | 分页板列表、完整文件夹与目录版本 | `omrs:read` |
-| `get_board` | 分页题目引用、版式、纸面摘要与版本 | `omrs:read` |
 | `get_mcp_operation` | 本密钥发起的确认操作状态 | `omrs:read` |
-| `export_board` | 全部/仅新增的限时不可变 HTML 快照 | `omrs:read` |
 | `list_schedule_reminders` | 读取提醒素材元信息，不含SVG字节 | `omrs:read` |
 | `create_schedule_reminder` | 幂等新增提醒素材，网页用户选用 | `reminder:create` |
 | `create_draft` | 原图或文字创建待审核草稿，可指定难度和已有标记 | `draft:create` |
@@ -47,19 +44,6 @@
 | `stage_label_plan` | 分片准备完整标记方案，不写正式题库 | `omrs:read` + `label:write`；含合并/删除另需 `label:delete` |
 | `propose_label_plan` | 提交整批标记整理审核，由网页一次批准 | `omrs:read` + `label:write`；含合并/删除另需 `label:delete` |
 | `create_review_session` | 按稳定身份幂等创建正式复习计划 | `omrs:read` + `session:create` |
-| `create_board` | 新建板，可带初始题目引用 | `omrs:read` + `board:write` |
-| `update_board` | 局部修改板名、备注、来源标记 | `omrs:read` + `board:write` |
-| `duplicate_board` | 复制引用与版式，不复制纸面记录 | `omrs:read` + `board:write` |
-| `add_board_items` | 完整校验后加题，跳过已有引用 | `omrs:read` + `board:write` |
-| `remove_board_items` | 移除引用，清空非空板需网页确认 | `omrs:read` + `board:write` |
-| `reorder_board_items` | 所有条目引用的完整排列 | `omrs:read` + `board:write` |
-| `update_board_layout` | 严格范围的局部版式补丁 | `omrs:read` + `board:write` |
-| `update_board_item` | 单题留白与置顶 | `omrs:read` + `board:write` |
-| `create_board_folder` | 新建文件夹 | `omrs:read` + `board:write` |
-| `update_board_folder` | 文件夹名称或排序 | `omrs:read` + `board:write` |
-| `move_board` | 移动板或调整组内位置 | `omrs:read` + `board:write` |
-| `delete_board` | 申请删除板，由网页确认 | `omrs:read` + `board:delete` |
-| `delete_board_folder` | 申请删除文件夹，默认保留板 | `omrs:read` + `board:delete` |
 | `search_problems`、`get_problem`、`get_reflections` | 搜索问题、读取问题或错因记录；问题带击杀进度、疑似解决与重要程度，`get_problem`的关联题带 `killed` | `omrs:read` + `problem:read` |
 | `create_problem`、`update_problem` | 提交创建或修改问题审核 | `omrs:read` + `problem:read` + `problem:write` |
 | `link_problem_questions`、`unlink_problem_questions` | 提交问题与题目的关联或解除关联审核 | `omrs:read` + `problem:read` + `problem:write` |

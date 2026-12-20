@@ -43,20 +43,6 @@
 | POST | `/api/backup/export` | `AI/api.md`、`AI/api/mutations.md`、`AI/frontend/settings.md` |
 | POST | `/api/backup/import` | `AI/api.md`、`AI/api/mutations.md`、`AI/frontend/settings.md` |
 | POST | `/api/backup/restore` | `AI/api.md`、`AI/api/mutations.md`、`AI/frontend/settings.md` |
-| GET | `/api/board` | `AI/api/queries.md`、`AI/board.md` |
-| POST | `/api/board/create` | `AI/api/boards.md`、`AI/board.md` |
-| POST | `/api/board/delete` | `AI/api/boards.md`、`AI/board.md` |
-| POST | `/api/board/duplicate` | `AI/api/boards.md`、`AI/board.md` |
-| POST | `/api/board/folder/create` | `AI/api/boards.md`、`AI/board.md` |
-| POST | `/api/board/folder/delete` | `AI/api/boards.md`、`AI/board.md` |
-| POST | `/api/board/folder/update` | `AI/api/boards.md`、`AI/board.md` |
-| POST | `/api/board/items/add` | `AI/api/boards.md`、`AI/board.md` |
-| POST | `/api/board/items/remove` | `AI/api/boards.md`、`AI/board.md` |
-| POST | `/api/board/move` | `AI/api/boards.md`、`AI/board.md`、`AI/changelog.md` |
-| POST | `/api/board/printed` | `AI/api/boards.md`、`AI/board.md`、`AI/data/storage.md`等 |
-| POST | `/api/board/printed/reset` | `AI/api/boards.md`、`AI/board.md` |
-| POST | `/api/board/update` | `AI/api/boards.md`、`AI/board.md`、`AI/frontend/board-ui.md` |
-| GET | `/api/boards` | `AI/api/extensions.md`、`AI/api/queries.md`、`AI/board.md`等 |
 | GET/POST | `/api/config` | `AI/agent.md`、`AI/api/mutations.md`、`AI/api/queries.md`等 |
 | POST | `/api/confirm-schedule` | `AI/api/boards.md`、`AI/api/mutations.md`、`AI/data.md` |
 | POST | `/api/create` | `AI/api/mutations.md`、`AI/data.md`、`AI/frontend/create.md` |
@@ -78,7 +64,7 @@
 | POST | `/api/entry/retry` | `AI/api/extensions.md`、`AI/frontend/ai-review.md` |
 | POST | `/api/entry/submit` | `AI/api.md`、`AI/api/extensions.md`、`AI/entry.md`等 |
 | POST | `/api/entry/switch` | `AI/api/extensions.md`、`AI/entry.md`、`AI/frontend/ai-review.md` |
-| POST | `/api/export` | `AI/api.md`、`AI/api/boards.md`、`AI/board.md`等 |
+| POST | `/api/export` | `AI/api.md`、`AI/api/boards.md`、`AI/changelog.md`等 |
 | GET | `/api/export-review` | `AI/api.md`、`AI/api/queries.md`、`AI/frontend/records.md` |
 | POST | `/api/feedback` | `AI/api/mutations.md`、`AI/changelog.md`、`AI/frontend/instant.md`等 |
 | GET | `/api/history` | `AI/api/queries.md`、`AI/frontend/dashboard.md`、`AI/frontend/records.md` |
@@ -99,7 +85,6 @@
 | GET | `/api/ledger/verify` | `AI/api/queries.md`、`AI/ledger.md` |
 | GET | `/api/logs` | `AI/api/mutations.md`、`AI/api/queries.md`、`AI/frontend/settings.md`等 |
 | POST | `/api/logs/export` | `AI/api.md`、`AI/api/mutations.md`、`AI/frontend/settings.md`等 |
-| GET | `/api/mcp/exports/download` | `AI/api/extensions.md`、`AI/export.md` |
 | GET/POST | `/api/mcp/keys` | `AI/api/mutations.md`、`AI/frontend/settings.md` |
 | POST | `/api/mcp/keys/revoke` | `AI/frontend/settings.md` |
 | POST | `/api/mcp/keys/update` | `AI/api/extensions.md`、`AI/frontend/settings.md` |

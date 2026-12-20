@@ -26,7 +26,7 @@ export function questionsView(s, list) {
     { key: 'recall', label: '记忆预测', num: true, render: row => pct(row.recall) },
     { key: 'kill_count', label: '累计击杀', num: true, render: row => `${Number(row.kill_count) || 0} 次` },
     { key: 'cycle', label: '排期 / 复核', render: row => { const cycle = reviewCycle(row); return html`<span${cycle ? html` title="${cycle.title}"` : ''}>${cycle?.label || '下次复习'}</span><span class="dat-question__meta">${row.next_review_date || '待安排'}</span>`; } },
-    { key: 'actions', label: '操作', render: row => html`<span class="dat-acts">${button({ label: '查看', size: 'sm', action: 'data.detail', arg: row.uid })}${button({ label: '加入展示板', size: 'sm', variant: 'ghost', action: 'data.board', arg: row.uid })}</span>` },
+    { key: 'actions', label: '操作', render: row => html`<span class="dat-acts">${button({ label: '查看', size: 'sm', action: 'data.detail', arg: row.uid })}</span>` },
   ] })}
   <div class="dat-pager"><span class="dat-card__sub" role="status">共 ${list.total} 题 · 第 ${list.page} / ${list.pages} 页</span>
     <div class="dat-acts">${button({ label: '上一页', action: 'data.page', arg: list.page - 1, disabled: list.page <= 1 })}${button({ label: '下一页', action: 'data.page', arg: list.page + 1, disabled: list.page >= list.pages })}</div>

@@ -3,7 +3,7 @@
  * - 契约：page = { id: 'data', title, mount(root, ctx) → unmount, actions }；动作命名空间 'data'。
  * - 数据：/api/analytics 每次进入页面、点「刷新」、以及统计快照变化（store.data，写操作之后）时重拉；
  *   所有图表与明细共用 analytics 响应。首次加载超过 300ms 才出骨架；失败时显示原因与「重试」，已有数据时保留旧数据只在顶部报错。
- * - 导出：GET /api/export-review 存成文件（core/download）。顽固题与屡练不熟的「查看」「加入展示板」经 domain。
+ * - 导出：GET /api/export-review 存成文件（core/download）。顽固题与屡练不熟的「查看」经 domain。
  */
 import { morph } from '../../core/dom.js';
 import { get } from '../../core/api.js';
@@ -11,7 +11,6 @@ import { downloadResponse } from '../../core/download.js';
 import { bindTabs, selectTab } from '../../ui/tabs.js';
 import { toast } from '../../ui/toast.js';
 import { viewQ, qvSetContext } from '../../domain/question/index.js';
-import { boardQuickAdd } from '../../domain/board/index.js';
 import * as S from './state.js';
 import { view } from './view.js';
 import { progressSummary, questionRows } from './progress.js';
@@ -125,6 +124,5 @@ export const page = {
     filter: ({ arg }) => ctl?.filter('filter', arg),
     search: ({ value }) => ctl?.filter('query', value),
     page: ({ arg }) => ctl?.filter('page', Number(arg)),
-    board: ({ el, arg }) => boardQuickAdd(arg, { anchor: el }),
   },
 };

@@ -18,7 +18,7 @@ function toolbar(s, rows) {
     <label class="hvw-search">${icon('search')}<input class="ui-input" type="search" maxlength="200" value="${s.query}" placeholder="搜索动作、科目或题目" aria-label="搜索历史记录" data-input="history.query"></label>
     <select class="ui-select" aria-label="时间范围" data-change="history.range">${choices([['all','全部时间'],['today','今天'],['7d','最近 7 天'],['30d','最近 30 天']], s.range)}</select>
     ${s.tab === 'system' ? html`<select class="ui-select" aria-label="所用密钥" data-change="history.key">${choices([['','全部密钥'], ...s.system.keys.map(key => [key.key_id, key.name])], s.system.key)}</select>
-      <select class="ui-select" aria-label="调用状态" data-change="history.status">${choices([['','全部状态'],['failure','失败'],['success','成功'],['running','进行中'],['interrupted','已中断'],['pending_confirmation','待网页确认'],['applied','已应用'],['rejected','已拒绝'],['expired','已到期'],['conflict','冲突']], s.system.status)}</select>`
+      <select class="ui-select" aria-label="调用状态" data-change="history.status">${choices([['','全部状态'],['failure','失败'],['success','成功'],['running','进行中'],['interrupted','已中断'],['pending_confirmation','待网页确认'],['applied','已应用'],['rejected','已拒绝'],['expired','已到期'],['conflict','冲突'],['cancelled','已取消']], s.system.status)}</select>`
       : html`<select class="ui-select" id="history-sort" aria-label="记录排序" data-change="history.sort">${choices([['desc','最新在前'],['asc','最早在前']], s.sort)}</select>
         ${button({ label: `修正记录 ${rows.corrections.length}`, size: 'md', action: 'history.corrections', pressed: s.correctionsOpen })}
         ${button({ label: `修正模式：${s.edit ? '开' : '关'}`, size: 'md', action: 'history.mode', pressed: s.edit, variant: s.edit ? 'primary' : 'default' })}`}

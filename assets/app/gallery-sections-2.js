@@ -27,7 +27,7 @@ const panel = ({ title, hint, body, ok = '确定', danger = false }) => html`<di
 export const MENU_ITEMS = [
   { value: 'open', label: '打开详情', icon: 'external', hint: 'Enter' },
   { value: 'copy', label: '复制 UID', icon: 'copy', hint: 'C' },
-  { value: 'board', label: '加入展示板', icon: 'bookmark' },
+  { value: 'mark', label: '添加标记', icon: 'bookmark' },
   { divider: true },
   { value: 'disable', label: '停用（本题已停用）', icon: 'eye-off', disabled: true },
   { value: 'delete', label: '删除', icon: 'trash', danger: true },
@@ -39,8 +39,8 @@ export const SECTIONS_B = [
     cell('溢出 · 长图名', html`<div class="gl-static">缩放后图片保留原分辨率，可在浮层内滚动查看；新标签打开为次级操作。</div>`),
   ] },
   { id: 'dialog', title: '对话框 Dialog', desc: '<dialog>.showModal() 进顶层：焦点陷阱、Esc 与遮罩关闭、Enter 确认、关闭后焦点回到触发元素、锁定背景滚动。旧 uiDialog / uiPrompt / uiConfirm 已转调这里。', demos: [['dialog', '打开对话框'], ['confirm', '危险确认'], ['prompt', '输入框'], ['long', '长内容']], cells: [
-    cell('默认（带表单）', panel({ title: '重命名分组', hint: '只影响展示板里的显示名称。', body: field({ label: '分组名称', id: 'gd-s1', control: input({ id: 'gd-s1', value: '第三章 电磁学' }) }), ok: '保存' }), { stage: 'gl-scrim' }),
-    cell('危险确认（默认聚焦「取消」）', panel({ title: '删除这个展示板？', hint: '板上的 12 道题不会被删除，只是从板上移走。', ok: '删除', danger: true }), { stage: 'gl-scrim' }),
+    cell('默认（带表单）', panel({ title: '重命名分组', hint: '只影响分组的显示名称。', body: field({ label: '分组名称', id: 'gd-s1', control: input({ id: 'gd-s1', value: '第三章 电磁学' }) }), ok: '保存' }), { stage: 'gl-scrim' }),
+    cell('危险确认（默认聚焦「取消」）', panel({ title: '删除这个分组？', hint: '分组内的 12 道题会保留在题库。', ok: '删除', danger: true }), { stage: 'gl-scrim' }),
     cell('错误 · 长标题换行', panel({ title: LONG, body: field({ label: '名称', id: 'gd-s2', error: '名称不能为空', control: input({ id: 'gd-s2', invalid: true }) }) }), { stage: 'gl-scrim' }),
   ] },
   { id: 'drawer', title: '抽屉 Drawer', desc: '次要任务的侧边面板（筛选、详情）；窄屏变底部面板。与对话框共用焦点陷阱与关闭逻辑。', demos: [['drawer', '打开抽屉']], cells: [
@@ -51,8 +51,8 @@ export const SECTIONS_B = [
     cell('长文本溢出（省略）', html`<div class="gl-static">${menuMarkup([{ label: LONG, icon: 'file' }, { label: '短项' }], { staticPreview: true })}</div>`),
   ] },
   { id: 'toast', title: '通知 Toast', desc: '全站唯一一套：右下角堆叠（窄屏底部通栏），最多 3 条，同文同类合并，悬停或聚焦暂停计时；error 用 role=alert。旧 uiToast 已转调。', demos: [['toast-info', '信息'], ['toast-ok', '成功'], ['toast-warn', '警告'], ['toast-error', '错误'], ['toast-action', '带撤销'], ['toast-long', '长文本'], ['toast-many', '连发 5 条']], cells: [
-    cell('四种类型', html`<div class="gl-static">${toastMarkup('已同步 3 个展示板', { kind: 'info' })}${toastMarkup('已复制题目 UID', { kind: 'ok' })}${toastMarkup('这些题已经在「考前冲刺」里了', { kind: 'warn' })}${toastMarkup('保存失败：服务暂时不可用', { kind: 'error' })}</div>`),
-    cell('带操作 · 长文本', html`<div class="gl-static">${toastMarkup('已移出展示板', { kind: 'ok', actions: [{ label: '撤销' }] })}${toastMarkup(LONG, { kind: 'warn' })}</div>`),
+    cell('四种类型', html`<div class="gl-static">${toastMarkup('已同步 3 个分组', { kind: 'info' })}${toastMarkup('已复制题目 UID', { kind: 'ok' })}${toastMarkup('这些题已经在「考前冲刺」里了', { kind: 'warn' })}${toastMarkup('保存失败：服务暂时不可用', { kind: 'error' })}</div>`),
+    cell('带操作 · 长文本', html`<div class="gl-static">${toastMarkup('已移出分组', { kind: 'ok', actions: [{ label: '撤销' }] })}${toastMarkup(LONG, { kind: 'warn' })}</div>`),
   ] },
   { id: 'tooltip', title: '提示 Tooltip', desc: '给元素写 data-tooltip；悬停 500ms 或键盘聚焦时出现，Esc 隐藏。只放补充说明，不放必要信息。', cells: [
     cell('静态预览', html`<div class="gl-static"><div class="ui-tooltip is-static" role="tooltip">复制 UID（C）</div><div class="ui-tooltip is-static" role="tooltip">${LONG}</div></div>`),

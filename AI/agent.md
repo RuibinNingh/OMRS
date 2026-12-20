@@ -115,7 +115,7 @@ SSE 按 Responses 事件解析文字、拒答、推理摘要与工具参数增�
 
 `create_category`（confirm）只在独立创建永久分类时使用；确认后由 `omrs/taxonomy.py` 建分类目录、锚点与科目索引，零题分类进入统一词表。重复创建不覆写锚点；若补上缺失索引仍算实际写入。无题目 Ledger commit，不能按运行自动撤销。
 
-外部 MCP 使用独立工具注册和实时 Key 授权，提供读取、草稿、报告、展示板、正式 Session 与正式题目提案。它与助手共用审核权威，不能自行批准、提交或丢弃草稿。七个学习查询继续调用本文件的 read 语义；get_question_image 按共享图片列表下标返回完整图片，仅在 MCP 注册；MCP Key 与 Web 会话、PIN 和模型密钥独立。
+外部 MCP 使用独立工具注册和实时 Key 授权，提供读取、草稿、报告、正式 Session 与正式题目提案。它与助手共用审核权威，不能自行批准、提交或丢弃草稿。七个学习查询继续调用本文件的 read 语义；get_question_image 按共享图片列表下标返回完整图片，仅在 MCP 注册；MCP Key 与 Web 会话、PIN 和模型密钥独立。
 
 草稿工具的 `question_preview` 为纯文本摘要，题目文字块先移除成对双星号，再截取前 60 字。
 
@@ -169,7 +169,6 @@ POST：`/api/agent/conversation/create`、`/api/agent/conversation/delete`（软
 
 MCP 修订使用独立授权入口，内置助手 patch_draft 的本对话限制和用户原话核对保持；共享校验拒绝人工保护目标，详情见 AI/drafts.md。
 
-MCP 展示板管理使用独立 mcp_board 授权入口，不加入内置助手工具注册；对话归属限制和原助手补丁边界保持。
 
 MCP导出复用现有只读图片列表和受限原图读取，内置助手不增加导出/文件读取工具。
 

@@ -17,7 +17,7 @@ from omrs.sessions import create_session_from_selection
 from tests.browser_runtime import launch_chromium, open_app
 from tests.test_schedule_export_history import seed_history
 from tests.test_schedule_banner import SVG
-from tests.smoke_board_print import _tall_figure
+from tests.fixtures.print_figures import _tall_figure
 from tests.visual.run import start_server
 
 

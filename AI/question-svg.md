@@ -4,7 +4,7 @@
 > - 职责：题目配图的静态格式、双栏可读性、不可覆盖附件、审核与 AI 派生图
 > - 入口：`omrs/question_svg.py`、`omrs/question_diagrams.py`、`omrs/question_images.py`
 > - 不变量：原生附件引用；修改另存新图；打印整图换栏；自动检查不代替图意和密度审核
-> - 必跑测试：`tests/test_question_svg.py`、`tests/e2e/question_svg.py`、`tests/smoke_a4_print.py`、`tests/smoke_board_print.py`
+> - 必跑测试：`tests/test_question_svg.py`、`tests/e2e/question_svg.py`、`tests/smoke_a4_print.py`
 > - 相关：`AI/data.md`、`AI/export.md`、`AI/ai-review.md`、`AI/mcp.md`、`AI/security.md`
 
 ## 设计与检查
@@ -42,7 +42,7 @@
 
 助手只改配图时，用 `mode=append`、空 `content` 和非空 `diagrams`，工具参数与领域校验共同接受该组合，位图修改也可通过空正文的追加模式提交。有效补丁只含配图，详情不重复渲染未改动正文，避免预览阶段将尚未保存的新附件显示成缺图；执行后分节回执仍含完整文字与最终图片引用。
 
-A4 与展示板保持 SVG 向量原件并自包含内联，整图放不下时换栏或换页。实际题栏小于设计宽度时再次折算文字和线宽。A4 用纸面布局宽度检查，预览显示缩放不改变判定。尺寸不达标会停止排版并禁打印，展示板不提供有效纸面记录。缺图、内容校验失败或浏览器解码失败均明确报错。屏幕离线版沿用题目与答案分区，答案图随显示答案出现。
+A4 保持 SVG 向量原件并自包含内联，整图放不下时换栏或换页。实际题栏小于设计宽度时再次折算文字和线宽。A4 用纸面布局宽度检查，预览显示缩放不改变判定。尺寸不达标会停止排版并禁打印，展示板不提供有效纸面记录。缺图、内容校验失败或浏览器解码失败均明确报错。屏幕离线版沿用题目与答案分区，答案图随显示答案出现。
 
 AI 读正式 SVG 时按需派生 PNG，正式附件不变。`get_question_image` 返回一个 PNG ImageContent；独立识别器发给模型的 data URL 同样转 PNG。转换在独立进程内通过 Playwright 与 Chromium 离线截图，每个服务进程最多同时转换 2 张图、缓存 8 个结果；等待空位和单次转换各限 30 秒。超时后关闭渲染器及其浏览器，POSIX 先给 3 秒清理时间再强制结束进程组，Windows 使用 taskkill 回收进程树。未安装可选依赖时报告转换失败；网页阅读和向量导出不依赖该转换。
 

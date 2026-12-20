@@ -139,7 +139,6 @@ function layoutMenu(env) {
 function batchBar(env) {
   return html`<div class="qlb-batch" data-key="batch" role="toolbar" aria-label="批量操作">
   <strong class="qlb-batch__count">${icon('check')}已选 ${env.sel.count} 题</strong>
-  <button type="button" class="ui-btn ui-btn--primary ui-btn--sm" data-action="questions.batchBoard" data-board-hint>加入展示板${kbd('B')}</button>
   <button type="button" class="ui-btn ui-btn--sm" data-action="questions.batchLabels">打标记${kbd('L')}</button>
   <button type="button" class="ui-btn ui-btn--sm" data-action="questions.batchSuspend">停用 / 恢复</button>
   <button type="button" class="ui-btn ui-btn--sm" data-action="questions.batchExport">导出 A4</button>

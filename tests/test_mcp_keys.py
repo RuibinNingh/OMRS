@@ -150,6 +150,18 @@ class MCPKeyPersistenceTests(unittest.TestCase):
             self.assertIsNone(keys.verify_key(vault, made["secret"]))
             self.assertEqual(keys.list_keys(vault), [])
 
+    def test_archived_scopes_do_not_invalidate_remaining_permissions(self):
+        with tempfile.TemporaryDirectory() as vault:
+            made = keys.create_key(vault, scopes=["omrs:read", "draft:create"])
+            path = self._path(vault)
+            stored = json.loads(path.read_text())
+            stored["keys"][0]["scopes"] += ["board:write", "board:delete"]
+            path.write_text(json.dumps(stored))
+            self.assertEqual(keys.verify_key(vault, made["secret"])["scopes"], ["omrs:read", "draft:create"])
+            self.assertEqual(keys.active_key(vault, made["key_id"])["scopes"], ["omrs:read", "draft:create"])
+            with self.assertRaises(ValueError):
+                keys.create_key(vault, scopes=["board:write"])
+
     def test_invalid_matching_record_identity_or_scope_or_expiry_is_rejected(self):
         with tempfile.TemporaryDirectory() as vault:
             made = keys.create_key(vault)

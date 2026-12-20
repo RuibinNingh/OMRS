@@ -3,12 +3,11 @@
  * - refreshSessions()：拉 /api/sessions；后发先至时只认最新一次（旧响应、旧失败都丢弃）。成功时换快照、写旧 SESSIONS 镜像；
  *   失败时保留旧列表、记下原因。两种情况都经 bus 发 'sessions'（页面据此重绘或显示错误）。返回 { ok, error }，不抛出。
  * - removeSession(id)：删除成功后先在本地去掉，并让进行中的旧加载作废（它的结果里还有这个 Session）。
- * - 当前选中 ACTIVE_FB_SESSION、题目查找、标记、加入展示板、写剪贴板等仍转调旧全局（反馈录入页只经这里碰旧代码）。
+ * - 当前选中 ACTIVE_FB_SESSION、题目查找、标记与写剪贴板等仍转调旧全局（反馈录入页只经这里碰旧代码）。
  */
 import { get, post } from '../core/api.js';
 import { itemsNow } from './data.js';
 import { openLabelPicker as labelPicker, saveQuestionLabels } from './labels/index.js';
-import { boardQuickAdd as addToBoard } from './board/index.js';
 
 let selectedSessionId = '';
 
@@ -155,7 +154,6 @@ export const items = () => [...itemsNow()];
 export const itemByUid = uid => itemsNow().find(item => item.uid === String(uid || '').trim()) || null;
 export const saveLabels = saveQuestionLabels;
 export function openLabelPicker(uid, anchor) { if (uid) labelPicker(uid, anchor); }
-export function boardQuickAdd(uid, options) { if (uid) addToBoard(uid, options); }
 export async function copyText(text) {
   try { if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true; } } catch (_) {}
   const box = document.createElement('textarea');

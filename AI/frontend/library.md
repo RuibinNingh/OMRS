@@ -43,14 +43,14 @@
 
 元数据开关打开后才显示难度、次数、录入日与战绩带；默认脚注不被战绩替换。标签最多3枚，其余显示数量，新增／编辑标记由⋯菜单访问。题库“创建日期”排序优先created_at、回退entry_date，缺失最后并按UID稳定收尾。
 
-**行内 `⋯` 菜单**（`ui/menu`）：查看详情 / 加入展示板 / 打标记 / 编辑 Markdown / 迁移分类 / 停用·恢复 / 删除。菜单项在 `setTimeout(0)`
-之后执行——`domain/labels/picker.js` 的标记选择器与 `domain/board/picker.js` 的选板浮层都在 document 上监听点击关闭，同一次点击里打开会被立刻关掉。
+**行内 `⋯` 菜单**（`ui/menu`）：查看详情 / 打标记 / 编辑 Markdown / 迁移分类 / 停用·恢复 / 删除。菜单项在 `setTimeout(0)`
+之后执行——`domain/labels/picker.js` 的标记选择器在 document 上监听点击关闭，同一次点击里打开会被立刻关掉。
 
-**批量条**（fixed 底部）：加入展示板（`B`，锚定选板浮层）、打标记（`L`，`ui/dialog`：勾选添加 / 移除，另可当场新建一个标记并添加）、
+**批量条**（fixed 底部）：打标记（`L`，`ui/dialog`：勾选添加 / 移除，另可当场新建一个标记并添加）、
 停用 / 恢复（逐题，失败计数）、导出 A4（不含答案）、「AI 归类」（`.ai-only`，助手启用才显示：把选中的题作为引用、在 AI 侧栏新对话里请 AI 按错因或知识点给分组与标记建议，写入仍走整批打标记的审批；超过 20 道只附前 20 道并在提示词里注明）、清空（`Esc`）。
 
 **键盘**（`core/keys.js` 作用域 `questions`）：`/` 聚焦搜索（搜索框里 `Esc` 先清空再失焦）、`F` 抽屉、`V` 视图、`[ ]` 画廊列数、
-`↑↓` 行游标、Space 勾选游标行、Enter 打开、`B` / `L` 批量、`Esc` 依次关浮层 → 清空勾选 → 关抽屉。标记选择器打开时全部让位；
+`↑↓` 行游标、Space 勾选游标行、Enter 打开、`L` 批量、`Esc` 依次关浮层 → 清空勾选 → 关抽屉。标记选择器打开时全部让位；
 焦点在按钮上时 Space / Enter 交给按钮本身。
 
 **偏好与视图预设**（只存本机，不上传）：视图 `omrs-q-view`、密度 `omrs-qb-density`、元数据 `omrs-qb-gallery-detail`、战绩带
@@ -104,22 +104,21 @@
 
 `filterItems()` 额外接受 `labels: string[]` 与 `labelMode: 'any'|'all'`。
 全文搜索同时匹配标记名；`any` 为命中任一标记，`all` 要求全部命中。题库（经 `domain/items.js::filterAll`）、推荐、
-导出选题、即时练习和展示板添加题目都复用这份筛选语义。
+导出选题、即时练习都复用这份筛选语义。
 
 ### 标记组件与接入
 
 芯片由 `assets/app/domain/labels/chips.js` 生成（`index.js` 的 `labelChip()` / `labelChips()` 将字符串模板包装为 `raw()` 片段），`<=>` 双尖形，变体 soft（默认）/ solid / print，高 20 / 24（`lg`）/ 18px。颜色只写 `data-lbl-c="rrggbb"`：`sheet.js` 为每种用到的颜色往 `<style id="omrs-label-colors">` 的 `@layer domain` 块登记一条规则（`--lbl-c` / `--lbl-fg` / `--lbl-rgb` / `--lbl-ink-l` / `--lbl-ink-d`），模板不写 `style=`。`color.js::lblInk()` 按主题钳亮度保证 AA 对比度，`labelFg()` 为 solid 选 `--lbl-fg-dark` / `--lbl-fg-light`；预设色是 `tokens.css` 的 `--lbl-preset-1…10`（第 9 个灰色也是缺色时的默认）。选择器与管理的数据部分（排序、增改、候选、最近使用、快速区、下一个颜色、批量增删、表单规范化）在 `model.js`，都是纯函数（`tests/app/labels.test.mjs`）；芯片本身的形状与淡底由 `assets/app/domain/labels/labels.css` 的 `.lbl` 定义。
 
 标记接入录入表单、题库、题目 Modal、反馈、即时练习、推荐、导出、
-展示板、数据复盘和仪表盘。数据页显示按标记正确率/平均分，仪表盘显示活动题目的
-标记分布；`boardPickerOpen()` 统一处理各页面的「加入展示板」入口，接受单个 UID 或 UID 数组；
-`boardQuickAdd()` / `boardChooseAndAdd()` 是它的薄封装，调用点函数名不变；题目库经 `assets/app/domain/board/index.js` 调用它们。
+数据复盘和仪表盘。数据页显示按标记正确率/平均分，仪表盘显示活动题目的
+标记分布。
 
-直接进入题库 hash 路由时，页面先挂载，再收到初始统计快照；挂载订阅 data 事件重绘列表，确保初始加板入口可用。
+直接进入题库 hash 路由时，页面先挂载，再收到初始统计快照；挂载订阅 data 事件重绘列表，确保初始题库数据可用。
 
 ## 稳定选择与写入
 
-批量勾选以 `question_id` 为键，当前 UID 只作为行游标和展示。停用／恢复、删除、移动、Markdown、单题／批量标记、导出与加入展示板均在打开菜单或确认框前冻结稳定引用；新写入只发 ID，批量使用有序 `question_refs`。题目移动后操作仍指向原题，归档或未知身份明确失败，不根据复用的 UID 改写新题。
+批量勾选以 `question_id` 为键，当前 UID 只作为行游标和展示。停用／恢复、删除、移动、Markdown、单题／批量标记、导出均在打开菜单或确认框前冻结稳定引用；新写入只发 ID，批量使用有序 `question_refs`。题目移动后操作仍指向原题，归档或未知身份明确失败，不根据复用的 UID 改写新题。
 
 批量标记请求完成后，本地列表也按请求冻结的 ID 找回当前题目再更新标记；等待期间发生移动或快照重载时，不使用请求前的 UID 修改复用编号的新题。
 

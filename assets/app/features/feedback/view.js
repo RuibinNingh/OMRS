@@ -213,7 +213,6 @@ function panel(s, env) {
         <label class="fbw-field" data-key="note"><span class="fbw-field__label">本次作答备注</span><input class="ui-input" value="${row.note || ''}" data-input="feedback.note"${s.submitting ? html` disabled` : ''} placeholder="页码 / 作答情况（可选）"></label>
         ${labelControls(row, env)}
         <div class="fbw-form__acts" data-key="acts">
-          ${row.correct === false && row.uid ? button({ label: '加入展示板', icon: 'bookmark', size: 'sm', action: 'feedback.board' }) : ''}
           ${!env.session ? button({ label: '移除此行', icon: 'trash', variant: 'ghost', size: 'sm', action: 'feedback.drop', disabled: s.submitting }) : ''}
         </div>
       </div>`;

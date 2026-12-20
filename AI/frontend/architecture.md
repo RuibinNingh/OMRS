@@ -11,7 +11,6 @@
 
 复习调度的导出模态、参数记忆与稳定引用分别由 `export-dialog.js`、`export-options.js` 与 `exporter-ctl.js` 管理。`domain/exporting.js` 下载服务端 PDF 或 HTML。失败保留草稿供重试。`tests/e2e/schedule_export.py` 覆盖两处下载、格式记忆、单栏左半页示意与题图边界、离线文档和历史顺序，截图目录由 `OMRS_EXPORT_SHOTS` 指定。
 
-展示板空状态由当前有效打印范围派生，常驻 iframe 留在原舞台，提示为固定同级节点。详情控制器合并同内容的在途同步并校验回调归属，空内容会取消预览及定时任务。`tests/e2e/board.py` 调用同目录 `board_empty.py`，实际验证空板加题／清空、停用／缺失、菜单／快捷键、慢请求取消和真实失败；`OMRS_BOARD_EMPTY_SHOTS` 指定四档状态截图目录。
 
 即时练习由 `features/instant/tools.js` 管理阅读菜单和队列抽屉，菜单独占快捷键、离页清理浮层；本机保存排版偏好，队列筛选保留原序号。反馈回执、迟到响应、推荐标记截断及真实浏览器验证见 `AI/frontend/instant.md`。
 
@@ -37,15 +36,15 @@ assets/app/
 ├── core/              与业务无关的底座：html、dom、events、keys、store、bus、router、api、format
 ├── ui/                无业务组件
 ├── styles/            tokens、index（@layer 总入口）、base、ui、shell、gallery
-├── domain/            跨页业务模块：data、sessions、ai-context、drafts、taxonomy、history、items、entry-date、exporting、scan、question/、labels/、board/
-└── features/          主外壳页面：dashboard/、data/、schedule/、board/、questions/、instant/、feedback/、history/、catalog/、reports/、settings/、create/、assistant/、ai-review/、problems/、zuoyebang/；非路由的外壳组件：palette/（命令面板）
+├── domain/            跨页业务模块：data、sessions、ai-context、drafts、taxonomy、history、items、entry-date、exporting、scan、question/、labels/
+└── features/          主外壳页面：dashboard/、data/、schedule/、questions/、instant/、feedback/、history/、catalog/、reports/、settings/、create/、assistant/、ai-review/、problems/、zuoyebang/；非路由的外壳组件：palette/（命令面板）
 ```
 
 依赖方向由 `tests/check_ui.py` 的 R7 强制：`core` 只依赖 `core`；`ui` 依赖 `ui`、`core`；`domain` 依赖 `domain`、`ui`、`core`；`features/<页>` 只依赖本页、`domain`、`ui`、`core`，页面之间禁止互相 import，跨页联动走 bus。根目录的 `main.js`、`shell.js`、`mobile-nav.js` 是装配层，不受 R7 限制，也不放业务逻辑。页面要把「当前对象」交给 AI 侧栏或唤起它时，经 `domain/ai-context.js` 的登记表（`provideAiContext`、`askAi`），不 import `features/assistant/`。
 
 ## 2. 启动顺序
 
-主页面入口是 HTML 的 `type="module"` 脚本 `main.js`，无需构建。先安装图标、提示、题目 DOM 与展示板窗口监听并启动活动跟踪，再 `startShell(window,pages)` 创建 bus/store/router、登记页面契约。
+主页面入口是 HTML 的 `type="module"` 脚本 `main.js`，无需构建。先安装图标、提示、题目 DOM并启动活动跟踪，再 `startShell(window,pages)` 创建 bus/store/router、登记页面契约。
 
 外壳创建后连接审核中心、草稿、统计、Session、历史和标记领域服务，绑定标记选择器事件与全局 Esc。随后安装 AI 侧栏（`installAssistantDock`：Ctrl/⌘+J、`askAi` 唤起、同步 AI 入口状态）、命令面板（`installPalette`，Ctrl/⌘+K）与手机底栏动作（`installMobileNav`），再调用 `router.start()` 安装 hash 监听并稳定当前页面，最后并行加载初始标记 / 统计 / Session；设置变更通过 `agent:config` 再同步 AI 入口。三者都不在启动时请求对话或调模型。
 
@@ -91,7 +90,7 @@ assets/app/
 | `core/html.js` | `html```、`raw()`、`escape()`、`each(list, keyOf, render)`、`cls()` | 插值默认转义；`each` 发现重复 key 直接报错 |
 | `core/dom.js` | `render`、`morph`、`toFragment`、`toElement` | 唯一写 innerHTML 处。`morph` 按 `data-key` 对齐可重排，保留聚焦输入框的值与选区，`data-morph="skip"` 整棵不动，`data-hash` 相同跳过 |
 | `core/events.js` | `defineActions(ns, handlers)`、`bindEvents(root)` | `data-action`（点击）、`data-change`、`data-input`、`data-submit`；只认带点号的名字；禁用元素不触发 |
-| `core/keys.js` | `registerKeys(scope, map)`、`setScope(id)`、`bindKeys()`、`pushKeyLayer(map, {modal})` | 当前页与 `global` 两层；输入框里、弹层打开时默认不触发；`mod+k`、`shift+tab`、`?` 这类键名。浮层键盘层（选板浮层用）：打开时压一层、返回弹出函数，只有最上层生效且先于当前页与 global，在输入框、对话框里都生效；`'any'` 兜底表里没有的键；默认独占（没处理的键不传给页面，也不 `preventDefault`） |
+| `core/keys.js` | `registerKeys(scope, map)`、`setScope(id)`、`bindKeys()`、`pushKeyLayer(map, {modal})` | 当前页与 `global` 两层；输入框里、弹层打开时默认不触发；`mod+k`、`shift+tab`、`?` 这类键名。浮层键盘层：打开时压一层、返回弹出函数，只有最上层生效且先于当前页与 global，在输入框、对话框里都生效；`'any'` 兜底表里没有的键；默认独占（没处理的键不传给页面，也不 `preventDefault`） |
 | `core/store.js` | `createStore(initial)` → `get / set / subscribe(fn, selector) / batch` | 选择器订阅只在选中值变化时回调 |
 | `core/bus.js` | `createBus()` → `on / once / off / emit` | 单个监听出错不影响其余监听 |
 | `core/router.js` | `createRouter({ win, fallback, onEnter })`、`parseHash()` | 见 §3 |
@@ -111,7 +110,6 @@ assets/app/
 
 `tests/e2e/mcp.py`在临时Vault同进程Web/MCP验证密钥创建、一次性明文、复制、关闭清理、吊销、到期分组及失败重试；只授予omrs:read/draft:create，密钥不进浏览器存储。SDK核对原生题图与字节后，浏览器验证来源原图和双主题桌面/手机窗口。草稿须等待入库控件就绪，截图保存到TMPDIR唯一目录。
 
-展示板的页面测试分三层：`tests/app/board*.test.mjs` 测视图模型与源码约束（`board-regions.test.mjs` 同时读 `view.js` 与 `view-panel.js`），`tests/app/board-preview.test.mjs` 测预览消息与「适应宽度」公式，`tests/e2e/board.py` 走主路径，含详情层独立滚动、答案折叠、「打开题目」弹窗、宽屏收起左栏后纸面自动重算缩放，以及翻页动效结束后无残留动画和位移。展示板E2E使用共享 `open_app` 进入主应用；另覆盖760、761、1160、1161px断点、中宽和矮浮窗连续缩放、常驻iframe保持、列表与详情滚到底，并核对切到题库或反馈后原有外壳布局恢复。
 
 ## 5. 跨页状态与总线
 
@@ -120,8 +118,8 @@ assets/app/
 - `domain/data.js` 持有 `/api/stats`：发布 `data`，外壳同步 `store.data`；失败留旧快照（首次为空），并发最多补拉一次，错误见 `lastError()`。仪表盘按需只读推荐，展开历史摘要核对有效结果；抽屉原位重试，卸载作废响应。
 - 共享题目 Markdown 使用 `domain/question/markdown-emphasis.js` 识别成对双星号；完整正文生成加粗节点，纯文本摘要使用同一识别结果。离线导出内联此模块。
 - `domain/sessions.js` 持有列表、反馈计划、详情、删除、暂停、跳过和结单。列表包含全部停用的活动计划。读取只认最新响应并发布 `sessions`，写回 Session 快照后旧列表请求失效，失败保留快照。规则见 `AI/frontend/review.md`。
-- `domain/labels/` 持有标记定义、芯片、选择器和管理弹层；写入后通过 `labels`、`questions:render`、`schedule:render`、`feedback:render`、`board:reload` 通知已挂载页面。`domain/items.js` 集中题库、练习和导出的筛选语义与到期天数；`domain/entry-date.js` 提供题库和调度共用的录入日期解析、筛选、排序与自定义草稿规则。
-- `domain/question/` 提供 Markdown / KaTeX 渲染、题目详情缓存、共享题目视图、弹窗和编辑器。渲染默认保留普通换行、空行仍按 Markdown 分段，显式「简略」偏好才合并单个换行；题库、录入预览、反馈、即时练习和展示板详情共用这条路径。题目内容或练习记录变化后，由调用方让缓存失效并重绘挂载视图。`domain/board/` 持有板列表与选板浮层，板详情经 `detail-port.js` 连接到 `features/board/runtime.js`，domain 不反向 import feature。
+- `domain/labels/` 持有标记定义、芯片、选择器和管理弹层；写入后通过 `labels`、`questions:render`、`schedule:render`、`feedback:render` 通知已挂载页面。`domain/items.js` 集中题库、练习和导出的筛选语义与到期天数；`domain/entry-date.js` 提供题库和调度共用的录入日期解析、筛选、排序与自定义草稿规则。
+- `domain/question/` 提供 Markdown / KaTeX 渲染、题目详情缓存、共享题目视图、弹窗和编辑器。渲染默认保留普通换行、空行仍按 Markdown 分段，显式「简略」偏好才合并单个换行；题库、录入预览、反馈和即时练习共用这条路径。题目内容或练习记录变化后，由调用方让缓存失效并重绘挂载视图。
 
 其他跨页入口包括 `domain/history.js`（学习与运行记录读取、修正与通知）、`domain/exporting.js`（导出请求和下载）、`domain/scan.js`（扫描后刷新统计与 Session）。页面之间的导航与刷新由路由和 bus 协调：外壳发 `page:change`，仪表盘可发 `questions:preset`、`instant:load`、`schedule:view` 或 `feedback:session`，设置页发 `agent:config` 后由入口同步助手导航。新增跨页事件时在这里登记其来源与接收方。
 
@@ -169,7 +167,7 @@ PWA 的 `assets/app/pwa/sw.js` 预缓存 `/offline` 与 192 像素图标，按�
 
 ## 领域身份与异步验证
 
-`domain/question/ref.js` 是客户端稳定引用入口；新写操作、批量选择和导出以 `question_id` 为准，UID 只展示与兼容。菜单、确认框、Markdown 编辑器和选板浮层均在首个 await 前冻结 ID；qview 挂载及缓存检查对应身份。`domain/sessions.js::sessionEntries` 读取权威固定条目，unresolved 的人工绑定复用共享单题选择器。
+`domain/question/ref.js` 是客户端稳定引用入口；新写操作、批量选择和导出以 `question_id` 为准，UID 只展示与兼容。菜单、确认框、Markdown 编辑器均在首个 await 前冻结 ID；qview 挂载及缓存检查对应身份。`domain/sessions.js::sessionEntries` 读取权威固定条目，unresolved 的人工绑定复用共享单题选择器。
 
 即时练习控制器带卸载状态、请求序号、取消信号与轮次版本，反馈控制器保留失败输入并按身份合并；晚到读取不能覆盖新挂载，晚到写入只刷新所属领域。`tests/app/audit-controllers.test.mjs` 直接实例化实际控制器，`tests/app/audit-identity-uploads.test.mjs` 验证 UID 重用、固定条目序号、分块字节、上海午夜与分页归约。
 
@@ -198,3 +196,5 @@ main登记problems页面；domain/problems统一读写API和受管附件，domai
 设置页在主外壳内挂载七个分区，浏览器检查覆盖桌面与窄屏下的全部分区。
 
 助手浏览器回归的合成模型显式请求工具组再执行工具；真实 Chromium 操作的审批、草稿与侧栏继续使用正文相同的事件和接口；作业帮预览切换与后台采用首个候选的规则分别由浏览器和前端测试核对。
+
+展示板不再登记页面或跨页模块，旧路由依照通用 fallback 进入仪表盘。

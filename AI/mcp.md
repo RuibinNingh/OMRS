@@ -1,10 +1,10 @@
 # OMRS MCP 接入
 
 > **速查**
-> - 职责：向获授权外部 AI 提供 OMRS 查询、复习调度创建、受保护草稿修订、报告保存和展示板管理
+> - 职责：向获授权外部 AI 提供 OMRS 查询、复习调度创建、受保护草稿修订、报告保存
 > - 入口：`omrs/mcp/server.py`、`http.py`、`keys.py`；`serve --mcp-port`
 > - 不变量：二十八读二十六业务写和两个技术准备；Key 与 Web 权限分离；共享主进程写锁；完整原图进入既有审核队列
-> - 必跑测试：`python3 -m unittest discover -s tests -p 'test_mcp*.py' -q`、`python3 tests/e2e/mcp.py`、`python3 tests/e2e/mcp_expansion.py`、`python3 tests/e2e/runtime_history.py`、`python3 tests/e2e/mcp_review_sessions.py`
+> - 必跑测试：`python3 -m unittest discover -s tests -p 'test_mcp*.py' -q`、`python3 tests/e2e/mcp.py`、`python3 tests/e2e/question_workflow.py`、`python3 tests/e2e/runtime_history.py`、`python3 tests/e2e/mcp_review_sessions.py`
 > - 相关：`AI/api.md`、`AI/drafts.md`、`AI/security.md`、`AI/agent.md`、`requirements-mcp.txt`
 
 ## 1. 安装与启动
@@ -40,8 +40,6 @@ get_question_image.uid、get_session.session_id、create_review_session.request_
 | `draft:create` | 创建待审核草稿 | 勾选 |
 | `draft:update` | 修订所有来源待审核草稿，同时需要 `omrs:read` | 关闭 |
 | `report:create` | 新建报告 | 关闭 |
-| `board:write` | 创建、编辑、复制、组织板和文件夹，同时需要 `omrs:read` | 关闭 |
-| `board:delete` | 删除板或文件夹，同时需要 `omrs:read` | 关闭 |
 | `session:create` | 提交正式复习计划审核，同时需要 `omrs:read` | 关闭 |
 | `question:propose` | 提交正式题目修改审核，同时需要 `omrs:read` | 关闭 |
 | `label:write` | 准备与提交整批标记整理，同时需要 `omrs:read` | 关闭 |
@@ -74,7 +72,7 @@ get_question_image.uid、get_session.session_id、create_review_session.request_
 
 每次协议请求和领域调用重新验证 Key；草稿创建在下载及等锁之后、实际写入前复查，URL 快速复用、inline 处理后复用及新建都在结果封装前再次校验 `draft:create`。处理中吊销、到期或权限变化返回 `forbidden`，已有合法提交仍保留。`tools/list` 按当前 Key 的实时 scope 返回工具清单中允许的工具；过滤只作用于当前请求的描述，完整注册表保持，SDK 共享定义缓存不承担授权；直接点名隐藏工具仍拒绝。`错题/.omrs/mcp_keys.json` 仅保存 SHA-256 摘要和非秘密元数据，0600；线程锁和操作系统文件锁共同避免本机 CLI 与 Web 的创建/吊销/最近使用时间互相覆盖。Key 管理响应禁止缓存。
 
-所有新增写入和 `export_board` 必填 `request_id`；同密钥、工具和编号的相同请求复用结果，内容不同返回 `request_conflict`。板/草稿版本冲突为 `revision_conflict`；草稿已结束为 `state_conflict`；当前正文换版为 `content_conflict`。修复验收状态统一见 `AI/optimization.md`「MCP 修复」。
+所有新增写入 必填 `request_id`；同密钥、工具和编号的相同请求复用结果，内容不同返回 `request_conflict`。草稿版本冲突为 `revision_conflict`；草稿已结束为 `state_conflict`；当前正文换版为 `content_conflict`。修复验收状态统一见 `AI/optimization.md`「MCP 修复」。
 
 `get_overview(subject=...)` 的全部概况字段来自共享统计入口中的同一科目范围，未知科目返回零计数与空明细；统计口径见 `AI/api.md` 与 `AI/agent.md`。
 
@@ -120,7 +118,7 @@ MCP 图片块始终保存和显示完整原图。note 是图片说明，不会�
 
 cause 只记录用户明确表达的错因，cause_statement 逐字摘自用户消息；没有原话时两者留空，不阻塞其它完整内容建草稿。模型解题结论不能充当错因证据。外部原话在服务端只能标为 client_asserted，仍需人工核对；与内置助手从本地用户消息中校验原话的机制不同。
 
-create_draft 成功只表示待审核，返回 draft_id/revision/status/source_images，不返回正式题目 UID。`create_question_workflow` 可以同时提交题目草稿、难度、问题提案、错因记录、问题附件、已有标记、复习计划和展示板后续动作；reflection.content_md 可直接复用草稿 cause 或 cause_statement。工具返回包含 workflow_id、status、artifacts、applied_steps、pending_steps、next_actions 和 errors 的统一回执及联合预览；审核者可修订新问题和错因，勾选要执行的整理动作。批准后由服务端完成草稿到 question_id 的转换和问题关联。get_mcp_operation 保留审核状态，统一工作流回执位于 result。将草稿交用户在审核中心核对后入库，不能声称已进入正式题库。相同操作发生响应丢失时沿用原 request_id 和内容重试；内容改动或独立新题使用新编号。修改已建草稿用 get_draft → update_draft，不通过换编号重复建草稿绕过人工保护。
+create_draft 成功只表示待审核，返回 draft_id/revision/status/source_images，不返回正式题目 UID。`create_question_workflow` 可以同时提交题目草稿、难度、问题提案、错因记录、问题附件、已有标记、复习计划后续动作；reflection.content_md 可直接复用草稿 cause 或 cause_statement。工具返回包含 workflow_id、status、artifacts、applied_steps、pending_steps、next_actions 和 errors 的统一回执及联合预览；审核者可修订新问题和错因，勾选要执行的整理动作。批准后由服务端完成草稿到 question_id 的转换和问题关联。get_mcp_operation 保留审核状态，统一工作流回执位于 result。将草稿交用户在审核中心核对后入库，不能声称已进入正式题库。相同操作发生响应丢失时沿用原 request_id 和内容重试；内容改动或独立新题使用新编号。修改已建草稿用 get_draft → update_draft，不通过换编号重复建草稿绕过人工保护。
 
 ### 最小录题示例
 
@@ -222,24 +220,11 @@ update_draft 需同时 omrs:read/draft:update；expected_revision 和 request_id
 
 MCP 错因修改及清空均需 cause_statement，实际改变后保存 client_asserted；原草稿 source_channel/原来源身份保留，last_mcp_edit 单独记录本次密钥和请求身份。草稿补丁与 mcp_patch_requests 幂等回执同一 SQLite 事务；相同请求优先复用回执，内容不同为 request_conflict，新请求旧版本为 revision_conflict，已结束为 state_conflict。返回前复查权限，失败事务不部分写入。
 
-## 11. 展示板读取与版本
+## 11. 归档兼容
 
-list_boards 默认 50/最多 100，返回分页板摘要及完整文件夹/catalog_revision。get_board 同上分页题目引用，含 revision、catalog_revision、版式与纸面摘要。boards v4 首次实际写入升级，旧文件读取不落盘；每板和目录单调版本、MCP 回执保留在同一原子 JSON 中。
+展示板工具与对应权限已从工具发现及调用中移除。旧 Key 存储中的 board:write、board:delete 权限读取时忽略，其余有效授权继续使用。旧纯展示板待办启动时取消，已有回执和历史保留。get_mcp_operation 继续用于查询当前密钥的审核操作。
 
-## 12. 展示板管理与网页确认
-
-展示板管理工具分 board:write 和 board:delete，均同时需要 omrs:read；草稿修订同需读权限。新增写权限默认不勾选，旧密钥不增权。设置页可编辑有效密钥权限，本机 mcp-key update --id KEY --scope SCOPE 可重复指定；已到期或吊销不可复活。
-
-写工具必须带 request_id，板写检查 expected_revision；创建、复制、移动、删除、改名和文件夹操作还检查 expected_catalog_revision。局部补丁的白名单、数值边界、完整排序和批量实际变更见 AI/board.md。变更与幂等回执同次 boards.json 原子写入。
-
-删除板/文件夹、清空非空板、实际重置纸面记录均先返回 pending_confirmation、影响预览、operation_id 和网页链接。统一ai_review.db保存完整请求并作为唯一审批权威，旧MCP确认库只提供历史兼容；网页确认时重查密钥、权限、板和目录版本及影响范围。解除版式锁定不能绕过实际纸面重置确认；普通引用增删和排序保留纸面。get_mcp_operation只查本人操作，没有模型确认工具，查询不执行业务重放。
-
---web-public-url 指定主 Web HTTP/HTTPS 来源（不含路径、查询或凭据）；默认实际 Web 回环端口。确认链接指向该来源的 /#/ai-review?operation=编号，旧history确认链接兼容跳转中心，PIN登录保留hash。MCP凭据仍不可调用任何Web管理端点。
-
-## 13. 展示板安全导出
-
-export_board 需要omrs:read与request_id，支持all/new，可选expected_revision防止导错板版本。原子保存不可变自包含HTML，24小时内返回Web登录下载链接，不返回HTML/Base64，不记录已打印。详细存储恢复及附件边界见AI/export.md。
-
+--web-public-url 指定主 Web HTTP/HTTPS 来源（不含路径、查询或凭据）；确认链接指向该来源的 /#/ai-review?operation=编号，PIN 登录保留 hash。
 
 ## 14. 正式复习调度
 
@@ -275,7 +260,7 @@ note 管理 `# 备注` 下的 `## 补充备注`，保留旧裸文本、未知子
 
 新增search_problems、get_problem、get_reflections和七个正式写工具（名称与动作见`AI/problems.md`），分页返回总数与游标。查询须omrs:read和problem:read，写须额外problem:write；设置页可显式授权，旧Key保持原scope。正式写全部先送统一审核，返回待审operation_id与确认地址，不声称已完成；批准后再次鉴权、CAS校验并保存原生回执。附件接受base64受管内容，不抓取外链。
 
-`tests/test_mcp_board.py`核对57个工具、只读25与问题只读28项，验证实时扩降权及隐藏调用拒绝。
+`tests/test_mcp_review_sessions.py`核对41个工具、只读22项，验证实时扩降权及隐藏调用拒绝。
 
 ## 首页提醒素材
 

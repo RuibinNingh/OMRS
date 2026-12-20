@@ -2,9 +2,9 @@
 
 > **速查**
 > - 职责：MCP 写入幂等回执、网页确认与导出快照的持久化和恢复
-> - 入口：`omrs/ai_review.py`、`omrs/mcp_operations.py`、`omrs/question_update.py`、`omrs/reports.py`、`omrs/draft_write.py`、`omrs/boards.py`、`omrs/mcp_exports.py`
+> - 入口：`omrs/ai_review.py`、`omrs/mcp_operations.py`、`omrs/question_update.py`、`omrs/reports.py`、`omrs/draft_write.py`
 > - 不变量：技术存储不进入学习 Ledger；回执绑定密钥、工具和请求编号；不保存密钥明文
-> - 必跑测试：`python3 -m unittest discover -s tests -p 'test_mcp*.py' -q`、`python3 tests/e2e/mcp_expansion.py`
+> - 必跑测试：`python3 -m unittest discover -s tests -p 'test_mcp*.py' -q`、`python3 tests/e2e/question_workflow.py`
 > - 相关：`AI/data.md`、`AI/mcp.md`、`AI/runtime.md`、`AI/export.md`
 
 ## 报告回执
@@ -19,9 +19,9 @@
 
 草稿库的 `mcp_patch_requests` 保存请求/内容摘要、draft_id、编辑身份、原结果及时间。补丁和回执同事务提交；草稿的 `last_mcp_edit_json` 与原 `source_channel/source_key_id` 独立，修订不改原来源。相同请求返回原结果，人工保护导致的整次未写入也有回执。
 
-## 展示板版本与回执
+## 归档回执
 
-`boards.json` 的 v4 顶层包含 `catalog_revision` 和 `mcp_receipts`，每板包含 `revision`。旧文件读取只在内存规范化，首次实际写入迁移。共享领域锁保护版本检查与读改写；回执随板变更同次原子 JSON 替换，后续 Web 写入继续保留回执。纸面历史属于展示板存储，不进入 Ledger；引用与纸面字段见 `AI/data/storage.md` §4。
+旧 `boards.json` 仅按稳定请求身份核对已提交的原生回执。启动先核实已有结果，再取消未结束的展示板审批（feature_archived）。旧联合录题的展示板整理动作如无原生回执则记为跳过，继续正常入库、标签和复习动作。
 
 ## 网页确认库
 
@@ -31,11 +31,7 @@ MCP 待审提案长期保留，expires_at=null；已有统一审核库中仍待�
 
 旧 `/api/mcp/operations/decide` 兼容入口接受可选 expected_revision。未提供版本只允许第 1 版，人工修订后缺少版本或版本过时返回 revision_conflict，不能让旧页面批准未看过的提案。审核中心始终显式提交当前版本。
 
-## 导出快照
-
-`错题/.omrs/mcp_exports.db` 是 0600/WAL SQLite。`exports` 保存请求摘要、稳定 export_id/key_id/board_id、revision、范围、创建/过期时间、大小、SHA 和安全文件名；`contents` 保存完整 HTML 恢复副本。`错题/.omrs/mcp_exports/` 是 0700 目录，快照文件权限为 0600。
-
-元数据与 HTML 恢复副本先同事务提交，再原子落文件。重试或下载可从恢复副本重建原字节，不按已变板重建。24 小时后在下一次导出或下载访问时清理文件和恢复副本，保留幂等墓碑，旧编号不能重新生成；读取边界与下载见 `AI/export.md`。
+旧 MCP 导出快照数据库和文件随 Vault 保留，下载入口已经移除。
 
 ## 备份与恢复边界
 

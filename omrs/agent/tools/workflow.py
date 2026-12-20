@@ -6,7 +6,7 @@ def _run(_ctx, _args):
 
 SPECS = [
     ("create_question_workflow", "confirm",
-     "一次提交题目草稿和问题关联。可带错因、问题附件、标记、复习计划与展示板选项，送到审核中心核对。",
+     "一次提交题目草稿和问题关联。可带错因、问题附件、标记与复习计划选项，送到审核中心核对。",
      {"type": "object", "required": ["subject", "category", "blocks"], "additionalProperties": False,
       "properties": {
           "subject": {"type": "string", "minLength": 1},
@@ -21,7 +21,7 @@ SPECS = [
           "problem": {"type": "object", "description": "existing_problem_id 或 new_problem（含 title）。"},
           "reflection": {"type": "object", "description": "content_md、occurred_at、recurrence_of。"},
           "problem_asset": {"type": "object", "description": "image（IMG-n）或 svg。"},
-          "post_actions": {"type": "object", "description": "labels、review、board。"},
+          "post_actions": {"type": "object", "description": "labels、review。"},
       }},
      _run)
 ]

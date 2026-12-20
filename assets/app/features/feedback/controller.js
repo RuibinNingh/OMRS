@@ -7,7 +7,7 @@ import { editQuestion, invalidateQuestions, mountQuestionStage, mountReflections
 import { reloadData } from '../../domain/data.js';
 import {
   listSessions, activeSessionId, setActiveSessionId, findSession,
-  refreshSessions, items as domItems, saveLabels, openLabelPicker, boardQuickAdd,
+  refreshSessions, items as domItems, saveLabels, openLabelPicker,
   copyText, setEntrySkipped, completeSession, completionHint, entryFeedbackState, sessionEntryKey,
 } from '../../domain/sessions.js';
 import * as S from './state.js';
@@ -185,10 +185,6 @@ export function createFeedbackController(root, ctx, services = {}) {
       const c = contextNow();
       const item = c && c.row.uid ? questionItem(c.row.question_id || c.row.uid, io.domItems()) : null;
       if (item) openLabelPicker(item, el);
-    },
-    board(el, shift) {
-      const c = contextNow();
-      if (c?.row?.uid) boardQuickAdd(c.row, { anchor: el, direct: !!shift });
     },
     edit() { const c = contextNow(); if (c?.row?.uid) editQuestion(c.row); },
     toggleImport() { s.importOpen = !s.importOpen; paint(); },

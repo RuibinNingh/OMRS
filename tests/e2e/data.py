@@ -4,7 +4,7 @@
 
 自建 fixture Vault（full 档）与隔离实例，不碰真实数据。覆盖：首屏（四个核心指标与 /api/analytics 一致、分区图表齐全、标题无 emoji、
 旧 loadAnalytics / renderDataCharts 全局已不存在）；「刷新」与统计快照变化时重拉；导出复盘报告（下载 .md、失败原因显示在页首）；
-屡练不熟「查看」开题目弹窗、「加入展示板」开选板浮层；首次加载失败与「重试」；手机（概览两列、表格降级为卡片、无横向溢出）；
+屡练不熟「查看」开题目弹窗；首次加载失败与「重试」；手机（概览两列、表格降级为卡片、无横向溢出）；
 桌面 / 手机 × 浅 / 深审计（字号 ≤6 种且不小于 12px、可点目标桌面 ≥28 / 手机 ≥40、除 KaTeX 外无行内样式、无横向溢出）。
 """
 import importlib.util
@@ -203,8 +203,7 @@ def run_main(page, base, port, results):
     ev("closeModal()")
     check("屡练不熟「查看」打开题目弹窗", ok, uid)
     wait(page, "() => !document.querySelector('dialog[open]:not(.is-closing)')")
-    page.click('[data-key="struggling"] [data-action="data.board"]')
-    check("「加入展示板」打开选板浮层", wait(page, "() => [...document.querySelectorAll('[class*=\"picker\"]')].some(e => e.offsetParent)"))
+    check("数据复盘已移除展示板操作", page.locator('[data-action="data.board"]').count() == 0)
     page.keyboard.press("Escape")
 
 

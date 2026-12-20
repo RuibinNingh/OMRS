@@ -42,6 +42,7 @@ TITLES = {
     'move_board': '移动展示板', 'get_mcp_operation': '查询网页确认状态', 'export_board': '导出展示板快照',
 }
 ERRORS = {
+    "feature_archived": "展示板功能已归档。",
     'export_expired': '导出快照已到期，请重新生成。', 'export_too_large': '导出快照超过64 MiB限制。',
     "revision_conflict": "目标版本已变化，请重新读取。",
     "state_conflict": "目标已结束，不能执行此操作。",
@@ -197,10 +198,10 @@ def finish(vault, seq, duration_ms, result=None, error_code=""):
         db.commit()
 
 
-OPERATION_STATUSES = ('pending_confirmation', 'applying', 'applied', 'rejected', 'expired', 'conflict')
+OPERATION_STATUSES = ('pending_confirmation', 'applying', 'applied', 'rejected', 'expired', 'conflict', 'cancelled')
 OPERATION_LABELS = {'pending_confirmation': '等待网页确认，尚未变更', 'applying': '已确认，正在执行',
                     'applied': '变更已应用', 'rejected': '用户已拒绝，未应用',
-                    'expired': '确认已到期，未应用', 'conflict': '确认条件已变化，未应用'}
+                    'cancelled': '操作已取消', 'expired': '确认已到期，未应用', 'conflict': '确认条件已变化，未应用'}
 
 
 @storage

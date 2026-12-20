@@ -109,7 +109,7 @@ export const SECTIONS_A = [
     cell('默认（标题 · 操作 · 页脚）', card({ title: '今日复习', subtitle: '12 道待复习 · 预计 18 分钟', actions: button({ label: '更多', icon: 'more-h', iconOnly: true, variant: 'ghost', size: 'sm' }), body: '先做逾期最久的 3 道，再做新题。', footer: button({ label: '开始复习', variant: 'primary', size: 'sm' }) })),
     cell('可交互：悬停 · 焦点', stack(card({ title: '悬停', body: '整卡可点', interactive: true, state: 'hover' }), card({ title: '键盘焦点', body: '整卡可点', interactive: true, state: 'focus' }))),
     cell('加载中（骨架）', card({ title: '行动推荐', body: skeleton({ lines: 3 }) })),
-    cell('空', card({ title: '展示板', body: empty({ icon: 'bookmark', title: '还没有展示板', hint: '在题库里选题后点「加入展示板」。', compact: true }) })),
+    cell('空', card({ title: '题目库', body: empty({ icon: 'bookmark', title: '还没有题目', hint: '在录入页添加第一道题。', compact: true }) })),
     cell('长标题溢出 · 扁平', card({ title: LONG, subtitle: LONG, body: LONG, flat: true })),
   ] },
   { id: 'stat', title: '统计 Stat', desc: '标签 12 · 数值 28 · 变化量 12，数字等宽；display 40 全站只给仪表盘首屏一处。', cells: [

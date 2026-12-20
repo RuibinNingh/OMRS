@@ -335,18 +335,5 @@ class ReviveExportTests(unittest.TestCase):
         # 错因只在反馈区输出
         self.assertEqual(source.count('noteBlock("错因"'), 1)
 
-    def test_board_export_carries_notes_to_the_answer_page(self):
-        vault, uid = self._vault_with_notes()
-        with vault:
-            from omrs import boards
-            board = boards.create_board(vault.name, "测试板", [uid])
-            board_id = board["id"] if isinstance(board, dict) else board
-            data = exporting.build_board_export_data(
-                vault.name, board_id, include_answers=True,
-            )
-            self.assertNotIn("错因", data["questions"][0]["notes"])
-            self.assertIn("错因", data["answers"][0]["notes"])
-
-
 if __name__ == "__main__":
     unittest.main()

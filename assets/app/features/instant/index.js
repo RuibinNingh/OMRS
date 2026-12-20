@@ -258,7 +258,7 @@ export function createInstantController(root, ctx, services = {}) {
     dispose() { tools?.dispose(); readScope?.abort(); alive = false; loadToken += 1; clearTimeout(slow); },
   };
   tools = createPracticeTools(root, s, ctx, { paint, env, persist });
-  return Object.assign(api, Object.fromEntries(['settings', 'focus', 'layoutMenu', 'queue', 'queueFilter', 'reflection', 'details', 'labels', 'board', 'tools'].map(name => [name, tools[name]])));
+  return Object.assign(api, Object.fromEntries(['settings', 'focus', 'layoutMenu', 'queue', 'queueFilter', 'reflection', 'details', 'labels', 'tools'].map(name => [name, tools[name]])));
 }
 
 const onButton = event => !!event.target?.closest?.('button, a[href], [role="button"], summary');
@@ -303,7 +303,6 @@ export const page = {
     reflection: () => ctl?.reflection(),
     edit: () => ctl?.edit(),
     labels: ({ el }) => ctl?.labels(el),
-    board: ({ el, event }) => ctl?.board(el, event.shiftKey),
     tools: ({ el }) => ctl?.tools(el),
     toggleAnswer: () => ctl?.toggleAnswer(),
     go: ({ arg }) => ctl?.go(arg),

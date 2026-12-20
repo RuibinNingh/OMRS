@@ -5,7 +5,6 @@ import { openMenu, closeMenu } from '../../ui/menu.js';
 import { openDrawer } from '../../ui/drawer.js';
 import { viewQ, editQuestion } from '../../domain/question/index.js';
 import { questionItem } from '../../domain/question/ref.js';
-import { boardQuickAdd, boardPickerClose } from '../../domain/board/index.js';
 import { openLabelPicker, closePicker as closeLabelPicker } from '../../domain/labels/index.js';
 import * as S from './state.js';
 import { queueView } from './view.js';
@@ -69,7 +68,6 @@ export function createPracticeTools(root, s, ctx, { paint, env, persist }) {
     },
     edit() { const item = current(); if (item?.uid) void editQuestion(item); },
     labels(el) { const item = current(); if (item?.uid) openLabelPicker(item, el || anchor('tools')); },
-    board(el, direct = false) { const item = current(); if (item?.uid) boardQuickAdd(item, { anchor: el || anchor('tools'), direct }); },
     async tools(el) {
       const item = current();
       if (!item?.uid) return;
@@ -79,7 +77,6 @@ export function createPracticeTools(root, s, ctx, { paint, env, persist }) {
         { value: 'details', label: '查看详情', icon: 'eye' },
         { value: 'edit', label: '编辑 Markdown', icon: 'edit' },
         { value: 'labels', label: '编辑标记', icon: 'tag' },
-        { value: 'board', label: '加入展示板', icon: 'plus' },
         { divider: true },
         { value: 'library', label: '在题库定位', icon: 'external' },
         { value: 'reset', label: '重置本题判定', icon: 'undo', disabled: s.submitting || !!row?.submitted || !S.isJudged(row) },
@@ -94,7 +91,7 @@ export function createPracticeTools(root, s, ctx, { paint, env, persist }) {
     },
     dispose() {
       alive = false; menuVersion += 1;
-      closeMenu(); boardPickerClose(); closeLabelPicker(); releaseKeys?.(); releaseKeys = null;
+      closeMenu(); closeLabelPicker(); releaseKeys?.(); releaseKeys = null;
       closeQueue(); wide?.removeEventListener('change', resized);
       s.focused = false; s.menu = '';
     },

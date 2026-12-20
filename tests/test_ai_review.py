@@ -416,18 +416,17 @@ class AiReviewTests(unittest.TestCase):
         self.assertEqual(recovered['status'], 'partial')
         self.assertTrue(recovered['history_incomplete'])
 
-    def test_approved_or_applying_without_native_receipt_is_interrupted(self):
-        for status in ('approved', 'applying'):
-            row = self.operation('delete_board', 'mcp', {'board_id': 'missing'}, actor={'key_id': 'missing'})
+    def test_archived_board_approvals_cancel_without_replaying(self):
+        operations = []
+        for status in ('pending_confirmation', 'approved', 'applying'):
+            row = self.operation('delete_board', 'mcp', {'board_id': status}, actor={'key_id': 'missing'})
+            operations.append(row['operation_id'])
             review.set_state(self.vault, row['operation_id'], status)
-            with mock.patch('omrs.mcp_operations.review_decide', side_effect=AssertionError('不得重放')):
-                review.initialize(self.vault)
-            self.assertEqual(review.get(self.vault, row['operation_id'])['status'], 'interrupted')
-        pending = self.operation('delete_board', 'mcp', {'board_id': 'missing'}, actor={'key_id': 'missing'})
-        review.initialize(self.vault)
-        kept = review.get(self.vault, pending['operation_id'])
-        self.assertEqual(kept['status'], 'pending_confirmation')
-        self.assertEqual(kept['expires_at'], pending['expires_at'])
+        with mock.patch('omrs.mcp_operations.review_decide', side_effect=AssertionError('不得重放')):
+            review.initialize(self.vault)
+        for operation_id in operations:
+            row = review.get(self.vault, operation_id)
+            self.assertEqual((row['status'], row['error_code']), ('cancelled', 'feature_archived'))
 
     def test_native_auto_receipt_failure_rolls_back_creation(self):
         row = self.auto_intent()

@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT/'tests'))
 from browser_runtime import launch_chromium, open_app
 from tests.test_question_svg import diagram
-from omrs import boards, exporting, question_svg
+from omrs import exporting, question_svg
 from omrs.ledger import blob_hash
 from omrs.mcp.keys import create_key
 from omrs.mcp.question_write import propose
@@ -161,14 +161,12 @@ def main():
                 check('AI读图通过实际Chromium转为可解码PNG', image_format == 'png' and rendered.width >= 1000)
                 derived = question_svg.for_model('data:'+question_svg.MIME+';base64,'+base64.b64encode(diagram('新图')).decode())
                 check('独立识别模型收到PNG派生图', derived.startswith('data:image/png;base64,'))
-                board = boards.create_board(vault, '静态配图验收', [created['uid']])
                 offline = context.new_page()
                 network = []
                 offline.route('http://**/*', lambda route: (network.append(route.request.url), route.abort()))
                 offline.route('https://**/*', lambda route: (network.append(route.request.url), route.abort()))
-                for variant in ('a4', 'screen', 'board'):
-                    raw = (exporting.export_board_html(vault, board['id'], include_answers=True) if variant == 'board'
-                           else exporting.export_schedule_html(vault, [created['uid']], include_answers=True, variant=variant)[0])
+                for variant in ('a4', 'screen'):
+                    raw = exporting.export_schedule_html(vault, [created['uid']], include_answers=True, variant=variant)[0]
                     output = shots/(variant+'.html')
                     output.write_bytes(raw)
                     offline.goto(output.as_uri())
@@ -193,23 +191,6 @@ def main():
                         check(f'{variant}实际生成PDF', pdf.startswith(b'%PDF') and len(pdf) > 5000)
                     offline.screenshot(path=str(shots/(variant+'.png')), full_page=True)
                 check('所有离线导出不发出网络请求', not network, network)
-                boards.update_board(vault, board['id'], print={'note_ratio': .55})
-                # 用接近字号下限的图验证过窄栏拒绝，已有题面不变。
-                from omrs.creation import create_question
-                narrow = create_question(vault, '物理', '配图验收', 5, question_text='窄栏试验',
-                    question_images=['data:'+question_svg.MIME+';base64,'+base64.b64encode(diagram(size=11.4)).decode()])
-                thin = boards.create_board(vault, '窄栏', [narrow['uid']])
-                boards.update_board(vault, thin['id'], print={'note_ratio': .55})
-                output = shots/'narrow.html'
-                output.write_bytes(exporting.export_board_html(vault, thin['id']))
-                offline.goto(output.as_uri())
-                offline.wait_for_function("document.documentElement.dataset.omrsLayoutReady === 'error'")
-                check('过窄栏明确报错并禁止打印与纸面记录', offline.locator('#btnPrint').is_disabled()
-                      and offline.evaluate('window.OMRS_LAYOUT === null') and '过小' in offline.locator('#stage').inner_text())
-                offline.evaluate("window.postMessage({type:'omrs-board-relayout',print:{note_ratio:.3}}, '*')")
-                offline.wait_for_function("document.documentElement.dataset.omrsLayoutReady === '1'")
-                check('修正栏宽后可重新排版与打印', not offline.locator('#btnPrint').is_disabled()
-                      and offline.evaluate('!!window.OMRS_LAYOUT'))
                 check('页面无未捕获脚本错误', not errors, errors)
                 context.close()
                 browser.close()

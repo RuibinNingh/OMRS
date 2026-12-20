@@ -469,7 +469,7 @@ def _build_export_data(vault, session_id, questions, include_answers, question_g
                 "category": question.get("category", ""),
                 "difficulty": question.get("difficulty", "?"),
                 "tags": question.get("tags", ""),
-                "labels": _board_label_objects(question.get("labels", []), label_colors),
+                "labels": _print_label_objects(question.get("labels", []), label_colors),
                 "blocks": _text_to_blocks(vault, question.get("question", "") or "(无题目内容)"),
                 "notes": question_notes,
                 "history": records if history["position"] == "question" else [],
@@ -711,16 +711,7 @@ def export_schedule_artifact(vault, uids=None, session_id="", export_format="a4"
     return data, session_id, filename, "text/html; charset=utf-8"
 
 
-# --------------------------------------------------------------------------
-# 展示板导出（左题右空 · 支持「只打印新增」）
-# --------------------------------------------------------------------------
-# 版面与分页全部交给浏览器端模板 board.js（与 A4 引擎同一套测量 / 切片思路）；
-# 这里只负责取题、分块、内联图片与颜色，并把版面设置与纸面记录一起交给浏览器。
-
-BOARD_TITLE = "错题集"
-
-
-def _board_label_ink(color):
+def _print_label_ink(color):
     """打印用文字色：同色相压暗到与 18% 淡底达到 WCAG AA 对比度（与 labels.js::lblInk 同算法）。"""
     try:
         value = str(color or "").lstrip("#")
@@ -760,14 +751,14 @@ def _board_label_ink(color):
         return "#475569"
 
 
-def _board_label_objects(labels, colors):
+def _print_label_objects(labels, colors):
     result = []
     for name in labels or []:
         name = str(name or "").strip()
         if not name:
             continue
         color = colors.get(name, "#64748b")
-        result.append({"name": name, "color": color, "ink": _board_label_ink(color)})
+        result.append({"name": name, "color": color, "ink": _print_label_ink(color)})
     return result
 
 
@@ -783,17 +774,6 @@ def _label_color_map(vault):
         return {}
 
 
-def _board_gap_lines(value, default_lines):
-    """一道题之后的留白行数（绝对值）；``None`` 继承传入的全局值。"""
-    from .boards import MAX_GAP_LINES
-    if value is None:
-        value = default_lines
-    try:
-        return max(0, min(MAX_GAP_LINES, int(value)))
-    except (TypeError, ValueError):
-        return max(0, min(MAX_GAP_LINES, int(default_lines or 0)))
-
-
 def _safe_question_path(vault, file_path):
     """把题目文件限制在错题目录内，拒绝绝对路径和 ``..`` 越界。"""
     root = os.path.abspath(questions_root(vault))
@@ -804,180 +784,3 @@ def _safe_question_path(vault, file_path):
     except ValueError:
         return None
     return candidate
-
-
-def _board_read_question(vault, item):
-    """读取展示板条目对应的题目文件，返回题面 / 答案分节；文件缺失返回 None。"""
-    from .boards import print_hash_for_content
-    file_path = str(item.get("file_path") or "")
-    if not file_path:
-        return None
-    path = _safe_question_path(vault, file_path)
-    if not path or not os.path.isfile(path):
-        return None
-    with open(path, "r", encoding="utf-8") as file:
-        content = file.read()
-    sections = split_sections(content)
-    meta = parse_yaml_frontmatter(content)
-    return {
-        "uid": item.get("uid", ""),
-        "question_id": item.get("question_id", ""),
-        "hash": print_hash_for_content(content),
-        "subject": meta.get("科目", item.get("subject", "")),
-        "category": extract_category(meta) or item.get("category", ""),
-        "difficulty": meta.get("难度", item.get("difficulty", "")),
-        "question": sections.get(QUESTION_SECTION, "").strip(),
-        "answer": sections.get(ANSWER_SECTION, "").strip(),
-        # 展示板此前完全丢掉备注；现按「关联进题面、错因进答案页」分派（见 build_board_export_data）
-        "notes": sections.get(NOTES_SECTION, "").strip(),
-        "labels": item.get("labels") or [],
-        # None = 继承板的全局留白；具体继承成几行由 build_board_export_data 按 settings 决定
-        # （仅新增模式下 settings 沿用纸面几何，所以不能直接用 get_board 算好的 effective 值）
-        "gap_lines": item.get("gap_lines"),
-    }
-
-
-class BoardExportUnavailable(RuntimeError):
-    """展示板当前没有可导出的内容，HTTP 层按业务输入错误返回。"""
-
-    status = 400
-
-
-def build_board_export_data(vault, board_id, mode="all", include_answers=None, overrides=None, image_loader=None, question_loader=None):
-    """组装展示板导出数据（不做分页，分页在浏览器完成）。
-
-    mode="all"  整板从头排版；
-    mode="new"  只排尚未进入纸面记录的题目，版面沿用纸面记录里的几何，
-                并把 cursor / pages 交给浏览器，让新题接在原纸空白处。
-    """
-    from .boards import board_items_for_export, normalize_print
-
-    mode = "new" if str(mode or "").lower() == "new" else "all"
-    board, items = board_items_for_export(vault, board_id, mode)
-    printed = board.get("printed") or {}
-    has_paper = int(printed.get("pages", 0) or 0) > 0
-    if mode == "new" and not has_paper:
-        raise BoardExportUnavailable("这个展示板还没有纸面记录，请先「打印全部」并标记为已打印")
-    settings = normalize_print({**board.get("print", {}), **(overrides or {})})
-    if mode == "new" and has_paper:
-        # 纸面几何以已打印的纸为准（栏宽、题间距），其余显示项跟随当前设置
-        paper = normalize_print(printed.get("print") or {})
-        for key in ("note_ratio", "gap_lines"):
-            settings[key] = paper[key]
-    if include_answers is not None:
-        settings["answers"] = "append" if include_answers else "none"
-
-    questions = []
-    for item in items:
-        question = question_loader(item) if question_loader else _board_read_question(vault, item)
-        if question:
-            questions.append(question)
-    if not questions:
-        if mode == "new":
-            raise BoardExportUnavailable("没有新增题目需要打印")
-        raise BoardExportUnavailable("展示板没有可导出的题目")
-
-    colors = _label_color_map(vault)
-    start_index = (len(printed.get("items") or []) + 1) if mode == "new" else 1
-    today = datetime.date.today().isoformat()
-    data = {
-        "meta": {
-            "kind": "board",
-            "board_id": str(board.get("id") or board_id),
-            "board_name": board.get("name", ""),
-            "title": BOARD_TITLE,
-            "generated": today,
-            "mode": mode,
-            "print": settings,
-            "question_count": len(questions),
-            "index_start": start_index,
-            "printed": {
-                "pages": int(printed.get("pages", 0) or 0),
-                "cursor": dict(printed.get("cursor") or {}),
-                "answer_pages": list(printed.get("answer_pages") or []),
-                "count": len(printed.get("items") or []),
-            } if mode == "new" else None,
-        },
-        "questions": [],
-        "answers": [],
-    }
-    for offset, question in enumerate(questions):
-        notes = _parse_notes_subsections(question.get("notes", "")) or {}
-        data["questions"].append({
-            "idx": start_index + offset,
-            "uid": question["uid"],
-            "question_id": question["question_id"],
-            "hash": question["hash"],
-            "subject": question.get("subject", ""),
-            "category": question.get("category", ""),
-            "difficulty": question.get("difficulty", ""),
-            "labels": _board_label_objects(question.get("labels", []) if settings["show_labels"] else [], colors),
-            "blocks": _text_to_blocks(vault, question.get("question", "") or "(无题目内容)",
-                                      (lambda name: image_loader(question['uid'], name)) if image_loader else None),
-            "gap_lines": _board_gap_lines(question.get("gap_lines"), settings["gap_lines"]),
-            # 题面栏只放「关联」，错因留到答案页（与 A4 / 屏幕版一致）
-            "notes": {"关联": notes["关联"]} if notes.get("关联") else {},
-        })
-    if settings["answers"] == "append":
-        for offset, question in enumerate(questions):
-            notes = _parse_notes_subsections(question.get("notes", "")) or {}
-            data["answers"].append({
-                "idx": start_index + offset,
-                "uid": question["uid"],
-                "blocks": _text_to_blocks(vault, question.get("answer", "").strip(),
-                                          (lambda name: image_loader(question['uid'], name)) if image_loader else None),
-                "notes": {"错因": notes["错因"]} if notes.get("错因") else {},
-            })
-    return data
-
-
-_BOARD_BODY = """<div id="bar">
-  <strong>OMRS · 错题集打印版</strong>
-  <button id="btnPrint" disabled>打印 / 导出 PDF</button>
-  <button id="btnDone" class="secondary" title="打印完成后回主程序记录纸面状态">✓ 已打印，记录纸面</button>
-  <label><input type="checkbox" id="btnDebug"> 显示切口</label>
-  <span class="stat" id="stat">排版中…</span>
-</div>
-<div id="notice"></div>
-<div id="stage"></div>"""
-
-
-def _build_board_html(data):
-    css = _read_template("board.css")
-    js = _read_template("board.js")
-    katex_css, katex_js = _read_katex_bundle()
-    data_json = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    mode = data.get("meta", {}).get("mode", "all")
-    body = _BOARD_BODY
-    if data.get('meta', {}).get('record_paper') is False:
-        body = re.sub(r'  <button id="btnDone"[^>]*>.*?</button>\n', '', body)
-    return (
-        "<!DOCTYPE html>\n"
-        '<html lang="zh-CN">\n<head>\n'
-        '<meta charset="UTF-8">\n'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f'<meta name="omrs-board-mode" content="{mode}">\n'
-        f"<title>{BOARD_TITLE}</title>\n"
-        f"<style>\n{katex_css}\n</style>\n"
-        f"<style>\n{css}\n</style>\n"
-        "</head>\n<body>\n"
-        f"{body}\n"
-        f"<script>\n{katex_js}\n</script>\n"
-        f"<script>window.OMRS_DATA = {data_json};</script>\n"
-        f'<script type="module">\n{_inline_markdown_module()}\n{js}\n</script>\n'
-        "</body>\n</html>\n"
-    )
-
-
-def export_board_html(vault, board_id, mode="all", include_answers=None, overrides=None):
-    """导出展示板为自包含 HTML（bytes）。分页、切片、纸面续排均由浏览器完成。"""
-    with lease(vault), write_lock():
-        data = build_board_export_data(vault, board_id, mode=mode, include_answers=include_answers, overrides=overrides)
-    return _build_board_html(data).encode("utf-8")
-
-
-def board_export_filename(board, mode="all"):
-    """下载文件名；Content-Disposition 里另有 ASCII 兜底，这里保留中文板名。"""
-    name = str((board or {}).get("name") or (board or {}).get("id") or "board")
-    suffix = "-新增" if mode == "new" else ""
-    return f"OMRS-BD-{name}{suffix}-错题集.html"

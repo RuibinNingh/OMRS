@@ -136,28 +136,10 @@ def main():
                           and '复用编号替代题面' not in page.locator('#modal .qv').inner_text())
                     page.locator('#modal [data-dialog-cancel]').click()
 
-                    catalog = api(base, '/api/boards')
-                    board = api(base, '/api/board/create', {"name": "同UID身份隔离", "question_refs": [{"question_id": question["question_id"]}],
-                                "expected_catalog_revision": catalog["catalog_revision"]})["board"]
                     api(base, '/api/question/delete', {"question_id": question["question_id"]})
                     reused = api(base, '/api/create', {"subject": "数学", "category": "代数", "difficulty": 5,
                                                       "question_text": "复用UID的新题面", "answer_text": "新答案"})
-                    board = api(base, '/api/board/items/add', {"id": board["id"], "question_refs": [{"question_id": reused["question_id"]}],
-                                "expected_revision": board["revision"]})["board"]
-                    open_app(page, base, "board")
-                    page.locator(f'[data-action="board.open"][data-arg="{board["id"]}"]').click()
-                    page.locator(f'[data-board-key="{reused["question_id"]}"]').wait_for()
-                    row = page.locator(f'[data-board-key="{reused["question_id"]}"]')
-                    with page.expect_response(lambda response: '/api/board/update' in response.url and response.request.method == 'POST') as saving:
-                        row.locator('[data-action="board.gapStep"][data-arg$=":1"]').click()
-                    current = api(base, '/api/board?id=' + board["id"])["board"]
-                    old, new = current["items"]
-                    check("同UID旧归档与新题行独立，留白只写选中的稳定身份", reused["uid"] == question["uid"]
-                          and old["missing"] and old.get("gap_lines") is None and new["gap_lines"] == 3
-                          and page.locator('.brd-row').count() == 2)
-                    row.locator('.brd-row__uid').click()
-                    page.wait_for_function("() => document.querySelector('#bd-inspector .qv')?.textContent.includes('复用UID的新题面')")
-                    check("同UID新题详情展示自己的题面", page.locator('#bd-inspector [data-qv-host]').get_attribute('data-question-id') == reused["question_id"])
+                    check("删除后重用题号仍使用独立身份", reused["question_id"] != question["question_id"])
                     held = []
                     pattern = '**/api/question?question_id=' + question["question_id"]
                     page.route(pattern, lambda route: held.append(route))

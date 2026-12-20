@@ -2,7 +2,7 @@ import { questionItem } from './ref.js';
 /**
  * qview 的挂载与交互（从旧 assets/qview.js、questions.js 迁入）：题目详情缓存、挂载 / 失效重绘、工具按钮委托、题图缺失降级。
  *
- * - 详情缓存归本模块（P6 起）：旧画廊、展示板、导出读的 QUESTION_CACHE / QUESTION_PENDING 是过渡桥挂的只读全局，指向这里的对象。
+ * - 详情缓存归本模块（P6 起）：画廊和导出读的 QUESTION_CACHE / QUESTION_PENDING 是过渡桥挂的只读全局，指向这里的对象。
  * - 挂载点由 qvRender 标上 data-qv-mount，它同时是 qview 的尺寸容器（qview.css 的 `container: qv`），
  *   所以「窄了就单栏」由挂载点宽度决定，页面不用再各自补容器查询。
  * - 题目弹窗在 modal.js（ui/dialog 外壳），Markdown 编辑器在 editor.js；写操作在 ops.js。
@@ -15,7 +15,6 @@ import { qvHtml, qvOptions } from './view.js';
 import { editQuestion, suspendQuestion, resumeQuestion, deleteQuestion } from './ops.js';
 import { closeModal, bindModalKeys } from './modal.js';
 import { itemOf } from '../items.js';
-import { boardQuickAdd } from '../board/index.js';
 import { openLabelPicker } from '../labels/index.js';
 
 const cache = {};
@@ -154,7 +153,6 @@ function openInLibrary(uid) {
 
 const ACTIONS = {
   edit: uid => editQuestion(uid),
-  board: (uid, button, event) => boardQuickAdd(uid, { anchor: button, direct: event.shiftKey }),
   labels: (uid, button) => openLabelPicker(uid, button),
   suspend: uid => suspendQuestion(uid),
   resume: uid => resumeQuestion(uid),

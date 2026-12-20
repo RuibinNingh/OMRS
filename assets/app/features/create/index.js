@@ -87,6 +87,5 @@ export const page = {
     openLabels: ({ el }) => quick.openLabels(el),
     reset: () => quick.reset(),
     submit: () => quick.submit(),
-    boardAdd: ({ el, event }) => quick.boardAdd(el, event?.shiftKey),
   },
 };

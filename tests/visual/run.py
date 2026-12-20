@@ -1,6 +1,6 @@
 """前后截图对比 + 运行时审计：同一份 fixture 分别喂给「基线提交」和「当前工作区」，逐页截图、做像素差分。
 
-    python3 tests/visual/run.py --ref HEAD --out /tmp/omrs-visual        # 前后对比（默认 13 页 × 浅/深 × 桌面/手机）
+    python3 tests/visual/run.py --ref HEAD --out /tmp/omrs-visual        # 前后对比（默认 12 页 × 浅/深 × 桌面/手机）
     python3 tests/visual/run.py --audit-only --out /tmp/omrs-audit       # 只审计当前工作区，不做对比
     python3 tests/visual/run.py --ref HEAD --pages instant,feedback --themes dark --viewports mobile
 
@@ -25,7 +25,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 from browser_runtime import launch_chromium
 
-PAGES = ["dashboard", "data", "questions", "board", "catalog", "schedule", "instant",
+PAGES = ["dashboard", "data", "questions", "catalog", "schedule", "instant",
          "feedback", "create", "history", "reports", "settings", "zuoyebang"]
 VIEWPORTS = {"desktop": {"width": 1440, "height": 900}, "mobile": {"width": 390, "height": 844}}
 STILL_CSS = "*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}"

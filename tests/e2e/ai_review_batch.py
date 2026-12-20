@@ -47,9 +47,7 @@ def seed(vault):
     blocks[0].update(box={'x': .05, 'y': .1, 'w': .8, 'h': .7}, box_origin='manual')
     ready = drafts.update_draft(vault, ready['id'], ready['revision'], {}, blocks, [image['sha256']])
     crop = drafts.create_draft(vault, body, origin('crop'))
-    danger = ai_review.create(vault, 'mcp', 'delete_board', 'batch-board', {}, pending=True,
-                             preview={'impact': {'boards': [{'name': '待删示例板', 'deleted': True, 'paper_reset': True}]}}, actor={'key_id': key['key_id']})
-    return first, same, stale, ready, crop, danger, questions
+    return first, same, stale, ready, crop, questions
 
 
 def main():
@@ -63,7 +61,7 @@ def main():
             raise AssertionError(f'{label}: {detail}')
     with tempfile.TemporaryDirectory(prefix='omrs-review-batch-') as vault:
         subprocess.run([sys.executable, str(ROOT / 'tests/fixtures/make_vault.py'), '--out', vault, '--profile', 'empty'], check=True, stdout=subprocess.DEVNULL)
-        first, same, stale, ready, crop, danger, questions = seed(vault)
+        first, same, stale, ready, crop, questions = seed(vault)
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]
         env = {k: v for k, v in os.environ.items() if k not in ('OMRS_SYSTEMD_SERVICE', 'OMRS_BOXDETECT_CONTROL')}
@@ -85,18 +83,7 @@ def main():
                 check('单项按钮按正式改题动作命名', page.locator('[data-action="ai-review.approve"]').inner_text() == '同意修改')
                 check('队列摘要包含真实题号', questions[0]['uid'] in page.locator(f'.arv-row[data-arg="{first["id"]}"]').inner_text())
                 page.locator('[data-change="ai-review.batchLoaded"]').check()
-                check('全选不包含破坏性操作和待框选草稿', not page.locator(f'[data-change="ai-review.batchToggle"][data-arg="{danger["operation_id"]}"]').is_checked()
-                      and page.locator(f'[data-change="ai-review.batchToggle"][data-arg="{crop["id"]}"]').is_disabled())
-                page.locator('[data-action="ai-review.batchClear"]').click()
-                page.locator(f'[data-change="ai-review.batchToggle"][data-arg="{danger["operation_id"]}"]').check()
-                page.locator('[data-action="ai-review.batchPrepare"]').click()
-                page.locator('[data-action="ai-review.batchRun"]').wait_for()
-                check('破坏性操作必须另行确认后果', page.locator('[data-action="ai-review.batchRun"]').is_disabled())
-                page.locator('.arv-batch-entry summary').click()
-                check('批量确认展示具体删除板与纸面后果', '待删示例板' in page.locator('.arv-batch-entry').inner_text() and '清除纸面记录' in page.locator('.arv-batch-entry').inner_text())
-                page.locator('[data-change="ai-review.batchAcknowledge"]').check()
-                check('核对后果后才开放批量同意', page.locator('[data-action="ai-review.batchRun"]').is_enabled())
-                page.locator('[data-action="ai-review.batchCancel"]').click()
+                check('全选跳过待框选草稿', page.locator(f'[data-change="ai-review.batchToggle"][data-arg="{crop["id"]}"]').is_disabled())
                 page.locator('[data-action="ai-review.batchClear"]').click()
                 for item in (first, ready, same, stale):
                     page.locator(f'[data-change="ai-review.batchToggle"][data-arg="{item["id"]}"]').check()

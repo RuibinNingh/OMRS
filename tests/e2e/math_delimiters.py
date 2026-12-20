@@ -17,7 +17,6 @@ from browser_runtime import launch_chromium, open_app
 from tests.e2e.notes_markdown import write_image
 from test_mcp_protocol import MCPServerProcess, _session, _json_result
 from omrs import content_history, drafts, exporting
-from omrs.boards import create_board
 from omrs.creation import create_question
 from omrs.mcp.keys import create_key
 
@@ -116,13 +115,8 @@ def main():
                 page.keyboard.press('Escape')
             check('旧题预览保持原 Markdown 文件', content_history.read_question_file(server.vault, legacy_row) == original)
 
-            board = create_board(server.vault, '公式导出验收', [legacy_uid])
-            board_data = exporting.build_board_export_data(server.vault, board['id'], include_answers=True)
-            check('展示板导出数据包含完整美元公式', '$$' in json.dumps(board_data, ensure_ascii=False)
-                  and r'\[' not in json.dumps(board_data, ensure_ascii=False))
             exports = [(variant, exporting.export_schedule_html(server.vault, uids=[legacy_uid],
                         include_answers=True, variant=variant)[0]) for variant in ('a4', 'screen')]
-            exports.append(('board', exporting.export_board_html(server.vault, board['id'], include_answers=True)))
             for variant, payload in exports:
                 path = output / (variant + '.html')
                 path.write_bytes(payload)
@@ -130,9 +124,6 @@ def main():
                 if variant == 'a4':
                     page.wait_for_function('window.__OMRS_RESULT', timeout=30000)
                     check(variant + ' 离线排版无错误', not page.evaluate('window.__OMRS_RESULT.errors.length'))
-                elif variant == 'board':
-                    page.wait_for_function('document.documentElement.dataset.omrsLayoutReady === "1"', timeout=30000)
-                    check(variant + ' 离线排版可打印', page.locator('#btnPrint').is_enabled())
                 else:
                     page.locator('.reveal').click()
                 check(variant + ' 离线导出呈现所有公式', page.locator('.katex').count() >= 17

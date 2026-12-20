@@ -7,7 +7,7 @@ import { formatLedgerTime } from '../../domain/history.js';
 import { durationText, timeGroups } from './state.js';
 
 const LABELS = { success: '成功', failure: '失败', running: '进行中', interrupted: '已中断',
-  pending_confirmation: '待网页确认', applying: '执行中', applied: '已应用', rejected: '已拒绝', expired: '已到期', conflict: '冲突' };
+  pending_confirmation: '待网页确认', applying: '执行中', applied: '已应用', rejected: '已拒绝', expired: '已到期', conflict: '冲突', cancelled: '已取消' };
 const DRAFTS = { review: '待审核', pending: '待处理', cropping: '待框选', done: '已入库', discarded: '已丢弃', missing: '草稿不可用' };
 export const runtimeLabel = row => LABELS[row.status] || '未知状态';
 
@@ -42,7 +42,7 @@ export function runtimeTimeline(s, zone) {
 }
 
 export function runtimePanel(s, zone) {
-  if (s.operation) return html`<article class="hvw-panel-content"><h3 class="hvw-title">MCP 展示板操作</h3>${s.operationError ? status({ tone: 'danger', text: s.operationError }) : ''}${operationView(s.operation, s)}</article>`;
+  if (s.operation) return html`<article class="hvw-panel-content"><h3 class="hvw-title">MCP 审核操作</h3>${s.operationError ? status({ tone: 'danger', text: s.operationError }) : ''}${operationView(s.operation, s)}</article>`;
   if (s.operationError && s.selectedSeq == null) return status({ tone: 'danger', text: `确认操作读取失败：${s.operationError}` });
   if (s.selectedSeq == null) return html`<p class="hvw-panel-empty">选择一条调用，查看结果与关联。</p>`;
   const key = String(s.selectedSeq), cached = s.details.get(key);
@@ -61,9 +61,7 @@ export function runtimePanel(s, zone) {
     ${s.operationError ? status({ tone: 'danger', text: s.operationError }) : ''}
     ${operationView(cached?.operation)}
     ${cached?.result?.operation_id && !cached?.operation ? button({ label: '查看审核记录', action: 'history.openReview', arg: cached.result.operation_id }) : ''}
-    ${cached?.result?.board_id ? html`<section class="hvw-related"><h4>关联展示板</h4>${button({ label: '打开展示板', size: 'sm', action: 'history.openBoard', arg: cached.result.board_id })}<p class="hvw-muted">${cached.result.board_id}</p></section>` : ''}
     ${cached?.result?.report_id ? html`<section class="hvw-related"><h4>关联报告</h4><a class="ui-btn" href="/api/report/view?id=${encodeURIComponent(cached.result.report_id)}" target="_blank" rel="noopener noreferrer">查看报告</a></section>` : ''}
-    ${cached?.result?.export_id ? html`<section class="hvw-related"><h4>关联导出快照</h4><a class="ui-btn" href="/api/mcp/exports/download?export_id=${encodeURIComponent(cached.result.export_id)}" download>下载 HTML 快照</a><p class="hvw-muted">生成后保留24小时；PDF由浏览器打印生成。</p></section>` : ''}
     ${cached?.draft ? html`<section class="hvw-related"><h4>关联草稿</h4>
       <p class="hvw-muted">${DRAFTS[cached.draft.status] || cached.draft.status}</p>
       ${button({ label: '查看草稿', size: 'sm', iconRight: 'arrow-right', action: 'history.openDraft', arg: cached.draft.id, disabled: cached.draft.status === 'missing' })}

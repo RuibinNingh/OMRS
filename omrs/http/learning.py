@@ -86,14 +86,7 @@ class LearningRoutes:
                 question_gap_lines = data.get('question_gap_lines', 0)
                 a4_two_columns = data.get('a4_two_columns', True)
                 if export_format == 'board':
-                    board_id = str(data.get('board_id') or data.get('id') or '').strip()
-                    if not board_id:
-                        self._json({'status': 'error', 'msg': 'board_id 不能为空'}, 400)
-                        return
-                    mode = 'new' if str(data.get('mode') or '').lower() == 'new' else 'all'
-                    payload = self.services.export_board_html(self.vault_path, board_id, mode=mode, include_answers=data.get('include_answers'), overrides=data.get('overrides') if isinstance(data.get('overrides'), dict) else None)
-                    board = self.services.get_board(self.vault_path, board_id) or {}
-                    self._download(payload, self.services.board_export_filename(board, mode), 'text/html; charset=utf-8')
+                    self._json({'status': 'error', 'msg': '展示板功能已归档'}, 400)
                     return
                 if not uids and not references and (not session_id):
                     self._json({'status': 'error', 'msg': '需要 session_id 或 uids'}, 400)

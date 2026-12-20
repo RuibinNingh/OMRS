@@ -15,17 +15,12 @@ window.__p8TestReady = Promise.all([
   m('/assets/app/domain/items.js'),
   m('/assets/app/domain/sessions.js'),
   m('/assets/app/domain/question/index.js'),
-  m('/assets/app/domain/board/index.js'),
-  m('/assets/app/domain/board/boards.js'),
   m('/assets/app/features/questions/index.js'),
   m('/assets/app/features/schedule/state.js'),
   m('/assets/app/features/schedule/arrange.js'),
   m('/assets/app/features/instant/state.js'),
-  m('/assets/app/features/board/runtime.js'),
-  m('/assets/app/features/board/preview.js'),
-  m('/assets/app/features/board/index.js'),
   m('/assets/app/domain/labels/index.js'),
-]).then(([data, items, sessions, question, board, boards, questions, schedule, arrange, instant, boardRuntime, preview, boardPage, labels]) => {
+]).then(([data, items, sessions, question, questions, schedule, arrange, instant, labels]) => {
   const getter = (name, read) => Object.defineProperty(window, name, { configurable: true, get: read });
   getter('DATA', data.currentData);
   getter('SESSIONS', sessions.listSessions);
@@ -48,25 +43,5 @@ window.__p8TestReady = Promise.all([
   window.resetFeedbackForm = () => window.__omrs.emit('feedback:reset');
   window.fbClearResults = () => window.__omrs.emit('feedback:clear-results');
   window.fbSessionProgress = sessions.sessionProgress;
-  const d = boardRuntime.boardDetail();
-  Object.assign(window, preview, {
-    boardReloadData: () => d.reloadData(), boardLoad: (id, render = true) => d.load(id, render),
-    boardAddToBoard: (id, uids, options) => d.addToBoard(id, uids, options || {}),
-    boardFlushSave: options => d.flush(options || {}),
-    boardApplyPrintField: (field, value) => d.applyPrintField(field, value),
-    boardSetItemGap: (uid, value, options) => d.setItemGap(uid, value, options || {}),
-    boardSetView: value => d.setView(value), boardSetPrintMode: value => d.setMode(value),
-    boardPrintPreview: () => d.printPreview(),
-    boardExportCurrent: open => open ? d.printPreview() : d.exportCurrent(),
-    boardSaveQueue: () => d.saveQueue(), boardPrint: () => d.print(),
-    boardMarkAwaiting: (mode, job) => d.markAwaiting(mode, job),
-    boardClearAwaiting: id => d.clearAwaiting(id),
-    boardRender: () => { d.render(); boardPage.repaintBoardPage(); },
-    configureBoardDetail: patch => d.configure(patch || {}),
-    boardQuickAdd: board.boardQuickAdd, boardChooseAndAdd: board.boardChooseAndAdd,
-    boardPickerOpen: board.boardPickerOpen, boardPickerClose: board.boardPickerClose,
-    boardCurrentId: boards.boardCurrentId,
-  });
-  getter('BOARD_DETAIL', () => d.detail());
 });
 }

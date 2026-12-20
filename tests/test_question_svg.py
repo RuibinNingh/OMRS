@@ -216,17 +216,12 @@ finally:
         self.assertTrue(verify_ledger(self.vault)['valid'])
 
     def test_vector_export_and_backup_restore_preserve_original_bytes(self):
-        from omrs import boards, exporting, mcp_exports, backup_store, optimization
+        from omrs import exporting, backup_store, optimization
         raw = diagram()
         q = create_question(self.vault, '物理', '力学', 5, question_text='分析受力',
                             question_images=['data:'+svg.MIME+';base64,'+base64.b64encode(raw).decode()])
-        board = boards.create_board(self.vault, '配图打印', [q['uid']])
-        export = mcp_exports.create(self.vault, board['id'], 'all', 'svg-export', 'key', 'http://localhost:9999')
-        html = mcp_exports.download(self.vault, export['export_id'])[0]
+        html = exporting.export_schedule_html(self.vault, [q['uid']])[0]
         self.assertIn(base64.b64encode(raw), html)
-        with mock.patch.object(mcp_exports, 'MAX_BYTES', 500):
-            with self.assertRaisesRegex(ValueError, '64 MiB'):
-                mcp_exports.create(self.vault, board['id'], 'all', 'too-big', 'key', 'http://localhost:9999')
         image = Path(self.vault)/'错题'/'附件'/q['images'][0]
         self.assertIn(str(image), optimization._image_files(self.vault))
         archive, _, _, _ = backup_store.create_backup(self.vault)
@@ -238,7 +233,7 @@ finally:
             self.assertEqual(read_attachment_image(restored, q['images'][0])[0], raw)
         image.write_bytes(diagram('同名篡改'))
         with self.assertRaisesRegex(ValueError, '同名修改'):
-            exporting.export_board_html(self.vault, board['id'])
+            exporting.export_schedule_html(self.vault, [q['uid']])
 
     def test_create_upload_and_hash_checked_attachment(self):
         raw = diagram()

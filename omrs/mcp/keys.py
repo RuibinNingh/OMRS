@@ -20,7 +20,8 @@ from ..common import omrs_data_dir
 
 _LOCK = threading.RLock()
 _FILENAME = "mcp_keys.json"
-_SCOPES = ("omrs:read", "draft:create", "draft:update", "session:create", "report:create", "board:write", "board:delete", "question:propose", "label:write", "label:delete", "problem:read", "problem:write", "reminder:create")
+_SCOPES = ("omrs:read", "draft:create", "draft:update", "session:create", "report:create", "question:propose", "label:write", "label:delete", "problem:read", "problem:write", "reminder:create")
+_ARCHIVED_SCOPES = ("board:write", "board:delete")
 _DEFAULT_SCOPES = ("omrs:read", "draft:create")
 
 
@@ -109,9 +110,12 @@ def _scopes(value):
 
 
 def _public(row):
-    return {key: row.get(key) for key in (
+    value = {key: row.get(key) for key in (
         "key_id", "name", "prefix", "scopes", "created_at", "expires_at", "revoked_at", "last_used_at",
     )}
+    if isinstance(value["scopes"], list):
+        value["scopes"] = [scope for scope in value["scopes"] if scope not in _ARCHIVED_SCOPES]
+    return value
 
 
 @storage
@@ -170,7 +174,6 @@ def verify_key(vault, secret):
     if not isinstance(secret, str) or not secret or len(secret) > 512:
         return None
     digest = hashlib.sha256(secret.encode()).hexdigest()
-    now = datetime.datetime.now(datetime.timezone.utc)
     with _key_lock(vault):
         data = _load(vault)
         for row in data["keys"]:
@@ -185,19 +188,8 @@ def verify_key(vault, secret):
                 return None
             if row.get("revoked_at"):
                 return None
-            scopes = row.get("scopes")
-            if not isinstance(scopes, list) or not scopes or any(value not in _SCOPES for value in scopes):
+            if not _active(_public(row)):
                 return None
-            expiry = row.get("expires_at")
-            if expiry:
-                try:
-                    parsed = datetime.datetime.fromisoformat(str(expiry).replace("Z", "+00:00"))
-                    if parsed.tzinfo is None:
-                        parsed = parsed.replace(tzinfo=datetime.timezone.utc)
-                    if parsed <= now:
-                        return None
-                except ValueError:
-                    return None
             used_at = _now()
             if row.get("last_used_at") != used_at:
                 row["last_used_at"] = used_at

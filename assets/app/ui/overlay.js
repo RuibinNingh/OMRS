@@ -60,7 +60,7 @@ export function hostGuest(node, { close, escape = false } = {}) {
   return host;
 }
 
-/** 客人自行关闭（已移除节点）时注销；焦点随节点丢失时还给打开它的元素（对话框里的「标记」「加入展示板」按钮）。 */
+/** 客人自行关闭（已移除节点）时注销；焦点随节点丢失时还给打开它的元素（例如对话框里的「标记」按钮）。 */
 export function releaseGuest(node) {
   stack.forEach(entry => entry.guests.forEach(guest => {
     if (guest.node !== node) return;

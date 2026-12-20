@@ -29,11 +29,11 @@ CONFIRM_AGENT = {'create_review_session', 'set_question_labels', 'update_questio
                  'set_knowledge_points', 'move_question', 'suspend_question', 'resume_question',
                  'record_feedback', 'commit_draft', 'create_category', 'propose_label_plan',
                  'create_question_workflow'}
-BOARD_TOOLS = {'create_board', 'update_board', 'duplicate_board', 'delete_board', 'add_board_items',
+ARCHIVED_BOARD_TOOLS = {'create_board', 'update_board', 'duplicate_board', 'delete_board', 'add_board_items',
                'remove_board_items', 'reorder_board_items', 'update_board_layout', 'update_board_item',
                'create_board_folder', 'update_board_folder', 'delete_board_folder', 'move_board'}
 AUTO_MCP = {'create_draft', 'update_draft', 'create_report'}
-WRITE_MCP = AUTO_MCP | BOARD_TOOLS | {'create_review_session', 'propose_question_update',
+WRITE_MCP = AUTO_MCP | {'create_review_session', 'propose_question_update',
                                       'propose_label_plan', 'create_question_workflow'}
 LABELS = {
     'propose_label_plan': '整批整理标记',
@@ -60,7 +60,7 @@ LABELS.update(dict(zip(PROBLEM_TOOLS, ('创建问题','修改问题','关联问�
 _JSON_FIELDS = ('payload', 'actor', 'preview', 'snapshot', 'editable_fields', 'result', 'commits', 'permission')
 _DECIDER = contextvars.ContextVar('ai_review_decider', default={})
 _AUTO_INTENT = contextvars.ContextVar('ai_review_auto_intent', default=None)
-TYPES = {'propose_label_plan': 'label_plan', **{tool: 'board' for tool in BOARD_TOOLS},
+TYPES = {'propose_label_plan': 'label_plan', **{tool: 'board' for tool in ARCHIVED_BOARD_TOOLS},
          **{tool: 'draft' for tool in ('create_draft', 'update_draft', 'commit_draft', 'discard_draft')},
          'start_entry_job': 'entry', 'get_entry_job': 'entry',
          **{tool: 'question' for tool in ('propose_question_update', 'set_question_labels',
@@ -99,7 +99,7 @@ def classify(source, tool):
     if source == 'agent':
         return 'auto' if tool in AUTO_AGENT else 'confirm' if tool in CONFIRM_AGENT else None
     if source == 'mcp':
-        return 'auto' if tool in AUTO_MCP else 'domain' if tool in BOARD_TOOLS else 'confirm' if tool in WRITE_MCP else None
+        return 'auto' if tool in AUTO_MCP else 'archive' if tool in ARCHIVED_BOARD_TOOLS else 'confirm' if tool in WRITE_MCP else None
     return None
 
 
@@ -936,6 +936,13 @@ def initialize(vault):
             with closing(drafts.connect(vault)):
                 pass
         mcp_operations.refresh(vault)
+        with closing(_connect(vault)) as db:
+            archived = [_decode(raw) for raw in db.execute(
+                "SELECT * FROM operations WHERE source='mcp' "
+                "AND status IN ('running','pending_confirmation','approved','applying')")
+                if raw['tool'] in ARCHIVED_BOARD_TOOLS]
+        for row in archived:
+            mcp_operations._save_state(vault, row, 'cancelled', error_code='feature_archived')
         _import_agent(vault)
         _import_mcp(vault)
         with closing(_connect(vault)) as db:

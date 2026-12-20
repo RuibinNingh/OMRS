@@ -7,13 +7,11 @@ import unittest
 
 from playwright.sync_api import sync_playwright
 
-from omrs.boards import create_board
-from omrs.creation import create_question
-from omrs.exporting import _build_html, _text_to_blocks, export_board_html
+from omrs.exporting import _build_html, _text_to_blocks
 from omrs.question_svg import inspect
 from tests.test_question_svg import diagram
 from tests.browser_runtime import launch_chromium
-from tests.smoke_board_print import _tall_figure
+from tests.fixtures.print_figures import _tall_figure
 
 
 DIAGNOSTICS = """() => ({
@@ -208,29 +206,16 @@ class A4PrintSmokeTest(unittest.TestCase):
         rows = [[f"${n}t$", f"${n*n}h$", "$h$" if n % 2 else "$0$",
                  f"${n*n-n%2}h$", "落地、反弹" if n % 2 else "最高点", "合成数据"]
                 for n in range(9)]
-        for mode in ("a4-double", "a4-single", "board"):
+        for mode in ("a4-double", "a4-single"):
             for columns in range(1, 7):
                 with self.subTest(mode=mode, columns=columns):
                     source = "\n".join("| " + " | ".join(row[:columns]) + " |"
                                        for row in [headers, ["---"] * len(headers), *rows])
-                    if mode == "board":
-                        with tempfile.TemporaryDirectory(prefix="omrs-table-vault-") as vault:
-                            question = create_question(vault, subject="物理", category="合成测试", difficulty=5,
-                                                       question_text=source, answer_text=source)
-                            board = create_board(vault, "表格回归", [question["uid"]])
-                            html = export_board_html(vault, board["id"], include_answers=True)
-                        path = Path(self.folder.name) / "board.html"
-                        path.write_bytes(html)
-                        self.page.emulate_media(media=None)
-                        self.page.goto(path.as_uri())
-                        self.page.wait_for_function("document.documentElement.dataset.omrsLayoutReady === '1'")
-                        self.assertEqual(self.page.evaluate("window.OMRS_LAYOUT.warnings"), [])
-                    else:
-                        data = fixture(mode == "a4-double")
-                        question = {**data["questions"][0], "blocks": _text_to_blocks(self.folder.name, source)}
-                        data.update(questions=[question], answers=[question])
-                        self.load(data)
-                        self.assertEqual(self.page.evaluate("window.__OMRS_RESULT.errors"), [])
+                    data = fixture(mode == "a4-double")
+                    question = {**data["questions"][0], "blocks": _text_to_blocks(self.folder.name, source)}
+                    data.update(questions=[question], answers=[question])
+                    self.load(data)
+                    self.assertEqual(self.page.evaluate("window.__OMRS_RESULT.errors"), [])
                     for media in ("screen", "print"):
                         self.page.emulate_media(media=media)
                         tables = self.page.evaluate("""() => [...document.querySelectorAll('.md-table')].map(table => {

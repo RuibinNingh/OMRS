@@ -25,7 +25,7 @@ export const QV_DEFAULTS = Object.freeze({
   showCreation: true,   // 记录下面的录入日期 / Ledger 创建时间；缩略卡关闭
   showMeta: true,       // 头部 UID / 科目 / 掌握度 / 价值 / 次要记忆预测
   bare: false,          // true 时去掉正文的边框底色，供画廊缩略卡嵌套
-  actions: [],          // 'edit' | 'board' | 'labels' | 'suspend' | 'delete' | 'open'
+  actions: [],          // 'edit' | 'labels' | 'suspend' | 'delete' | 'open'
   clamp: 0,             // >0 时正文按行数截断（1–12）
   revealLabel: '显示答案',
 });
@@ -68,7 +68,6 @@ const TOOL = {
     : '<button type="button" class="ui-btn ui-btn--sm" data-qv-act="suspend">停用题目</button>'),
   delete: () => '<button type="button" class="ui-btn ui-btn--sm ui-btn--danger" data-qv-act="delete">删除题目</button>',
   open: () => '<button type="button" class="ui-btn ui-btn--sm" data-qv-act="open">在题目库打开</button>',
-  board: () => '<button type="button" class="ui-btn ui-btn--sm" data-qv-act="board" data-board-hint>加入展示板</button>',
   labels: () => '<button type="button" class="ui-btn ui-btn--sm" data-qv-act="labels">编辑标记</button>',
 };
 
@@ -219,7 +218,7 @@ export function qvCreationHtml(detail, item) {
   </section>`;
 }
 
-// ── 共享画廊卡片：题库画廊、展示板画廊、选题弹窗共用同一副骨架。只收调用方算好的 HTML 片段，不读题库全局 ──
+// ── 共享画廊卡片：题库画廊与选题弹窗共用同一副骨架。只收调用方算好的 HTML 片段，不读题库全局 ──
 export function qvGalleryCard(spec) {
   const card = spec || {};
   const uid = String(card.uid || '');
