@@ -3,6 +3,7 @@ import { html, raw } from '../../core/html.js';
 import { icon } from '../../ui/icon.js';
 import { segmented } from '../../ui/segmented.js';
 import { detailView } from './view-detail.js';
+import { searchBox } from './lookup.js';
 import { previewView } from './preview-view.js';
 import { graphView } from './graph-view.js';
 
@@ -48,7 +49,7 @@ export function view(s) {
     <header class="prb-page-head">
       ${segmented({ name: 'prb-mode', label: '问题视图', size: 'sm', value: s.mode,
         options: [{ value: 'graph', label: '图谱', icon: 'graph' }, { value: 'list', label: '列表', icon: 'list' }] })}
-      <label class="prb-search">${icon('search')}<input class="ui-input" data-prb-field="query" value="${s.query}" placeholder="搜索标题或说明" aria-label="搜索问题" ${disabled(s.busy)}><kbd>/</kbd></label>
+      ${searchBox(s)}
       <button class="ui-btn ui-btn--primary" data-prb="new" ${disabled(s.busy)}>${icon('plus')}新建问题</button>
     </header>
     <div class="prb-workspace">${s.mode === 'graph' ? graphView(s, empty) : listView(s)}

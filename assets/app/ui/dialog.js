@@ -1,7 +1,7 @@
 /**
  * 对话框：dialog(spec) → Promise<{ok, values}>；confirm(title, o) → Promise<boolean>；prompt(title, value, o) → Promise<string|null>。
  * spec: {title, hint, body, content, okText, cancelText, danger, focus, size:'sm'|'md'|'lg'|'xl', dismissible, hideCancel,
- *        id, onOpen(el), onOk(values, el) → Promise<boolean>, returnFocus()}
+ *        id, submitOnEnter, onOpen(el), onOk(values, el) → Promise<boolean>, returnFocus()}
  * body 可为 html`` 结果，或旧代码传入的、已由调用方转义的 HTML 字符串（过渡期兼容）；content 为 DOM 节点。
  * values 按 id 收集对话框内 input/select/textarea（复选、单选取 checked），与旧 uiDialog 相同。
  * onOk：点「确定」/ Enter / Ctrl+Enter 时先等它（按钮 aria-busy 并禁用）；返回 false 或抛错则留在对话框里（如保存失败），否则关闭。
@@ -60,7 +60,7 @@ ${spec.hint ? html`<p class="ui-dialog__hint" id="${id}-h">${spec.hint}</p>` : '
       dismissible: typeof spec.dismissible === 'function' ? spec.dismissible : spec.dismissible !== false,
       initialFocus,
       returnFocus: spec.returnFocus,
-      onEnter: accept,
+      onEnter: spec.submitOnEnter === false ? null : accept,
       onClose: ok => resolve({ ok: ok === true, values: collect(el) }),
     });
     el.addEventListener('click', event => {

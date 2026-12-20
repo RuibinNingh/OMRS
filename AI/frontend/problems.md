@@ -4,7 +4,7 @@
 > - 职责：大量问题浏览、批量管理、回收站、Markdown预览、多题关联、图谱视图
 > - 入口：`assets/app/features/problems/index.js`、`assets/app/features/problems/store.js`、`assets/app/features/problems/view-detail.js`、`assets/app/features/problems/graph-view.js`、`assets/app/features/problems/graph-motion.js`
 > - 不变量：原生ES Module与共享UI组件；手机分层；关联只传稳定question_id
-> - 必跑测试：`tests/app/problems.test.mjs`、`tests/app/problems-graph.test.mjs`、`tests/app/problems-preview.test.mjs`、`tests/e2e/problems_graph.py`、`tests/e2e/problems_workspace.py`、`tests/e2e/problems.py`、`tests/e2e/reflection_layout.py`
+> - 必跑测试：`tests/app/problems.test.mjs`、`tests/app/problems-graph.test.mjs`、`tests/app/problems-preview.test.mjs`、`tests/e2e/problems_graph.py`、`tests/e2e/problems_workspace.py`、`tests/e2e/problem_links.py`、`tests/e2e/problems.py`、`tests/e2e/reflection_layout.py`
 > - 相关：`AI/problems.md`、`AI/frontend/qview.md`、`AI/frontend/design-system.md`
 
 审核中心的「查看关联问题」以稳定问题编号打开问题详情，路由为 `#/problems?problem=<id>`。
@@ -21,7 +21,16 @@
 
 排版由`assets/app/domain/rich-markdown.js`提供，与题目备注共用；`domain/problem-markdown.js`继续将PA附件映射到`/api/problem-asset`，不改变题目备注的图片读取入口。代码保留Markdown与公式源码，多行展示公式作为完整块渲染；问题说明默认保留普通换行。格式与附件边界回归见`tests/app/rich-markdown.test.mjs`。
 
-详情显示用户确认或AI假设和题目关联，处理时间线按时间倒序折叠展示。题目选择器按稳定身份关联，排除既有关联，最多选择100题；可预览和移除材料。移除材料不删除题目或既有错因。
+详情显示用户确认或AI假设和题目关联，处理时间线按时间倒序折叠展示。列表详情、图中问题和题目均可打开「管理关联」。移除关联不删除题目或既有错因。
+
+## 检索与双向关联
+
+`lookup.js` 用 `find=all` 查询全部问题标题与说明、关联题号和题干。输入时保留图谱，方向键选择、回车或单击打开，旧请求取消。图外结果、手机和正在查看的局部图按中心重新取数。列表用 `related=1` 做同范围检索并分页。
+
+`link-picker.js` 根据当前完整邻居创建勾选基线，按题目稳定身份或问题 ID 保存差异，切换关键词、分页和「已关联」后保留勾选。最多 100 条改动，搜索框回车不提交，点「应用」一次按问题分组写入。遇到版本冲突不清空选择，点「重新核对」才读取新版本，去掉已达成变更或已删除目标，用户核对后再次应用。首轮写入结果不明时原样重试复用请求编号。
+
+保存后用新图的身份与边更新模拟，复制未删除节点的位置和固定信息，只给新增节点选择邻近空位。阅读区优先保留当前题。成功通知不挤占画布。
+
 
 ## 图谱视图
 

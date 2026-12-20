@@ -4,14 +4,14 @@ export { requestId } from '../core/request-id.js';
 import { requestId } from '../core/request-id.js';
 import { problemMarkdown } from './problem-markdown.js';
 export const statuses = { analyzing: '待分析', working: '处理中', verifying: '待验证', resolved: '已解决', parked: '搁置' };
-export async function read(path) {
-  const res = await get(path);
+export async function read(path, options) {
+  const res = await get(path, options);
   if (!res.ok) throw new Error(res.error?.message || '读取失败');
   return res.data;
 }
 export async function write(action, data) {
   const res = await post('/api/problems/write', { action, data });
-  if (!res.ok) throw new Error(res.error?.message || '保存失败');
+  if (!res.ok) throw Object.assign(new Error(res.error?.message || '保存失败'), { code: res.error?.code });
   return res.data;
 }
 export const markdown = problemMarkdown;

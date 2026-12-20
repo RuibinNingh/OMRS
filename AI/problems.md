@@ -2,7 +2,7 @@
 
 > **速查**
 > - 职责：独立问题、题目材料关联、Markdown 多次错因、修订审计与原生回执
-> - 入口：`omrs/problems.py`、`omrs/problem_progress.py`、`omrs/problem_graph.py`、`omrs/reflection_markdown.py`、`omrs/reflection_journal.py`、`omrs/problem_store.py`、`omrs/problem_review.py`
+> - 入口：`omrs/problems.py`、`omrs/problem_progress.py`、`omrs/problem_graph.py`、`omrs/problem_search.py`、`omrs/reflection_markdown.py`、`omrs/reflection_journal.py`、`omrs/problem_store.py`、`omrs/problem_review.py`
 > - 不变量：稳定question_id；不改变熟练度、Attempts、EF、到期或Session进度；普通读不建库
 > - 必跑测试：`tests/test_problems.py`、`tests/test_problem_progress.py`、`tests/test_problem_graph.py`、`tests/test_reflection_markdown.py`、`tests/test_mcp_problems.py`、`tests/test_schedule_banner.py`、`tests/e2e/problems.py`
 > - 相关：`AI/frontend/problems.md`、`AI/data.md`、`AI/ai-review.md`、`AI/backup.md`
@@ -51,9 +51,15 @@ GET `/api/problems`分页搜索（query/status/question_id/limit/cursor），可
 
 POST `/api/problems/write`接收`{action,data}`，常规action为create_problem、update_problem、link_problem_questions、unlink_problem_questions、add_reflection_entry、revise_reflection_entry、add_problem_asset。服务端固定Web操作者，不接受客户端冒充AI或用户来源。
 
+网页 `manage_problem_links` 接收 `request_id` 和 `items:[{id,expected_revision,add,remove}]`。每个问题只出现一次，add、remove 分别是稳定 question_id 数组，增删合计 1 至 100 条。拒绝重复身份、同一关联同时增删、回收站问题，以及新增归档或不存在的题目。可解除已归档或缺失题的既有关系。
+
+在同一 `BEGIN IMMEDIATE` 事务中先检查回执、所有版本和身份，再更新边。每个实际改变的问题只递增一次版本、记录实际增删到事件。无变化不递增。结果含 `problems` 与回执，冲突整批回滚，学习与错因事实不写入。仅接受 web 来源，不进入 AI 工具和审核白名单。
+
 网页专用manage_problems接收operation（trash／restore／status）、items（1至100个`{id,expected_revision}`）、request_id；status操作另须status及非空reason。整批身份、版本和目标状态先核验，任一冲突整批回滚；成功响应problems数组及原生回执。trash设置deleted_at，restore置空并保留原处理状态，全部操作推进revision与updated_at并逐项追加事件。重复请求依原幂等规则处理，删除保留题目关联、附件、独立错因与审计。
 
 回收站问题拒绝内容、状态和材料修改及全新错因关联。既有错因的修订和明确引用旧记录的再次发生可保留原问题关联，不重开问题、不增加材料或问题revision。旧对象缺少deleted_at时视为正常问题，无须schema迁移。manage_problems不加入AI工具与审核白名单，agent／mcp来源调用明确拒绝。
+
+`omrs/problem_search.py` 供图谱全库搜索和关联选择器复用。`light=1&find=all` 返回全部未删除问题中匹配的标题、说明以及匹配的关联题号、题干，混排分页，题干不含图片标记、答案、备注。`find=questions` 搜索可关联题库，含学科和分类，`find=problems` 搜索所有有效问题。`linked` 指定另一端身份，`ids` 可核对最多 100 个问题。列表 `related=1` 将匹配关联题的问题纳入范围，仍可搜索回收站。默认图和空查询不加载题面。有关键词时按投影内容哈希分块读取当前正文，缺失时核对工作文件与哈希。
 
 工作台使用 `GET /api/problems/graph?light=1`，`omrs/problem_graph.py` 在同一只读快照按更新时间倒序和稳定 ID 取最近 500 个有效问题。返回标题、版本、时间、完整关联数量、题目的题号、学科、分类和边，无历史成绩读取。`problem_count` 计入范围外的有效问题，`available` 表示题目投影存在且尚未归档，包含停用题。没有问题库时返回空图。局部读传 `center` 稳定身份和 `depth`（1 或 2，默认 2）。中心和关联边不受最近 500 个的限制，临近节点的关联数始终按全部有效关系计算。局部图只返回两端都在范围内的边，包含中心时 `truncated` 为 false。不存在的中心和不支持的层数返回参数错误。
 

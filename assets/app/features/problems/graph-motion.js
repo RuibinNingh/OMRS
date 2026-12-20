@@ -1,5 +1,5 @@
 /** 每个工作台拥有自己的布局任务、坐标和动画时钟。空闲时不持有帧回调。 */
-import { layoutSteps, simulation, focus, advance, bloomStart, bloomAt, boundsOf, DRAG_ALPHA } from './graph-layout.js';
+import { layoutSteps, simulation, problemRadius, QUESTION_R, focus, advance, bloomStart, bloomAt, boundsOf, DRAG_ALPHA } from './graph-layout.js';
 import { adjacent, FIT, visibleGraph, zoomAt } from './graph-model.js';
 import { createRenderer } from './graph-render.js';
 
@@ -111,8 +111,10 @@ export function createMotion(surface, s, onMove) {
     if (!scope && nextScope) restore = last;
     const saved = force ? null : scope === nextScope ? last : !nextScope ? restore : null;
     shared = s.prefs.shared; source = s.graph; scope = nextScope;
+    const returning = !scope && !!restore;
     if (!scope) restore = null;
     sim = painter = opening = held = hoverId = target = null;
+    if (saved && (s.incremental === source || returning)) updatePositions(saved, data);
     if (unchanged(saved, data)) {
       zoom = saved.zoom;
       install(data, saved, false);
@@ -183,4 +185,38 @@ export function createMotion(surface, s, onMove) {
       reduced.removeEventListener('change', motionChange);
     },
   };
+}
+
+/** 边发生变化时复用留在图中的位置，只为新节点从相邻节点周围找落点。 */
+export function updatePositions(saved, data) {
+  const nodes = new Map(), pairs = adjacent(data.links);
+  const pending = [];
+  for (const item of [...data.problems, ...data.questions]) {
+    const id = item.id || item.question_id;
+    const kind = item.id ? 'problem' : 'question';
+    const r = item.id ? problemRadius(item.question_count) : QUESTION_R;
+    const old = saved.nodes.get(id);
+    if (old) nodes.set(id, { ...old, r });
+    else pending.push({ id, r, kind });
+  }
+  const { x, y, w, h } = saved.bounds;
+  for (const item of pending) {
+    const own = [...(pairs.get(item.id) || [])].map(id => nodes.get(id)).filter(Boolean);
+    const position = own[0] || { x: x + w / 2, y: y + h / 2 };
+    let best, score = -Infinity;
+    for (let i = 0; i < 24; i++) {
+      const dx = Math.cos(i * 2.4) * (60 + i * 2), dy = Math.sin(i * 2.4) * (60 + i * 2);
+      const a = Math.max(x + item.r, Math.min(position.x + dx, x + w - item.r));
+      const b = Math.max(y + item.r, Math.min(position.y + dy, y + h - item.r));
+      let nearest = 10000;
+      for (const n of nodes.values()) {
+        nearest = Math.min(nearest, (n.x - a) ** 2 + (n.y - b) ** 2 - (n.r + item.r) ** 2);
+        if (nearest < score) break;
+      }
+      if (nearest > score) { best = { x: a, y: b }; score = nearest; }
+      if (score > 2400) break;
+    }
+    nodes.set(item.id, { ...item, ...best });
+  }
+  saved.nodes = nodes;
 }

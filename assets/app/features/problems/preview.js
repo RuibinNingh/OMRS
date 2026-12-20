@@ -162,6 +162,16 @@ export function previews(root, model, graph, callbacks) {
       s.previewError = e.message; s.retryPreview = () => open(id, opts); model.emit();
     }
   }
+  async function refresh(linked) {
+    const p = s.preview;
+    if (!p) return;
+    remember(p);
+    if (p.question && !linked.size) {
+      p.problems = []; p.question.problem_count = 0;
+      model.emit(); return;
+    }
+    await open(p.id, { local: false, restore: p, preferred: currentQuestion(p)?.question_id, replace: true, mode: p.mode });
+  }
   function turn(p, index) {
     if (p.question) {
       const id = p.pool[index];
@@ -221,7 +231,7 @@ export function previews(root, model, graph, callbacks) {
   root.addEventListener('pointerover', over);
   root.addEventListener('pointerout', out);
   media.addEventListener('change', resizeMode);
-  return { sync, position, open, close, reset, hover, dismissHover, act,
+  return { sync, position, open, close, reset, refresh, hover, dismissHover, act,
     dispose() {
       alive = false; reset(); resize.disconnect();
       media.removeEventListener('change', resizeMode);

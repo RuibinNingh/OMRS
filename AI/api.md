@@ -142,6 +142,8 @@ zuoyebang 用途单独支持 PNG/JPEG/WebP，完成时验证完整解码、8MiB�
 
 正式复习计划支持网页 `POST /api/session/pause` 和 `POST /api/session/resume`；请求、响应、占用冲突和反馈边界见 `AI/api/boards.md`。列表／详情及助手、MCP 的 `list_sessions` 可读取或筛选 `paused` 状态。
 
+问题工作台在 `GET /api/problems/graph?light=1` 上用 `find=all|questions|problems` 搜索，`query`、`limit`、`cursor` 分页，`linked` 限定既有关联，`ids` 按逗号分隔的 ID 重查问题。列表的 `related=1` 扩大到关联题号与题干，跳过成绩计算。`POST /api/problems/write` 新增网页专用 `manage_problem_links`，一次提交按问题分组的版本与 add、remove 差异，合计最多 100 条，冲突返回 409。
+
 问题HTTP查询、写入动作、附件、CAS与幂等契约见`AI/problems.md`。GET `/api/problems`支持服务端排序、回收站筛选及状态计数，每项带读时派生的击杀进度与重要程度分数；GET `/api/problems/graph`一次返回未删除问题、关联题与问题—题目边，工作台使用 `light=1` 只查身份、版本、可读性和关联，跳过成绩计算，`center` 与 `depth=1|2` 可按问题或题目身份取局部图，`preview=<id>` 读取该节点与全部直接邻居；POST `/api/problems/write`的网页专用manage_problems按整批CAS修改状态、移入回收站或恢复，每次最多100项，不向AI开放管理动作。GET `/api/schedule-banner`读取全局默认与revision；POST `/api/schedule-banner`以enabled/svg/expected_revision保存；POST `/api/schedule-banner/preview`只校验并返回预览，不写设置。POST `/api/export`可带schedule_banner对象：mode为session、off、current、replace、library，replace附svg，library附素材id；缺省沿用正式Session快照，旧Session不回填，临时/无Session使用当前默认。
 
 ## 提醒素材接口

@@ -105,3 +105,85 @@ class ProblemGraphTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 problems.graph(self.vault, light=True, preview=identity)
         self.assertEqual(len(problems.graph(self.vault, light=True, preview=q[1])['problems']), 1)
+
+    def test_search_all_titles_description_and_stem_without_answer(self):
+        extra = create_question(self.vault, '数学', '几何', 5, question_text=r'求弦长 $\sin 2x$',
+                                answer_text='只在答案里', cause='只在错因里')
+        free = create_question(self.vault, '数学', '几何', 5, question_text='未关联题')
+        a = self.write(title='标题检索', description_md='只在说明里', question_ids=[extra['question_id']])['problem']
+        def match(text, scope='all'):
+            return problems.graph(self.vault, light=True, find=scope, query=text)['items']
+        self.assertEqual(match('检索')[0]['id'], a['id'])
+        self.assertEqual(match('只在说明里')[0]['revision'], 1)
+        self.assertEqual(match('sin2x')[0]['question_id'], extra['question_id'])
+        self.assertEqual(match(extra['uid'])[0]['question_id'], extra['question_id'])
+        self.assertFalse(match('只在答案里') + match('只在错因里') + match('未关联题'))
+        self.assertEqual(match('未关联题', 'questions')[0]['question_id'], free['question_id'])
+        self.assertEqual(problems.search(self.vault, related=True, query='弦长')['items'][0]['id'], a['id'])
+        self.assertEqual(problems.search(self.vault, query='弦长')['total'], 0)
+        with patch('omrs.problem_search._text', side_effect=AssertionError('浏览时不读题干')):
+            self.assertEqual(len(match('', 'questions')), 2)
+            self.assertEqual(len(match('', 'problems')), 1)
+            self.assertEqual(len(problems.graph(self.vault, light=True)['questions']), 1)
+
+    def test_manage_links_once_audit_receipt_and_history(self):
+        q = self.questions()
+        a = self.write(title='甲', question_ids=q[:1], status='parked')['problem']
+        b = self.write(title='乙')['problem']
+        self.write('add_reflection_entry', question_id=q[0], problem_ids=[a['id']], content_md='历史分析')
+        before = mastery_rows(self.vault)
+        data = {'request_id': 'batch', 'items': [
+            {'id': a['id'], 'expected_revision': 1, 'add': q[1:], 'remove': q[:1]},
+            {'id': b['id'], 'expected_revision': 1, 'add': q[1:2]}]}
+        result = self.write('manage_problem_links', **data)
+        self.assertEqual([p['revision'] for p in result['problems']], [2, 2])
+        self.assertTrue(self.write('manage_problem_links', **data)['reused'])
+        detail = problems.get(self.vault, a['id'])
+        self.assertEqual(detail['events'][0]['add'], q[1:])
+        self.assertEqual(detail['events'][0]['remove'], q[:1])
+        self.assertEqual(detail['entries'][0]['content_md'], '历史分析')
+        self.assertEqual(detail['status'], 'parked')
+        self.assertEqual(len(detail['events']), 2)
+        self.assertEqual({x['question_id'] for x in detail['questions']}, set(q[1:]))
+        self.assertEqual(mastery_rows(self.vault), before)
+        noop = self.write('manage_problem_links', items=[{'id': b['id'], 'expected_revision': 2, 'add': q[1:2]}])
+        self.assertEqual(noop['problems'], [])
+        self.assertEqual(problems.get(self.vault, b['id'])['revision'], 2)
+        with self.assertRaises(problems.ProblemConflict):
+            self.write('manage_problem_links', **{**data, 'items': data['items'][1:]})
+
+    def test_manage_links_checks_whole_batch_first(self):
+        q = self.questions()
+        a = self.write(title='甲')['problem']
+        b = self.write(title='乙', question_ids=q[1:])['problem']
+        good = {'id': a['id'], 'expected_revision': 1, 'add': q[:1]}
+        other = {'id': b['id'], 'expected_revision': 1, 'remove': q[1:]}
+        delete_question(self.vault, self.rows[2]['UID'])
+        for invalid in ({**other, 'expected_revision': 2}, {**other, 'add': ['OP-999999']}, good,
+                        {**other, 'add': [q[1]]}, {**other, 'remove': [], 'add': q[2:]},
+                        {**other, 'remove': ['UID']}, {**other, 'remove': q[1:2] * 2},
+                        {**other, 'remove': [f'OP-{i}' for i in range(100)]}):
+            with self.assertRaises(ValueError):
+                self.write('manage_problem_links', items=[good, invalid])
+        for kind in ('agent', 'mcp'):
+            with self.assertRaises(ValueError):
+                problems.execute(self.vault, 'manage_problem_links', {'request_id': kind, 'items': [good]}, actor={'kind': kind})
+        self.assertNotIn('manage_problem_links', problems.ACTIONS)
+        self.assertEqual(problems.get(self.vault, a['id'])['revision'], 1)
+        with problem_store.connect(self.vault) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM receipts').fetchone()[0], 2)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM events').fetchone()[0], 2)
+        self.write('manage_problem_links', items=[good, other])
+        self.assertEqual(problems.get(self.vault, b['id'])['questions'], [])
+        self.assertEqual(len(problems.get(self.vault, a['id'])['questions']), 1)
+
+    def test_100_differences_in_one_transaction(self):
+        q = self.questions()
+        with problem_store.connect(self.vault, write=True) as db:
+            for i in range(100):
+                problem_store.save(db, 'problem', {'id': f'PRB-{i}', 'title': str(i), 'revision': 1,
+                                                  'basis': 'user_confirmed', 'description_md': '', 'updated_at': i})
+        batch = [{'id': f'PRB-{i}', 'expected_revision': 1, 'add': [q[0]]} for i in range(100)]
+        out = self.write('manage_problem_links', items=batch)
+        self.assertEqual(len(out['problems']), 100)
+        self.assertEqual(problems.graph(self.vault, light=True)['questions'][0]['problem_count'], 100)

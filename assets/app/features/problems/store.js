@@ -8,7 +8,7 @@ export function createWorkspace(paint, api = { read, write }) {
     items: [], total: 0, counts: {}, offset: 0, limit: 25, query: '', filter: '', sort: 'updated_desc',
     chosen: new Map(), detail: null, draft: null, creating: false, editing: false,
     loading: false, opening: false, busy: false, uploading: 0, listError: '', detailError: '', message: '', error: false,
-    picker: false, questions: [], selected: new Set(), questionQuery: '',
+    lookup: null,
     mode: 'graph', graph: null, graphLoading: false, graphError: '', prefs: loadPreferences(),
     menu: '', choosing: false, selection: '', retry: null,
     preview: null, peek: null, trail: [], previewError: '', expanded: false,
@@ -21,7 +21,7 @@ export function createWorkspace(paint, api = { read, write }) {
   async function load() {
     const mine = ++listId;
     s.loading = true; s.listError = ''; emit();
-    const params = new URLSearchParams({ query: s.query,
+    const params = new URLSearchParams({ query: s.query, related: 1,
       deleted: s.filter === 'trash' ? 'only' : '', sort: s.sort, limit: s.limit, cursor: s.offset });
     try {
       const data = await api.read(`/api/problems?${params}`);
@@ -38,13 +38,14 @@ export function createWorkspace(paint, api = { read, write }) {
       if (alive && mine === listId) { s.loading = false; emit(); }
     }
   }
-  async function loadGraph(center = s.graph?.center || '', depth = s.graph?.depth || 2) {
+  async function loadGraph(center = s.graph?.center || '', depth = s.graph?.depth || 2, incremental = false) {
     const mine = ++graphId;
     s.graphLoading = true; s.graphError = ''; emit();
-    const params = new URLSearchParams({ light: 1, ...(center ? { center, depth } : { query: s.query }) });
+    const params = new URLSearchParams({ light: 1, ...(center ? { center, depth } : {}) });
     try {
       const data = await api.read(`/api/problems/graph?${params}`);
       if (!alive || mine !== graphId) return;
+      s.incremental = incremental ? data : null;
       s.graph = data; s.retry = null; s.choosing = false;
       return data;
     } catch (e) {
@@ -55,7 +56,7 @@ export function createWorkspace(paint, api = { read, write }) {
   }
   function close() {
     detailId++; s.detail = null; s.draft = null; s.creating = false; s.editing = false;
-    s.picker = false; s.selected.clear(); s.opening = false; s.detailError = ''; emit();
+    s.opening = false; s.detailError = ''; emit();
   }
   async function open(id) {
     const mine = ++detailId;
@@ -64,7 +65,7 @@ export function createWorkspace(paint, api = { read, write }) {
       const data = await api.read(`/api/problem?id=${encodeURIComponent(id)}`);
       if (!alive || mine !== detailId) return;
       s.detail = data.problem; s.draft = { ...data.problem }; s.creating = false;
-      s.editing = false; s.picker = false; s.selected.clear();
+      s.editing = false;
     } catch (e) {
       if (alive && mine === detailId) s.detailError = e.message;
     } finally {

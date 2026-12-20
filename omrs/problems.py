@@ -14,7 +14,7 @@ from . import problem_progress as progress
 
 STATUSES = {'analyzing':'待分析', 'working':'处理中', 'verifying':'待验证', 'resolved':'已解决', 'parked':'搁置'}
 ACTIONS = ('create_problem', 'update_problem', 'link_problem_questions', 'unlink_problem_questions', 'add_reflection_entry', 'revise_reflection_entry', 'add_problem_asset')
-WEB_ACTIONS = ('manage_problems',)
+WEB_ACTIONS = ('manage_problems', 'manage_problem_links')
 
 
 class ProblemConflict(ValueError):
@@ -109,6 +109,57 @@ def _manage(vault, db, data, actor, now):
     return values
 
 
+def _manage_links(vault, db, data, actor, now):
+    """网页双向关联统一按问题分组。全量核对后才写边、版本和审计。"""
+    items = data.get('items')
+    if not isinstance(items, list) or not 1 <= len(items) <= 100:
+        raise ValueError('每次须修改 1 至 100 条关联')
+    targets, seen, additions = [], set(), {}
+    count = 0
+    for item in items:
+        pid = item.get('id') if isinstance(item, dict) else None
+        if not isinstance(pid, str) or pid in seen:
+            raise ValueError('问题身份无效或重复')
+        seen.add(pid)
+        add, remove = item.get('add', []), item.get('remove', [])
+        if ids(add) != add or ids(remove) != remove or set(add).intersection(remove):
+            raise ValueError('同一关联不能重复提交或同时增删')
+        if not add and not remove:
+            raise ValueError('每个问题至少提供一条变更')
+        count += len(add) + len(remove)
+        if count > 100:
+            raise ValueError('每次最多修改 100 条关联')
+        if any(not re.fullmatch(r'OP-\d+', qid) for qid in add + remove):
+            raise ValueError('请使用稳定的 question_id')
+        value = store.load(db, pid, 'problem')
+        _active(value)
+        _cas(value, item)
+        existing = {r[0] for r in db.execute('SELECT question_id FROM links WHERE problem_id=?', (pid,))}
+        targets.append((value, [q for q in add if q not in existing], [q for q in remove if q in existing]))
+        for qid in add:
+            if qid not in additions:
+                row = _question(vault, qid)
+                if row['archived']:
+                    raise ValueError('已归档题目不能新增关联')
+                additions[qid] = row['uid']
+
+    changed = []
+    for value, add, remove in targets:
+        if not add and not remove:
+            continue
+        pid = value['id']
+        db.executemany('INSERT INTO links VALUES(?,?,?)', [(pid, q, additions[q]) for q in add])
+        db.executemany('DELETE FROM links WHERE problem_id=? AND question_id=?', [(pid, q) for q in remove])
+        value.update(revision=value['revision'] + 1, updated_at=now)
+        store.save(db, 'problem', value)
+        event = {'action': 'manage_problem_links', 'at': now, 'actor': actor, 'generation': generation(vault),
+                 'reason': f'关联题目新增 {len(add)} 道，移除 {len(remove)} 道',
+                 'add': add, 'remove': remove, 'value': value}
+        db.execute('INSERT INTO events(object_id,data) VALUES(?,?)', (pid, store.dumps(event)))
+        changed.append(value)
+    return changed
+
+
 def _occurred(value):
     if value in (None,''):
         return None
@@ -174,7 +225,7 @@ def _find_entry(vault, identity, db=None):
 
 
 @storage
-def search(vault, query='', status='', question_id='', limit=50, cursor=0, sort='updated_desc', deleted=''):
+def search(vault, query='', status='', question_id='', limit=50, cursor=0, sort='updated_desc', deleted='', related=False):
     if sort not in ('updated_desc', 'updated_asc', 'title', 'questions_desc') or deleted not in ('', 'only'):
         raise ValueError('排序或回收站筛选无效')
     with store.connect(vault) as db:
@@ -182,7 +233,11 @@ def search(vault, query='', status='', question_id='', limit=50, cursor=0, sort=
         if question_id and db:
             linked = {r[0] for r in db.execute('SELECT problem_id FROM links WHERE question_id=?',(question_id,))}
             values = [v for v in values if v['id'] in linked]
-        values = [v for v in values if query.casefold() in (v['title']+' '+v['description_md']).casefold()]
+        matched = set()
+        if query.strip() and related and db:
+            from .problem_search import linked_problems
+            matched = linked_problems(vault, db, query)
+        values = [v for v in values if v['id'] in matched or query.casefold() in (v['title']+' '+v['description_md']).casefold()]
         counts = {key: sum(not v.get('deleted_at') and v['status'] == key for v in values) for key in STATUSES}
         counts['all'] = sum(counts.values())
         counts['trash'] = sum(bool(v.get('deleted_at')) for v in values)
@@ -193,8 +248,10 @@ def search(vault, query='', status='', question_id='', limit=50, cursor=0, sort=
         key = {'updated_desc': lambda v: (-v['updated_at'], v['id']), 'updated_asc': lambda v: (v['updated_at'], v['id']),
                'title': lambda v: (v['title'].casefold(), v['id']), 'questions_desc': lambda v: (-v['question_count'], -v['updated_at'], v['id'])}[sort]
         page = _page(sorted(values, key=key), limit, cursor)
-        page_links = _links_of(db, [v['id'] for v in page['items']])
-    progress.attach(vault, page['items'], page_links)
+        if not related:
+            page_links = _links_of(db, [v['id'] for v in page['items']])
+    if not related:
+        progress.attach(vault, page['items'], page_links)
     return {**page, 'counts': counts}
 
 
@@ -211,10 +268,13 @@ GRAPH_LIMIT = 500
 
 
 @storage
-def graph(vault, query='', status='', *, light=False, center='', depth=2, preview=''):
+def graph(vault, query='', status='', *, light=False, center='', depth=2, preview='', find='', limit=30, cursor=0, linked='', identities=''):
     """图谱读模型：未删除问题（最多500个，最近更新优先）、关联题与问题—题目边；不分页、不建库。"""
     if light:
         from . import problem_graph
+        if find:
+            from .problem_search import candidates
+            return candidates(vault, find, query, limit, cursor, linked, identities)
         if preview:
             return problem_graph.preview(vault, preview)
         return problem_graph.read(vault, GRAPH_LIMIT, query, center, depth)
@@ -308,8 +368,9 @@ def _execute(vault, action, data, actor=None, review=None):
             return {**json.loads(previous['result']), 'reused':True}
         now = time.time()
         ai = actor.get('kind') in ('agent','mcp')
-        if action == 'manage_problems':
-            value = _manage(vault, db, data, actor, now)
+        if action in WEB_ACTIONS:
+            handler = _manage_links if action == 'manage_problem_links' else _manage
+            value = handler(vault, db, data, actor, now)
             kind = 'problems'
         elif action == 'create_problem':
             value = {'id':'PRB-'+uuid.uuid4().hex, 'title':text(data.get('title',''),160,True),
@@ -397,7 +458,7 @@ def _execute(vault, action, data, actor=None, review=None):
             value = save(vault,data)
             kind = 'asset'
         pending = None
-        if action != 'manage_problems':
+        if action not in WEB_ACTIONS:
             event = {'action':action,'at':now,'actor':actor,'generation':generation(vault), 'reason':data.get('reason',''),
                      'value':{k:v for k,v in value.items() if k not in ('revisions', 'content_hash')}}
             if kind == 'entry':

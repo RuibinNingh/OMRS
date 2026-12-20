@@ -31,6 +31,10 @@ function heading(p, back, expanded) {
   </header>`;
 }
 
+function manage(p) {
+  return p.transient ? '' : html`<button class="ui-btn ui-btn--ghost ui-btn--sm prb-manage" data-prb="picker">${icon('link')}管理关联</button>`;
+}
+
 function issue(p) {
   return html`<div class="prb-issue">
     <h2>${p.problem.title}</h2>
@@ -39,7 +43,7 @@ function issue(p) {
   </div>
   <div class="prb-neighbors">
     <div class="prb-neighbor-head">
-      <strong>关联题目 <span>${p.questions.length}</span></strong>
+      <strong>关联题目 <span>${p.questions.length}</span></strong>${manage(p)}
       ${!p.transient ? pager(p.questions, p.index) : ''}
       ${p.questions.length && !p.transient ? control('directory', 'list', p.directory ? '关闭题目目录' : '题目目录') : ''}
     </div>
@@ -69,7 +73,7 @@ function question(p, q) {
 
 function related(p) {
   return html`<div class="prb-neighbors">
-    <div class="prb-neighbor-head"><strong>关联问题 <span>${p.problems.length}</span></strong></div>
+    <div class="prb-neighbor-head"><strong>关联问题 <span>${p.problems.length}</span></strong>${manage(p)}</div>
     <div class="prb-related">${p.problems.map(item => html`<button data-preview="follow" data-id="${item.id}">
       <span>${item.title}</span>${icon('chevron-right')}</button>`)}</div>
   </div>`;
@@ -82,8 +86,7 @@ export function previewView(s, p) {
       aria-label="${p.transient ? '悬停预览' : '节点预览'}" data-preview-id="${p.id}" data-key="preview-${p.id}">
     ${heading(p, !p.transient && s.trail.length > 0, s.expanded)}
     <div class="prb-preview-scroll" data-key="read-${p.id}">
-      ${p.error ? html`<div class="prb-error" role="alert">${p.error}<button class="ui-btn" data-preview="retry">重试</button></div>`
-        : html`${p.problem ? issue(p) : ''}${question(p, q)}${p.question ? related(p) : ''}`}
+      ${p.problem ? issue(p) : ''}${question(p, q)}${p.question ? related(p) : ''}
     </div>
   </aside>`;
 }

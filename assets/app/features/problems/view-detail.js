@@ -5,15 +5,13 @@ import { markdown } from '../../domain/problems.js';
 
 const disabled = v => raw(v ? 'disabled' : '');
 const date = t => t ? new Date(t * 1000).toLocaleString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-const eventNames = { create_problem: '创建问题', update_problem: '更新问题', link_problem_questions: '关联题目', unlink_problem_questions: '移除关联', reflection_link: '错因关联题目', trash_problem: '移入回收站', restore_problem: '恢复问题' };
+const eventNames = { create_problem: '创建问题', update_problem: '更新问题', link_problem_questions: '关联题目', unlink_problem_questions: '移除关联', manage_problem_links: '整理关联题目', reflection_link: '错因关联题目', trash_problem: '移入回收站', restore_problem: '恢复问题' };
 
 function materials(s, p) {
-  const linked = new Set((p.questions || []).map(q => q.question_id));
-  const choices = s.questions.filter(q => !linked.has(q.question_id) && `${q.uid} ${q.subject} ${q.question || ''}`.toLocaleLowerCase().includes(s.questionQuery.toLocaleLowerCase()));
-  return html`<section class="prb-section"><header class="prb-head"><h3>${icon('link')}关联题目 <span>${p.questions?.length || 0}</span></h3>${!p.deleted_at ? html`<button class="ui-btn ui-btn--ghost ui-btn--sm" data-prb="picker" ${disabled(s.busy)}>${icon('plus')}关联题目</button>` : ''}</header>
-    <div class="prb-linked">${(p.questions || []).map(q => html`<div class="prb-question" data-key="${q.question_id}"><button class="ui-btn ui-btn--ghost" data-prb="question" data-id="${q.question_id}" ${disabled(!q.available || s.busy)}>${q.uid}<small>${q.available ? '查看题目' : '已归档或不可用'}</small></button>${!p.deleted_at ? html`<button class="ui-btn ui-btn--ghost ui-btn--sm" data-prb="unlink" data-id="${q.question_id}" aria-label="移除关联 ${q.uid}" ${disabled(s.busy)}>移除</button>` : ''}</div>`)}</div>
+  return html`<section class="prb-section"><header class="prb-head"><h3>${icon('link')}关联题目 <span>${p.questions?.length || 0}</span></h3>${!p.deleted_at ? html`<button class="ui-btn ui-btn--ghost ui-btn--sm" data-prb="picker" ${disabled(s.busy)}>${icon('link')}管理关联</button>` : ''}</header>
+    <div class="prb-linked">${(p.questions || []).map(q => html`<div class="prb-question" data-key="${q.question_id}"><button class="ui-btn ui-btn--ghost" data-prb="question" data-id="${q.question_id}" ${disabled(!q.available || s.busy)}>${q.uid}<small>${q.available ? '查看题目' : '已归档或不可用'}</small></button></div>`)}</div>
     ${!p.questions?.length ? html`<p class="prb-muted">还没有关联题目，可以先整理问题，再补充材料。</p>` : ''}
-    ${s.picker ? html`<div class="prb-picker"><label>查找题目<input class="ui-input" data-prb-field="questionQuery" value="${s.questionQuery}" placeholder="UID、学科或题干"></label><div class="prb-picker-items">${choices.slice(0, 100).map(q => html`<label class="prb-choice" data-key="${q.question_id}"><input type="checkbox" data-prb-qid="${q.question_id}" ${raw(s.selected.has(q.question_id) ? 'checked' : '')} ${disabled(s.selected.size >= 100 && !s.selected.has(q.question_id))}>${q.uid} · ${q.subject}</label>`)}${!choices.length ? html`<p class="prb-muted">没有匹配的可关联题目</p>` : ''}</div><button class="ui-btn" data-prb="link" ${disabled(!s.selected.size || s.busy)}>关联选中的 ${s.selected.size} 道题</button></div>` : ''}</section>`;
+</section>`;
 }
 function timeline(p) {
   const records = [...(p.entries || []).map(e => ({ ...e, at: e.created_at, reflection: true })), ...(p.events || [])].sort((a, b) => b.at - a.at);

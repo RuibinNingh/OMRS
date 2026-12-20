@@ -62,8 +62,8 @@ def main():
                 page.locator('[data-prb="save"]').click(); page.locator('.prb-detail h1').wait_for()
                 pid=page.request.get(base+'/api/problems').json()['items'][0]['id']
                 page.locator('[data-prb="picker"]').click()
-                for qid in qids[:2]:page.locator(f'[data-prb-qid="{qid}"]').check()
-                page.locator('[data-prb="link"]').click();page.wait_for_function("() => document.querySelectorAll('.prb-linked .prb-question').length===2")
+                for qid in qids[:2]:page.locator(f'[data-link-id="{qid}"]').check()
+                page.locator('#prb-links [data-dialog-ok]').click();page.wait_for_function("() => document.querySelectorAll('.prb-linked .prb-question').length===2")
                 check('问题关联两题',len(problems.get(vault,pid)['questions'])==2)
                 second=page.request.post(base+'/api/problems/write',data={'action':'create_problem','data':{'title':'端点条件需要单独核对','description_md':'验证边界与取等条件，避免漏写端点。','question_ids':[qids[0]],'request_id':str(uuid.uuid4())}}).json()
                 check('一题可属于两个问题',problems.search(vault,question_id=qids[0])['total']==2,second)

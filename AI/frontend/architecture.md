@@ -50,7 +50,7 @@ assets/app/
 
 助手浏览器验收点击当前等待调用的聊天卡，并按持久 `tool.waiting.operation_id` 核对原位详情与聊天地址不变；自动写记录卡不参与待确认定位。中心使用服务器拥有的版本与状态，客户端卡片不能自行恢复批准权限。
 
-`features/problems/store.js`持有问题分页、图谱、草稿和请求代次，`tests/app/problems.test.mjs`验证竞争与重试；页面释放守卫、快捷键和监听。`domain/problems.js`提供带错误处理的读写、附件与 Markdown，保留审核中心所用的历史状态字典。`tests/app/problems-preview.test.mjs` 覆盖阅读区落点和选题，挂载、卸载与竞态按页面实例管理。图谱在 `data-morph="skip"` 容器独立维护 Canvas 与键盘层，卸载释放 Worker、观察器和动画帧。布局、力学、拖拽与实测见`AI/frontend/problems.md`，`tests/app/problems-graph.test.mjs`（含模拟与绽放的纯函数测试）与`tests/e2e/problems_graph.py`（含真实拖拽）覆盖。
+`features/problems/store.js`持有问题分页、图谱、草稿和请求代次，`tests/app/problems.test.mjs`验证竞争与重试；页面释放守卫、快捷键和监听。`domain/problems.js`提供带错误处理的读写、附件与 Markdown，保留审核中心所用的历史状态字典。`tests/app/problem-links.test.mjs` 验证两侧勾选合并、版本和位置复用，`tests/e2e/problem_links.py` 在 502 个问题上覆盖全库检索及冲突重核。`tests/app/problems-preview.test.mjs` 覆盖阅读区落点和选题，挂载、卸载与竞态按页面实例管理。图谱在 `data-morph="skip"` 容器独立维护 Canvas 与键盘层，卸载释放 Worker、观察器和动画帧。布局、力学、拖拽与实测见`AI/frontend/problems.md`，`tests/app/problems-graph.test.mjs`（含模拟与绽放的纯函数测试）与`tests/e2e/problems_graph.py`（含真实拖拽）覆盖。
 
 `tests/e2e/ai_review.py` 在隔离服务启动前预置一个月前带旧期限的 MCP 待审提案，验证启动后仍在队列、无有效期提示、可人工修订及批准；长期待审由服务端决定，浏览器不续期或重建申请。
 

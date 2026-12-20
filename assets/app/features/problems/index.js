@@ -1,13 +1,16 @@
 /** 问题工作台：大量浏览、批量管理、草稿保护与材料关联。 */
 import { morph } from '../../core/dom.js';
 import { registerKeys } from '../../core/keys.js';
-import { read, upload } from '../../domain/problems.js';
+import { manageLinks } from './link-picker.js';
+import { createLookup } from './lookup.js';
+import { upload } from '../../domain/problems.js';
 import { viewQ } from '../../domain/question/modal.js';
 import { view } from './view.js';
 import { previews } from './preview.js';
 import { createWorkspace } from './store.js';
 import { setPreference } from './graph-model.js';
 import { attachGraph } from './graph-control.js';
+import { toast } from '../../ui/toast.js';
 import { confirm, prompt } from '../../ui/dialog.js';
 
 export const page = {
@@ -36,8 +39,13 @@ export const page = {
       model.emit();
     }
     async function setMode(mode) {
-      if (mode === s.mode || !await guard() || !alive) return;
-      model.cancelGraph(); reader.reset(); s.graph = null;
+      if (mode === s.mode) return;
+      if (!await guard() || !alive) {
+        const previous = root.querySelector(`input[name="prb-mode"][value="${s.mode}"]`);
+        if (previous) previous.checked = true;
+        return;
+      }
+      lookup.dismiss(true, false); model.cancelGraph(); reader.reset(); s.graph = null;
       s.mode = mode; s.menu = ''; s.selection = ''; s.choosing = false;
       ctx?.router.replaceQuery?.(`view=${mode}`);
       model.close(); s.filter = ''; s.chosen.clear(); s.offset = 0;
@@ -97,22 +105,26 @@ export const page = {
         if (res) { await model.open(p.id); await reload(); model.notice('已确认观察依据'); }
       },
       async picker() {
-        if (!await guard()) return;
-        const target = s.detail;
-        const data = await read('/api/stats');
-        if (!alive || s.detail !== target) return;
-        s.questions = data.items || []; s.picker = !s.picker; model.emit();
+        if (!await guard() || !alive) return;
+        const detail = s.detail, preview = s.preview;
+        const node = detail ? { problem: detail, questions: detail.questions } : preview;
+        if (!node) return;
+        const result = await manageLinks(node, model);
+        if (!result || !alive) return;
+        if (s.mode === 'graph') {
+          const local = s.graph?.center;
+          const removed = node.question && !result.linked.size;
+          await model.loadGraph(removed ? '' : local, localDepth(), true);
+        } else await model.load();
+        if (detail && detail === s.detail) await model.open(detail.id);
+        if (preview && preview === s.preview) await reader.refresh(result.linked);
+        if (alive) toast('关联已更新', { kind: 'ok' });
       },
-      async link() {
-        const p = s.detail;
-        const res = await model.mutate('link_problem_questions', { id: p.id, expected_revision: p.revision, question_ids: [...s.selected] });
-        if (res) { await model.open(p.id); await reload(); model.notice('已关联题目'); }
-      },
-      async unlink(el) {
-        if (!await guard()) return;
-        const p = s.detail;
-        const res = await model.mutate('unlink_problem_questions', { id: p.id, expected_revision: p.revision, question_ids: [el.dataset.id] });
-        if (res) { await model.open(p.id); await reload(); model.notice('已移除题目关联'); }
+      selectResult: el => lookup.select(el.dataset.id),
+      moreResults: () => lookup.more(),
+      clearQuery() {
+        lookup.dismiss(true);
+        if (s.mode === 'list') { s.offset = 0; s.chosen.clear(); return reload(); }
       },
       zoomIn: () => graph.scale(1.25),
       zoomOut: () => graph.scale(0.8),
@@ -145,10 +157,10 @@ export const page = {
       if (['title', 'description_md'].includes(key)) s.draft[key] = e.target.value;
       else s[key] = e.target.value;
       if (key === 'query') {
-        if (s.mode === 'graph') { reader.reset(); model.cancelGraph(); model.emit(); }
-        clearTimeout(timer); s.offset = 0; s.chosen.clear(); if (s.mode === 'list') model.invalidateList();
-        timer = setTimeout(() => s.mode === 'graph' ? model.loadGraph('') : model.load(), 220);
-      } else if (key === 'questionQuery') model.emit();
+        if (s.mode === 'graph') { reader.dismissHover(); s.menu = ''; lookup.search(); return; }
+        clearTimeout(timer); s.offset = 0; s.chosen.clear(); model.invalidateList();
+        timer = setTimeout(reload, 220);
+      }
       else if (['title', 'description_md'].includes(key)) {
         const hint = root.querySelector('[data-prb-dirty]');
         if (hint) hint.textContent = model.dirty() ? '有未保存的修改' : '所有修改已保存';
@@ -181,7 +193,6 @@ export const page = {
         for (const p of s.items) { if (el.checked) s.chosen.set(p.id, p); else s.chosen.delete(p.id); }
         model.emit();
       }
-      if (el.dataset.prbQid) { if (el.checked) s.selected.add(el.dataset.prbQid); else s.selected.delete(el.dataset.prbQid); model.emit(); }
       if (el.dataset.prbField === 'sort' || el.dataset.prbField === 'limit') {
         s[el.dataset.prbField] = el.dataset.prbField === 'limit' ? Number(el.value) : el.value; s.offset = 0; await reload();
       }
@@ -202,6 +213,7 @@ export const page = {
     const offKeys = registerKeys('problems', {
       '/': () => root.querySelector('[data-prb-field="query"]')?.focus(),
       'escape': { inInput: true, handler: () => {
+        if (s.lookup) { lookup.dismiss(); return; }
         if (s.menu || s.choosing) { s.choosing = false; toggleMenu(''); return; }
         if (s.peek) { reader.dismissHover(); return; }
         if (s.preview || s.previewError) { reader.close(); return; }
@@ -222,6 +234,7 @@ export const page = {
       },
     });
     reader = previews(root, model, graph, { guard, error: message });
+    const lookup = createLookup(root, model, id => run(reader.open, id));
     const beforeUnload = e => { if (model.dirty()) { e.preventDefault(); e.returnValue = ''; } };
     const listeners = { click, input, change: e => run(change, e), paste: e => run(paste, e), dragover, drop: e => run(drop, e), compositionend: input };
     for (const [name, fn] of Object.entries(listeners)) root.addEventListener(name, fn);
@@ -229,7 +242,7 @@ export const page = {
     model.emit(); reload();
     if (query.has('problem')) run(() => model.open(query.get('problem')));
     return () => {
-      alive = false; clearTimeout(timer); model.dispose(); offKeys(); offGuard?.(); reader.dispose(); graph.dispose();
+      alive = false; clearTimeout(timer); model.dispose(); offKeys(); offGuard?.(); lookup.dispose(); reader.dispose(); graph.dispose();
       window.removeEventListener('beforeunload', beforeUnload);
       for (const [name, fn] of Object.entries(listeners)) root.removeEventListener(name, fn);
     };

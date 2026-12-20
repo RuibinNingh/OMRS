@@ -76,7 +76,7 @@ assets/app/
 - `dialog(spec)` 返回 `{ok, values}`，values 按 id 收集对话框内的 input / select / textarea（复选与单选取 checked）。`body` 可以是 `html``` 结果；传字符串时会原样插入，调用方必须先转义不可信内容；`content` 可以是 DOM 节点。
 
 - 对话框确认按钮被业务禁用时，Enter及Ctrl／⌘+Enter同样不执行确认回调，避免空选择或超限表单绕过按钮状态。设置页日志导出由`tests/e2e/settings_logs.py`验证空选择回车保持禁用。
-- `dialog(spec)` 另收（P5 第 3 轮起）：`size:'xl'`（1180，题目弹窗与 Markdown 编辑器）、`id`、`onOpen(el)`、`onOk(values, el)`（异步；等待时确定按钮 `aria-busy` 并禁用，返回 false 或抛错则留在对话框，用于保存失败）、`dismissible` 为函数（每次 Esc / 点遮罩时再问，如「有未保存修改」）、`returnFocus()`（关闭后优先把焦点交给它返回的元素）；`closeDialog(el)` 按元素关闭。多行文本里的 Enter 不确认，Ctrl / ⌘ + Enter 在任何位置都确认。
+- `dialog(spec)` 另收（P5 第 3 轮起）：`size:'xl'`（1180，题目弹窗与 Markdown 编辑器）、`id`、`onOpen(el)`、`onOk(values, el)`（异步；等待时确定按钮 `aria-busy` 并禁用，返回 false 或抛错则留在对话框，用于保存失败）、`dismissible` 为函数（每次 Esc / 点遮罩时再问，如「有未保存修改」）、`returnFocus()`（关闭后优先把焦点交给它返回的元素）；`closeDialog(el)` 按元素关闭。默认多行文本里的 Enter 不确认，Ctrl / ⌘ + Enter 在任何位置都确认。`submitOnEnter:false` 关闭对话框的回车提交，让关联选择器在搜索框输入时只搜索。
 - **客人浮层**：标记选择器、选板浮层和combobox建议通过 `overlay.js` 的 `hostGuest(node, {close, escape})` / `releaseGuest(node)` 挂到最上层模态对话框中；没有对话框时放进 body。登记后 Esc 与 Enter 先让给客人（`escape:true` 的由 overlay 代为关闭），宿主关闭时先关客人；客人自行关闭时调用 `releaseGuest`，必要时把焦点还给触发元素。`topModal()`、`guestOpen()` 供快捷键判断。组件浏览器回归验证建议可点击、Escape只关闭建议以及Enter选中不提交宿主。
 - 关闭中的对话框带 `.is-closing`，退场动画期间仍是 `[open]`：「有对话框打开」的守卫写成 `dialog[open]:not(.is-closing)`（`core/keys.js`、反馈页 paste 守卫）。
 - toast 容器是 aria-live 区域。支持 popover 的浏览器把 toast 容器、菜单、提示放进顶层，每来一条 toast 重新置顶；模态对话框开着时，它外面的 toast 只能看、不能点。

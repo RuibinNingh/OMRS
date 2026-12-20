@@ -86,8 +86,8 @@ def main():
                 pid = saved['items'][0]['id']
                 check('页面完整创建并HTTP读回问题', saved['total'] == 1 and saved['items'][0]['title'] == 'HTTP局域网问题')
                 page.locator('[data-prb="picker"]').click()
-                page.locator(f'[data-prb-qid="{before[0]["question_id"]}"]').check()
-                page.locator('[data-prb="link"]').click()
+                page.locator(f'[data-link-id="{before[0]["question_id"]}"]').check()
+                page.locator('#prb-links [data-dialog-ok]').click()
                 page.locator('[data-prb="question"]').first.click()
                 page.locator('#modal .ref-head').wait_for()
                 page.locator('[data-qv-reflection]').click()

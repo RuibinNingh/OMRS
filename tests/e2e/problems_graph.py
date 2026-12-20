@@ -225,9 +225,11 @@ def main():
                 check('复位视图', zoom() == '100%', zoom())
 
                 page.locator('[data-prb-field="query"]').fill('端点')
-                page.wait_for_function("document.querySelectorAll('.prb-pn').length === 1"); ready()
-                check('搜索在图谱中生效', node(b['id']).count() == 1)
-                page.locator('[data-prb-field="query"]').fill(''); page.wait_for_function("document.querySelectorAll('.prb-pn').length === 4")
+                page.locator('.prb-result').first.wait_for()
+                check('搜索命中问题且保留全图', page.locator('.prb-result').first.get_attribute('data-id') == b['id'] and page.locator('.prb-pn').count() == 4)
+                page.keyboard.press('Enter'); page.locator('.prb-issue').wait_for()
+                check('搜索回车打开问题', page.locator('.prb-issue h2').inner_text() == b['title'])
+                page.locator('[data-preview="close"]').click()
 
                 page.reload(wait_until='networkidle'); ready()
                 check('刷新后仍停留在图谱', page.locator('.prb-surface').is_visible())

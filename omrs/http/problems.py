@@ -7,11 +7,13 @@ class ProblemsRoutes:
     def _problems_get(self,path,params):
         try:
             if path=='/api/problems':
-                result=problems.search(self.vault_path,**{k:v for k,v in params.items() if k in ('query','status','question_id','limit','cursor','sort','deleted')})
+                result=problems.search(self.vault_path,related=params.get('related')=='1',**{k:v for k,v in params.items() if k in ('query','status','question_id','limit','cursor','sort','deleted')})
             elif path=='/api/problems/graph':
                 result=problems.graph(self.vault_path,params.get('query',''),params.get('status',''),
                                       light=params.get('light')=='1', center=params.get('center',''), preview=params.get('preview',''),
-                                      depth=int(params.get('depth','2')) if params.get('light')=='1' else 2)
+                                      depth=int(params.get('depth','2')) if params.get('light')=='1' else 2,
+                                      find=params.get('find',''), limit=params.get('limit',30), cursor=params.get('cursor',0),
+                                      linked=params.get('linked',''), identities=params.get('ids',''))
             elif path=='/api/problem':
                 result={'problem':problems.get(self.vault_path,params.get('id',''))}
             elif path=='/api/reflections':
