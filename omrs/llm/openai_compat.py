@@ -9,6 +9,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from .transport import CancellableHTTP
 from .usage import normalize_usage
 from .. import log_utils
 
@@ -63,7 +64,7 @@ class OpenAICompatClient:
         self.compat = compat
         self.timeout = timeout
         self.debug_path = debug_path
-        self._resp = None
+        self._request = None
         self._lock = threading.Lock()
 
     @property
@@ -71,14 +72,10 @@ class OpenAICompatClient:
         return self.base_url if self.base_url.endswith("/chat/completions") else self.base_url + "/chat/completions"
 
     def cancel(self):
-        """中断底层连接以唤醒读取；响应由请求线程关闭，避免争用缓冲读取锁。"""
+        """唤醒响应头或响应体的读取，由请求线程负责收尾。"""
         with self._lock:
-            resp = self._resp
-        if resp is not None:
-            try:
-                resp.fp.raw._sock.shutdown(socket.SHUT_RDWR)
-            except (AttributeError, OSError):
-                pass
+            if self._request is not None:
+                self._request.cancel()
 
     def build_payload(self, messages, tools, stream, max_tokens):
         c = self.compat
@@ -140,24 +137,21 @@ class OpenAICompatClient:
                                          method="POST", headers={"Content-Type": "application/json",
                                                                  "Authorization": f"Bearer {self.api_key}",
                                                                  "Accept": "text/event-stream" if stream else "application/json"})
+        transport = CancellableHTTP(cancel)
+        with self._lock:
+            self._request = transport
         error = ""
         try:
-            resp = urllib.request.urlopen(request, timeout=self.timeout)
-            with self._lock:
-                self._resp = resp
-            try:
+            with transport.open(request, self.timeout) as resp:
                 if stream:
-                    self._read_stream(resp, state, on_delta, cancel)
+                    self._read_stream(resp, state, on_delta, transport.stopped)
                 else:
                     self._read_whole(resp, state)
-            finally:
-                with self._lock:
-                    self._resp = None
-                resp.close()
         except urllib.error.HTTPError as exc:
             detail = ""
             try:
-                detail = exc.read().decode("utf-8", "replace")[:600]
+                with exc:
+                    detail = exc.read().decode("utf-8", "replace")[:600]
             except Exception:
                 pass
             error = f"模型服务返回 HTTP {exc.code}：{detail or exc.reason}"
@@ -166,9 +160,13 @@ class OpenAICompatClient:
         except (TimeoutError, socket.timeout):
             error = f"模型服务超时（>{self.timeout}s）"
         except Exception as exc:  # noqa: BLE001 - 关闭响应中止时读取会抛出各种异常
-            if not (cancel is not None and cancel.is_set()):
-                error = f"调用模型出错：{exc}"
-        aborted = cancel is not None and cancel.is_set()
+            error = f"调用模型出错：{exc}"
+        finally:
+            with self._lock:
+                self._request = None
+        aborted = transport.stopped.is_set()
+        if aborted:
+            error = ""
         finish = "aborted" if aborted else ("error" if error else FINISH_MAP.get(state["finish"] or "", None))
         calls = parse_tool_calls([state["calls"][k] for k in sorted(state["calls"])])
         if finish is None:

@@ -369,6 +369,17 @@ class AgentStore:
         self._exec("INSERT INTO run_events(run_id,seq,event_type,event_json) VALUES(?,?,?,?)",
                    (run_id,event["i"],event["type"],json.dumps(event,ensure_ascii=False,default=str)))
 
+    def finish_run(self, run_id, event):
+        """终点事件和运行回执在同一事务中对读取者可见。"""
+        stamp, data = now_iso(), event["data"]
+        with lease(self.vault), _LOCK, self._db() as db:
+            db.execute("INSERT INTO run_events(run_id,seq,event_type,event_json) VALUES(?,?,?,?)",
+                       (run_id, event["i"], event["type"], json.dumps(event, ensure_ascii=False)))
+            db.execute("UPDATE runs SET status='done', reason=?, error=?, stats_json=?, ended_at=? WHERE id=?",
+                       (data["reason"], data["error"], json.dumps(data["stats"], ensure_ascii=False), stamp, run_id))
+            db.execute("UPDATE conversations SET updated_at=? WHERE id=(SELECT conversation_id FROM runs WHERE id=?)",
+                       (stamp, run_id))
+
     def event_page(self, run_id, after=0, limit=200):
         after, limit = int(after), max(1,min(500,int(limit)))
         if after < 0:

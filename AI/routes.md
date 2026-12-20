@@ -6,13 +6,13 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/` | `AI/api.md`、`AI/README.md`、`AI/agent.md`等 |
-| POST | `/api/agent/abort` | `AI/agent.md`、`AI/frontend/assistant.md` |
+| POST | `/api/agent/abort` | `AI/api.md`、`AI/agent.md`、`AI/frontend/assistant.md` |
 | POST | `/api/agent/confirm` | `AI/agent.md` |
 | GET | `/api/agent/conversation` | `AI/agent.md` |
 | POST | `/api/agent/conversation/create` | `AI/agent.md` |
 | POST | `/api/agent/conversation/delete` | `AI/agent.md` |
 | GET | `/api/agent/conversations` | `AI/agent.md` |
-| GET | `/api/agent/events` | `AI/agent.md` |
+| GET | `/api/agent/events` | `AI/api.md`、`AI/agent.md` |
 | POST | `/api/agent/message` | `AI/api.md`、`AI/agent.md`、`AI/api/mutations.md`等 |
 | GET/POST | `/api/agent/permission-mode` | `AI/api.md`、`AI/agent.md` |
 | GET | `/api/agent/practice` | `AI/agent.md` |

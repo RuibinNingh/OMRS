@@ -6,7 +6,7 @@ import { refLabel } from '../../domain/ai-context.js';
 import { html, raw, each, cls } from '../../core/html.js';
 import { icon } from '../../ui/icon.js';
 import { renderMd, plainOf } from './md.js';
-import { REASON, avgTps, ctxUsed, dayGroup, fmtK, fmtN, fmtS, fmtTps, hhmm, mmss, rateEstimated, runNow } from './state.js';
+import { REASON, avgTps, ctxUsed, dayGroup, fmtK, fmtN, fmtS, fmtTps, hhmm, isStopping, mmss, rateEstimated, runNow } from './state.js';
 import { LVL, gateOf, lvl, refOf, toolArgs, toolIcon, toolPreview, toolTitle } from './tools-view.js';
 import { imageSrc } from './attachments.js';
 import { operationId, reviewCard } from './review-cards.js';
@@ -131,9 +131,10 @@ export function turnView(S, run, perfNow) {
   const outside = run.steps.filter(st => st === answer || st.kind === 'steer'
     || st.kind === 'tool' && (st.level !== 'read' || st.wrote || ['waiting', 'error', 'denied'].includes(st.status)));
   const process = run.steps.filter(st => !outside.includes(st));
-  const label = live ? '处理中' : run.reason === 'aborted' ? '处理已停止'
+  const stopping = live && isStopping(run);
+  const label = stopping ? '正在停止…' : live ? '处理中' : run.reason === 'aborted' ? '处理已停止'
     : run.error || run.reason && run.reason !== 'completed' ? '处理已结束' : '处理完成';
-  const detail = live && run.status === 'waiting' ? '等你确认' : live && run.aborting ? '正在中止…' : fmtS(live ? now : run.dur);
+  const detail = live && !stopping && run.status === 'waiting' ? '等你确认' : fmtS(live ? now : run.dur);
   const body = html`<header class="ast-turn__head"><span class="ast-turn__who">${icon('sparkle')}助手</span><span class="ast-turn__model">${run.model}</span>
       <span class="ast-turn__time">${hhmm(run.startedAt)}</span></header>
     <section class="ast-process" data-key="process"><button type="button" class="ast-process__toggle" data-action="assistant.toggleTrace" data-arg="${run.id}" aria-expanded="${collapsed ? 'false' : 'true'}" aria-controls="process-${run.id}" ${live ? 'disabled' : ''}>
@@ -197,10 +198,12 @@ export function dockView(S, perfNow) {
   const circ = 2 * Math.PI * 9;
   const sugs = !busy && !S.composing && !S.inputActive && !S.inputValue && !(S.items || []).length && st.enabled ? Object.entries(S.sugs) : [];
   const disabled = !st.enabled || !st.configured;
+  const stopping = isStopping(run);
+  const placeholder = stopping ? '写下下一条消息' : busy ? '插话：下一轮模型请求前送达' : '问点什么';
   return html`${sugs.length ? html`<div class="ast-sugs" data-key="sugs">${sugs.map(([k, s]) => html`<button type="button" class="ast-sug" data-action="assistant.sug" data-arg="${k}">${icon(s.icon)}${s.label}</button>`)}</div>` : ''}
     <div class="${cls('ast-composer', busy && 'is-busy')}" data-key="composer">
       ${S.attachments.length || S.pendingFiles ? html`<div class="ast-attachments" aria-label="待发送图片">${S.attachments.map((image, i) => html`<div class="ast-attachment" data-key="attachment-${i}"><button type="button" class="ast-attachment__preview" data-action="assistant.openImage" data-arg="${i}" aria-label="查看待发送图片 ${i + 1} 大图"><img src="${image.dataUrl}" alt="待发送图片 ${i + 1}"></button><span>图片 ${i + 1}</span><button type="button" class="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm ast-attachment__remove" data-action="assistant.removeImage" data-arg="${i}" aria-label="删除图片 ${i + 1}">${icon('x')}</button></div>`)}${S.pendingFiles ? html`<span class="ast-attachment__pending" role="status">正在处理 ${S.pendingFiles} 张图片…</span>` : ''}<button type="button" class="ui-btn ui-btn--ghost ui-btn--sm" data-action="assistant.clearImages">清空</button></div>` : ''}
-      <textarea id="ast-input" class="ast-input" rows="1" maxlength="4000" placeholder="${busy ? '插话：下一轮模型请求前送达' : '问点什么'}" aria-label="给助手的消息" ${disabled ? 'disabled' : ''}></textarea>
+      <textarea id="ast-input" class="ast-input" rows="1" maxlength="4000" placeholder="${placeholder}" aria-label="给助手的消息" ${disabled ? 'disabled' : ''}></textarea>
       <div class="ast-cbar">
         ${modeControl(S, !st.enabled)}
         <input id="ast-image-picker" type="file" accept="image/png,image/jpeg,image/gif" multiple hidden data-change="assistant.pickImages">
@@ -209,8 +212,8 @@ export function dockView(S, perfNow) {
           <svg class="${cls('ast-ring', ratio > 0.8 && 'is-warn')}" viewBox="0 0 24 24" aria-hidden="true"><circle class="t" cx="12" cy="12" r="9"/><circle class="v" cx="12" cy="12" r="9" stroke-dasharray="${(circ * ratio).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 12 12)"/></svg>
           <span class="ast-meter__context">${fmtK(used)} / ${fmtK(win)}</span><span class="ast-meter__cache">${cacheLabel}</span></button>
         <span class="ast-cbar__sp">${busy ? html`<span class="ast-model">${fmtS(runNow(run, perfNow))} · ${fmtTps(avgTps(run, runNow(run, perfNow)), rateEstimated(run))}</span>` : `${S.msgs} / ${st.msg_cap || 60} 条消息`}</span>
-        ${busy ? html`<button type="button" class="ui-btn ui-btn--sm ast-stop" data-action="assistant.stop">${icon('stop')}停止</button>` : ''}
-        <button type="button" class="ui-btn ui-btn--primary ui-btn--sm ui-btn--icon ast-send" data-action="assistant.send" aria-label="${busy ? '插话' : '发送'}" ${disabled || S.pendingFiles || S.permissionBusy ? 'disabled' : ''}>${icon('arrow-up')}</button>
+        ${busy ? html`<button type="button" class="ui-btn ui-btn--sm ast-stop" data-action="assistant.stop" ${stopping ? 'disabled' : ''}>${icon('stop')}${stopping ? '正在停止…' : '停止'}</button>` : ''}
+        <button type="button" class="ui-btn ui-btn--primary ui-btn--sm ui-btn--icon ast-send" data-action="assistant.send" aria-label="${busy && !stopping ? '插话' : '发送'}" ${disabled || stopping || S.pendingFiles || S.permissionBusy ? 'disabled' : ''}>${icon('arrow-up')}</button>
       </div>
       ${S.popOpen ? popView(S, run || S.lastRun, used, win) : ''}
     </div>${modeNote(S)}`;

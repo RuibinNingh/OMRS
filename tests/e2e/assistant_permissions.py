@@ -208,6 +208,11 @@ main()
             choose('danger'); finish()
             check('等待中切到危险模式处理当前请求', ai_review.get(vault, fifth)['status'] == 'applied'
                   and '切换答案' in get_question_raw(vault, uid)['markdown'])
+            notice = page.locator('.ui-toast[data-text^="助手写入了"]')
+            notice.wait_for(state='visible')
+            # 光标悬停会暂停通知消失。改视口前移开，等通知不再覆盖权限按钮。
+            page.mouse.move(1, 1)
+            notice.wait_for(state='hidden')
             for width in (320, 390, 736, 1024, 1440):
                 for theme in ('light', 'dark'):
                     page.set_viewport_size({'width': width, 'height': 900})

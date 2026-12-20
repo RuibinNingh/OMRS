@@ -52,12 +52,12 @@ class ResponsesTests(unittest.TestCase):
         self.client = ResponsesClient("http://example.invalid/v1", "合成密钥", "test-model", resolve_compat("openai"))
 
     def complete_json(self, data):
-        with mock.patch("urllib.request.urlopen", return_value=io.BytesIO(json.dumps(data).encode())):
+        with mock.patch("omrs.llm.transport.CancellableHTTP.open", return_value=io.BytesIO(json.dumps(data).encode())):
             return self.client.complete([{"role": "user", "content": "问"}], stream=False)
 
     def complete_stream(self, events):
         deltas = []
-        with mock.patch("urllib.request.urlopen", return_value=sse(events)), mock.patch.object(self.client, "_debug") as debug:
+        with mock.patch("omrs.llm.transport.CancellableHTTP.open", return_value=sse(events)), mock.patch.object(self.client, "_debug") as debug:
             result = self.client.complete([], on_delta=lambda *args: deltas.append(args))
         diagnostic = [call.args[1] for call in debug.call_args_list if call.args[0] == "responses.stream"]
         self.assertEqual(len(diagnostic), 1)
@@ -146,7 +146,7 @@ class ResponsesTests(unittest.TestCase):
                   {"type": "response.output_item.done", "output_index": 1, "item": call},
                   terminal(response([thought, call]))]
         deltas = []
-        with mock.patch("urllib.request.urlopen", return_value=sse(events)):
+        with mock.patch("omrs.llm.transport.CancellableHTTP.open", return_value=sse(events)):
             result = self.client.complete([], on_delta=lambda *args: deltas.append(args))
         self.assertEqual(result["tool_calls"][0]["arguments"], '{"x":1}')
         self.assertEqual(result["response_items"], [thought, call])
@@ -159,7 +159,7 @@ class ResponsesTests(unittest.TestCase):
                 deltas = []
                 events = [{"type": "response.refusal.delta" if refusal else "response.output_text.delta", "delta": "回答"},
                           terminal(response([message("回答", refusal)]))]
-                with mock.patch("urllib.request.urlopen", return_value=sse(events)):
+                with mock.patch("omrs.llm.transport.CancellableHTTP.open", return_value=sse(events)):
                     result = self.client.complete([], on_delta=lambda *args: deltas.append(args))
                 self.assertEqual(result["content"], "回答")
                 self.assertEqual([text for kind, text, _ in deltas if kind == "text"], ["回答"])
@@ -263,7 +263,7 @@ class ResponsesTests(unittest.TestCase):
                                    {"type": "response.output_item.done", "output_index": index, "item": call}])
                 events.append(terminal(data))
                 hooks = Hooks()
-                with mock.patch("urllib.request.urlopen", side_effect=[sse(events), sse([terminal(response([message()]))])]):
+                with mock.patch("omrs.llm.transport.CancellableHTTP.open", side_effect=[sse(events), sse([terminal(response([message()]))])]):
                     outcome, messages, _ = run(self.client, hooks)
                 self.assertEqual(outcome["reason"], "completed")
                 self.assertEqual(hooks.ran, ["echo", "echo"])
@@ -276,7 +276,7 @@ class ResponsesTests(unittest.TestCase):
         events += [{"type": "response.output_item.done", "output_index": index, "item": item} for index, item in enumerate(items)]
         events.append(terminal(response()))
         deltas = []
-        with mock.patch("urllib.request.urlopen", return_value=sse(events)):
+        with mock.patch("omrs.llm.transport.CancellableHTTP.open", return_value=sse(events)):
             result = self.client.complete([], on_delta=lambda *args: deltas.append(args))
         self.assertEqual((result["content"], result["reasoning"], result["response_items"]), ("回答", "先查询", items))
         self.assertEqual(deltas, [("think", "先查询", None), ("text", "回答", None)])
@@ -290,7 +290,7 @@ class ResponsesTests(unittest.TestCase):
                   {"type": "response.output_item.added", "output_index": 1, "item": unfinished}],
                  [{"type": "response.output_text.delta", "output_index": 0, "delta": "未结束正文"}]]
         for events in cases:
-            with self.subTest(events=events), mock.patch("urllib.request.urlopen", return_value=sse(events + [terminal(response())])):
+            with self.subTest(events=events), mock.patch("omrs.llm.transport.CancellableHTTP.open", return_value=sse(events + [terminal(response())])):
                 hooks = Hooks()
                 outcome, _, _ = run(self.client, hooks)
             self.assertEqual(outcome["reason"], "error")
@@ -300,7 +300,7 @@ class ResponsesTests(unittest.TestCase):
     def test_terminal_cannot_silently_drop_a_streamed_tool(self):
         events = [{"type": "response.output_item.added", "output_index": 0, "item": tool_call()},
                   terminal(response([message()]))]
-        with mock.patch("urllib.request.urlopen", return_value=sse(events)):
+        with mock.patch("omrs.llm.transport.CancellableHTTP.open", return_value=sse(events)):
             hooks = Hooks()
             outcome, _, _ = run(self.client, hooks)
         self.assertEqual(outcome["reason"], "error")
@@ -308,20 +308,20 @@ class ResponsesTests(unittest.TestCase):
 
     def test_terminal_only_stream_emits_answer(self):
         deltas = []
-        with mock.patch("urllib.request.urlopen", return_value=sse([terminal(response([message()]))])):
+        with mock.patch("omrs.llm.transport.CancellableHTTP.open", return_value=sse([terminal(response([message()]))])):
             result = self.client.complete([], on_delta=lambda *args: deltas.append(args))
         self.assertEqual(result["finish_reason"], "stop")
         self.assertEqual(deltas, [("text", "回答", None)])
 
     def test_sse_supports_multiline_data(self):
         raw = 'event: response.completed\r\ndata: {"type":"response.completed",\r\ndata: "response":' + json.dumps(response([message()])) + '}\r\n\r\n'
-        with mock.patch("urllib.request.urlopen", return_value=io.BytesIO(raw.encode())):
+        with mock.patch("omrs.llm.transport.CancellableHTTP.open", return_value=io.BytesIO(raw.encode())):
             result = self.client.complete([])
         self.assertEqual(result["content"], "回答")
 
     def test_tool_roundtrip_preserves_native_output_across_database_reload(self):
         first = [reasoning(), tool_call()]
-        with mock.patch("urllib.request.urlopen", side_effect=[sse([terminal(response(first))]), sse([terminal(response([message()]))])]) as request:
+        with mock.patch("omrs.llm.transport.CancellableHTTP.open", side_effect=[sse([terminal(response(first))]), sse([terminal(response([message()]))])]) as request:
             outcome, messages, _ = run(self.client)
         self.assertEqual(outcome["reason"], "completed")
         followup = json.loads(request.call_args_list[1].args[0].data)
@@ -355,7 +355,7 @@ class ResponsesTests(unittest.TestCase):
     def test_incomplete_output_never_executes_tools(self):
         hooks = Hooks()
         short = response([tool_call()], "incomplete", incomplete_details={"reason": "max_output_tokens"})
-        with mock.patch("urllib.request.urlopen", side_effect=[sse([terminal(short)]), sse([terminal(response([message()]))])]):
+        with mock.patch("omrs.llm.transport.CancellableHTTP.open", side_effect=[sse([terminal(short)]), sse([terminal(response([message()]))])]):
             outcome, messages, _ = run(self.client, hooks)
         self.assertEqual(outcome["reason"], "completed")
         self.assertEqual(hooks.ran, [])
@@ -364,7 +364,7 @@ class ResponsesTests(unittest.TestCase):
     def test_missing_terminal_never_executes_partial_tool(self):
         hooks = Hooks()
         events = [{"type": "response.output_item.added", "output_index": 0, "item": tool_call()}]
-        with mock.patch("urllib.request.urlopen", return_value=sse(events)):
+        with mock.patch("omrs.llm.transport.CancellableHTTP.open", return_value=sse(events)):
             outcome, _, _ = run(self.client, hooks)
         self.assertEqual(outcome["reason"], "error")
         self.assertIn("响应不完整", outcome["error"])
@@ -376,7 +376,7 @@ class ResponsesTests(unittest.TestCase):
                  sse([{"type": "error", "message": "上游错误"}]), io.BytesIO(b'data: {bad}\n\n'),
                  sse([terminal(response([{"type": "function_call", "name": "echo"}]))])]
         for stream in cases:
-            with self.subTest(stream=stream), mock.patch("urllib.request.urlopen", return_value=stream):
+            with self.subTest(stream=stream), mock.patch("omrs.llm.transport.CancellableHTTP.open", return_value=stream):
                 result = self.client.complete([])
             self.assertEqual(result["finish_reason"], "error")
             self.assertTrue(result["error"])
@@ -384,7 +384,7 @@ class ResponsesTests(unittest.TestCase):
     def test_abort_retains_existing_cancel_contract(self):
         abort = threading.Event()
         events = [{"type": "response.output_text.delta", "delta": "部分"}, terminal(response([message()]))]
-        with mock.patch("urllib.request.urlopen", return_value=sse(events)):
+        with mock.patch("omrs.llm.transport.CancellableHTTP.open", return_value=sse(events)):
             result = self.client.complete([], cancel=abort, on_delta=lambda *_: abort.set())
         self.assertEqual(result["finish_reason"], "aborted")
         self.assertEqual(result["content"], "部分")
@@ -396,14 +396,14 @@ class ResponsesTests(unittest.TestCase):
                 self.assertEqual(result["finish_reason"], "error")
                 for event in ({"type": "response.output_item.added", "output_index": 0, "item": tool_call(arguments=bad)},
                               {"type": "response.function_call_arguments.done", "output_index": 0, "arguments": bad}):
-                    with mock.patch("urllib.request.urlopen", return_value=sse([event])):
+                    with mock.patch("omrs.llm.transport.CancellableHTTP.open", return_value=sse([event])):
                         result = self.client.complete([])
                     self.assertEqual(result["finish_reason"], "error")
                     self.assertIn("文本", result["error"])
 
     def test_network_errors_keep_readable_result(self):
         for error in (urllib.error.URLError("测试断连"), TimeoutError("测试超时")):
-            with self.subTest(error=error), mock.patch("urllib.request.urlopen", side_effect=error):
+            with self.subTest(error=error), mock.patch("omrs.llm.transport.CancellableHTTP.open", side_effect=error):
                 result = self.client.complete([])
             self.assertEqual(result["finish_reason"], "error")
             self.assertTrue(result["error"])

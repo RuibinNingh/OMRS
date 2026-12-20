@@ -21,7 +21,7 @@ import { copyText, refreshSessions } from '../../domain/sessions.js';
 import { invalidateQuestions } from '../../domain/question/index.js';
 import { publishDraftChange, setDraftActivity, watchDraftImages } from '../../domain/drafts.js';
 import { loadTaxonomy } from '../../domain/taxonomy.js';
-import { applyEvent, newRun, historyItems } from './state.js';
+import { applyEvent, newRun, historyItems, isStopping } from './state.js';
 import { setRefRenderer, toolTitle } from './tools-view.js';
 import { SUGS, dockView, headView, railView, streamView } from './view.js';
 import { inspView } from './insp-view.js';
@@ -203,7 +203,7 @@ export function createController(root, opts = {}) {
     return added.filter(image => S.attachments.includes(image)).length;
   }
   async function send(text) {
-    if (S.permissionBusy) return false;
+    if (S.permissionBusy || isStopping(S.liveRun)) return false;
     if (S.pendingFiles) { notifyAttachment('请等图片处理完成后发送'); return false; }
     text = String(text || '').trim();
     if (!text && !S.attachments.length) return;
@@ -235,6 +235,7 @@ export function createController(root, opts = {}) {
       catch (error) { toast(error.message || '图片上传失败', { kind: 'error' }); return false; }
       if (!S.alive || generation !== S.attachmentGeneration || S.convId !== body.conversation_id) return false;
     }
+    if (isStopping(S.liveRun)) return false;
     const res = await post('/api/agent/message', body);
     if (!S.alive || generation !== S.attachmentGeneration || S.convId !== body.conversation_id) return false;
     if (!res.ok) { toast(res.error?.message || '发送失败', { kind: 'error' }); return false; }
@@ -320,7 +321,21 @@ export function createController(root, opts = {}) {
     chooseMode(anchor) { void permissions.choose(anchor); },
     syncMode: permissions.sync,
     toggleReview(arg) { const { st } = findStep(arg); if (st) reviewCards.toggle(st); },
-    async stop() { if (S.liveRun) { const res = await post('/api/agent/abort', { run_id: S.liveRun.id }); if (!res.ok) toast(res.error?.message || '停止失败', { kind: 'error' }); } },
+    async stop() {
+      const run = S.liveRun;
+      if (!run || isStopping(run)) return;
+      run.stopPending = true;
+      schedule();
+      const res = await post('/api/agent/abort', { run_id: run.id });
+      // 409 表示后台已在收尾，仍由轮询展示实际终态。
+      if (!res.ok && res.status !== 409) {
+        run.stopPending = false;
+        if (S.alive && S.liveRun === run && !run.aborting) {
+          toast(res.error?.message || '停止失败', { kind: 'error' });
+          schedule();
+        }
+      }
+    },
     async copy(runId) { const run = S.items.map(i => i.run).find(r => r && r.id === runId); const text = run ? run.steps.filter(s => s.kind === 'text').map(s => s.src).join('\n\n') : ''; if (await copyText(text)) toast('已复制回答', { kind: 'success' }); },
     select(runId) { S.runSel = runId; S.inspOpen = true; bump(); },
     toggle(key) { S[key] = !S[key]; if (key === 'railOpen' && S.railOpen) S.inspOpen = false; if (key === 'inspOpen' && S.inspOpen) S.railOpen = false; schedule(); },

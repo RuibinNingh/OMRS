@@ -5,8 +5,9 @@ import time
 import unittest
 from unittest.mock import patch
 
-from omrs.agent.runtime import AgentRuntime, Run
+from omrs.agent.runtime import AgentError, AgentRuntime, Run
 from omrs.agent.store import AgentStore
+from omrs.common import save_config
 
 
 class AgentPaginationTests(unittest.TestCase):
@@ -86,6 +87,36 @@ class AgentPaginationTests(unittest.TestCase):
         self.assertEqual(migrated.event_page("legacy")["events"], events)
         self.assertEqual(migrated._all("SELECT events_json FROM runs WHERE id='legacy'")[0]["events_json"], "[]")
         self.assertEqual(AgentStore(self.vault).event_page("legacy")["events"], events)
+
+    def test_stopping_run_keeps_slot_and_rejects_new_steering(self):
+        save_config(self.vault, {"agent_enabled": True, "agent_base_url": "http://example.invalid",
+                                 "agent_model": "synthetic", "agent_api_key": "synthetic"})
+        self.store.create_run("run", "conv", "synthetic")
+        run = Run("run", "conv", "synthetic", self.store)
+        self.runtime.runs[run.id] = run
+        other = self.runtime.create_conversation()["id"]
+
+        self.assertEqual(self.runtime.abort(run.id), {"aborting": True})
+        run.closing = True
+        self.assertEqual(self.runtime.abort(run.id), {"aborting": True})
+        for conversation in ("conv", other):
+            with self.assertRaises(AgentError) as rejected:
+                self.runtime.post_message(conversation, "下一条")
+            self.assertEqual(rejected.exception.status, 409)
+        self.assertEqual(run.steer, [])
+        self.assertEqual([e["type"] for e in self.store.event_page(run.id)["events"]], ["run.aborting"])
+
+    def test_naturally_closing_run_rejects_late_abort(self):
+        self.store.create_run("run", "conv", "synthetic")
+        run = Run("run", "conv", "synthetic", self.store)
+        self.runtime.runs[run.id] = run
+        run.closing = True
+
+        with self.assertRaises(AgentError) as rejected:
+            self.runtime.abort(run.id)
+        self.assertEqual(rejected.exception.status, 409)
+        self.assertFalse(run.abort.is_set())
+        self.assertEqual(self.store.event_page(run.id)["events"], [])
 
 
 if __name__ == "__main__":
