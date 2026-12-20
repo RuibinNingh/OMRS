@@ -4,6 +4,7 @@ import { registerKeys } from '../../core/keys.js';
 import { read, upload } from '../../domain/problems.js';
 import { viewQ } from '../../domain/question/modal.js';
 import { view } from './view.js';
+import { previews } from './preview.js';
 import { createWorkspace } from './store.js';
 import { setPreference } from './graph-model.js';
 import { attachGraph } from './graph-control.js';
@@ -12,10 +13,10 @@ import { confirm, prompt } from '../../ui/dialog.js';
 export const page = {
   id: 'problems', title: '问题', workbench: true,
   mount(root, ctx) {
-    let alive = true, timer = null, graph = null;
+    let alive = true, timer = null, graph = null, reader;
     const model = createWorkspace(s => {
       morph(root, view(s));
-      graph?.sync();
+      graph?.sync(); reader?.sync();
       const box = root.querySelector('[data-prb-check-all]');
       if (box) box.indeterminate = s.items.some(p => s.chosen.has(p.id)) && !s.items.every(p => s.chosen.has(p.id));
     });
@@ -30,21 +31,13 @@ export const page = {
     const reload = () => { clearTimeout(timer); return s.mode === 'graph' ? model.loadGraph() : model.load(); };
     const localDepth = () => matchMedia('(max-width:760px)').matches ? 1 : 2;
     function toggleMenu(name) {
+      reader.dismissHover(false);
       s.menu = s.menu === name ? '' : name;
       model.emit();
     }
-    async function pick(id) {
-      if (!await guard() || !alive) return;
-      s.menu = '';
-      if (s.choosing || s.graph.center) await model.loadGraph(id, localDepth());
-      const q = s.graph.questions.find(q => q.question_id === id);
-      s.selection = id;
-      if (!q) await model.open(id);
-      else if (q.available) viewQ(id, s.graph.questions.filter(item => item.available).map(item => item.question_id));
-      else model.notice('题目已归档或不可用。');
-    }
     async function setMode(mode) {
       if (mode === s.mode || !await guard() || !alive) return;
+      model.cancelGraph(); reader.reset(); s.graph = null;
       s.mode = mode; s.menu = ''; s.selection = ''; s.choosing = false;
       ctx?.router.replaceQuery?.(`view=${mode}`);
       model.close(); s.filter = ''; s.chosen.clear(); s.offset = 0;
@@ -73,7 +66,7 @@ export const page = {
       model.notice(operation === 'trash' ? `已将 ${ids.length} 个问题移入回收站` : `已恢复 ${ids.length} 个问题`);
     }
     const acts = {
-      async new() { if (await guard() && alive) { model.create(); focus(); } },
+      async new() { if (await guard() && alive) { reader.reset(); model.create(); focus(); } },
       async open(el) { if (await guard() && alive) await model.open(el.dataset.id); },
       async back() { if (await guard() && alive) { const id = s.detail?.id; s.selection = ''; model.close(); root.querySelector(`[data-prb="open"][data-id="${id}"]`)?.focus(); } },
       edit() { s.editing = !s.editing; model.emit(); if (s.editing) focus(); },
@@ -127,7 +120,7 @@ export const page = {
       settings: () => toggleMenu('settings'),
       help: () => toggleMenu('help'),
       resetLayout: () => graph.reset(),
-      retryGraph: () => model.loadGraph(s.retry?.center, s.retry?.depth),
+      retryGraph: () => s.retryPreview ? s.retryPreview() : model.loadGraph(s.retry?.center, s.retry?.depth),
       local() {
         s.menu = '';
         if (s.graph.center) return model.loadGraph('');
@@ -139,6 +132,8 @@ export const page = {
     };
     const run = (fn, ...args) => Promise.resolve().then(() => fn(...args)).catch(message);
     const click = e => {
+      const preview = e.target.closest('[data-preview]');
+      if (preview && !preview.disabled && !s.busy) { run(reader.act, preview); return; }
       const el = e.target.closest('[data-prb]');
       if (el && !el.disabled && !s.busy && acts[el.dataset.prb]) run(acts[el.dataset.prb], el);
     };
@@ -150,6 +145,7 @@ export const page = {
       if (['title', 'description_md'].includes(key)) s.draft[key] = e.target.value;
       else s[key] = e.target.value;
       if (key === 'query') {
+        if (s.mode === 'graph') { reader.reset(); model.cancelGraph(); model.emit(); }
         clearTimeout(timer); s.offset = 0; s.chosen.clear(); if (s.mode === 'list') model.invalidateList();
         timer = setTimeout(() => s.mode === 'graph' ? model.loadGraph('') : model.load(), 220);
       } else if (key === 'questionQuery') model.emit();
@@ -172,7 +168,7 @@ export const page = {
     const change = async e => {
       const el = e.target;
       if (el.dataset.graphPref) {
-        setPreference(s, el.dataset.graphPref, el.type === 'checkbox' ? el.checked : Number(el.value));
+        setPreference(s, el.dataset.graphPref, el.type === 'checkbox' ? el.checked : el.type === 'range' ? Number(el.value) : el.value);
         model.emit(); graph.paint(); return;
       }
       if (el.name === 'prb-mode') { await setMode(el.value); return; }
@@ -205,14 +201,27 @@ export const page = {
     };
     const offKeys = registerKeys('problems', {
       '/': () => root.querySelector('[data-prb-field="query"]')?.focus(),
-      'escape': () => { if (s.menu || s.choosing) { s.choosing = false; toggleMenu(''); return; } if (!s.detail && !s.opening) return false; run(acts.back); },
+      'escape': { inInput: true, handler: () => {
+        if (s.menu || s.choosing) { s.choosing = false; toggleMenu(''); return; }
+        if (s.peek) { reader.dismissHover(); return; }
+        if (s.preview || s.previewError) { reader.close(); return; }
+        if (s.detail || s.opening) { run(acts.back); return; }
+        if (s.graph?.center && s.mode === 'graph') { model.loadGraph(''); return; }
+        return false;
+      } },
       'mod+enter': { inInput: true, handler: () => { if (!s.draft || s.detail?.deleted_at) return false; run(acts.save); } },
     });
     const offGuard = ctx?.router.setLeaveGuard(guard);
     graph = attachGraph(root, s, {
-      pick: id => run(pick, id),
-      blank: () => { if (s.menu) toggleMenu(''); else run(acts.back); },
+      pick: id => run(reader.open, id), hover: id => reader.hover(id), move: () => reader?.position(),
+      interact: () => reader.dismissHover(),
+      blank: () => {
+        if (s.menu || s.choosing) { s.choosing = false; toggleMenu(''); }
+        else if (s.detail || s.opening) run(acts.back);
+        else reader.close();
+      },
     });
+    reader = previews(root, model, graph, { guard, error: message });
     const beforeUnload = e => { if (model.dirty()) { e.preventDefault(); e.returnValue = ''; } };
     const listeners = { click, input, change: e => run(change, e), paste: e => run(paste, e), dragover, drop: e => run(drop, e), compositionend: input };
     for (const [name, fn] of Object.entries(listeners)) root.addEventListener(name, fn);
@@ -220,7 +229,7 @@ export const page = {
     model.emit(); reload();
     if (query.has('problem')) run(() => model.open(query.get('problem')));
     return () => {
-      alive = false; clearTimeout(timer); model.dispose(); offKeys(); offGuard?.(); graph.dispose();
+      alive = false; clearTimeout(timer); model.dispose(); offKeys(); offGuard?.(); reader.dispose(); graph.dispose();
       window.removeEventListener('beforeunload', beforeUnload);
       for (const [name, fn] of Object.entries(listeners)) root.removeEventListener(name, fn);
     };

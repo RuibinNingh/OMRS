@@ -3,6 +3,7 @@ import { html, raw } from '../../core/html.js';
 import { icon } from '../../ui/icon.js';
 import { segmented } from '../../ui/segmented.js';
 import { detailView } from './view-detail.js';
+import { previewView } from './preview-view.js';
 import { graphView } from './graph-view.js';
 
 export const disabled = value => raw(value ? 'disabled' : '');
@@ -43,7 +44,7 @@ function empty(s) {
     <button class="ui-btn" data-prb="${filtered ? 'clear' : 'new'}">${filtered ? '查看全部问题' : '新建问题'}</button></div>`;
 }
 export function view(s) {
-  return html`<div class="prb-page is-${s.mode} ${s.detail || s.opening ? 'has-detail' : ''}">
+  return html`<div class="prb-page is-${s.mode} ${s.preview?.mode === 'side' ? 'has-preview' : ''} ${s.expanded ? 'is-expanded' : ''} ${s.detail || s.opening ? 'has-detail' : ''}">
     <header class="prb-page-head">
       ${segmented({ name: 'prb-mode', label: '问题视图', size: 'sm', value: s.mode,
         options: [{ value: 'graph', label: '图谱', icon: 'graph' }, { value: 'list', label: '列表', icon: 'list' }] })}
@@ -51,6 +52,7 @@ export function view(s) {
       <button class="ui-btn ui-btn--primary" data-prb="new" ${disabled(s.busy)}>${icon('plus')}新建问题</button>
     </header>
     <div class="prb-workspace">${s.mode === 'graph' ? graphView(s, empty) : listView(s)}
+    ${s.mode === 'graph' && s.preview?.mode === 'side' ? previewView(s, s.preview) : ''}
     ${s.detail || s.opening ? detailView(s) : ''}</div>
     <div class="prb-message ${s.error ? 'is-error' : ''}" role="status">${s.message}${s.detailError ? html`<span role="alert">读取详情失败：${s.detailError}</span>` : ''}</div>
   </div>`;

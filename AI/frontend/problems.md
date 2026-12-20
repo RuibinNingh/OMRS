@@ -4,7 +4,7 @@
 > - 职责：大量问题浏览、批量管理、回收站、Markdown预览、多题关联、图谱视图
 > - 入口：`assets/app/features/problems/index.js`、`assets/app/features/problems/store.js`、`assets/app/features/problems/view-detail.js`、`assets/app/features/problems/graph-view.js`、`assets/app/features/problems/graph-motion.js`
 > - 不变量：原生ES Module与共享UI组件；手机分层；关联只传稳定question_id
-> - 必跑测试：`tests/app/problems.test.mjs`、`tests/app/problems-graph.test.mjs`、`tests/e2e/problems_graph.py`、`tests/e2e/problems_workspace.py`、`tests/e2e/problems.py`、`tests/e2e/reflection_layout.py`
+> - 必跑测试：`tests/app/problems.test.mjs`、`tests/app/problems-graph.test.mjs`、`tests/app/problems-preview.test.mjs`、`tests/e2e/problems_graph.py`、`tests/e2e/problems_workspace.py`、`tests/e2e/problems.py`、`tests/e2e/reflection_layout.py`
 > - 相关：`AI/problems.md`、`AI/frontend/qview.md`、`AI/frontend/design-system.md`
 
 审核中心的「查看关联问题」以稳定问题编号打开问题详情，路由为 `#/problems?problem=<id>`。
@@ -39,7 +39,14 @@
 
 `graph-control.js` 用指针捕获区分点选、平移和拖动，滚轮或双指以操作中心为锚点缩放。直接邻居优先跟随，远处节点影响逐渐减弱。默认松手后自然回稳，可启用拖后固定，恢复自动布局时清除位置和固定。按钮可放大、缩小、适应画布。题号、仅看共享题、拖后固定、节点大小和线宽保存在本机 `omrs.problems.graph.v1`。浏览器禁用本地存储时偏好仅在当前页面有效。
 
-局部图可先选中节点再进入，也可先点「局部」后选择中心。桌面显示两层，手机一层。全图快照保存坐标、固定和缩放平移，退出时同一节点集直接复用。点问题打开详情，点题目打开完整题目。
+局部图可先选中节点再进入，也可先点「局部」后选择中心。桌面显示两层，手机一层。全图快照保存坐标、固定和缩放平移，退出时同一节点集直接复用。鼠标移入立即高亮，停留约 280ms 才请求暂览，移开或失焦后取消过时请求的显示。单击默认右侧栏，也可在设置选择随点浮窗，本机保存偏好。固定按钮将当前浮窗改为侧栏。空白或 Esc 关闭预览。手机默认切一层局部图，下方阅读区可展开。
+
+### 节点预览
+
+`preview.js` 与 `preview-view.js` 分开管理暂览和单击的代次。浮窗在中心周围择位，优先不遮住焦点、少挡邻居，坐标限制在画布内。问题显示完整标题、来源与 Markdown，默认取第一道未归档题，可翻页和展开题目目录。从题目进入问题时保留该题。题目显示题号、学科、分类和全部关联问题。阅读历史记录节点、当前题、答案展开、目录和滚动位置，保留最近 40 步。
+
+预览取 `GET /api/problems/graph?light=1&preview=<id>`。题面按稳定身份挂载 qview，复用正文、公式、图片及详情缓存，初始不生成答案，不带掌握度、练习记录与记忆预测。支持展开完整题目。问题预览的编辑按钮打开详情与历史。详情失败保留已打开预览并重试。
+
 
 ## 题目弹窗
 

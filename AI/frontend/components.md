@@ -37,7 +37,7 @@ assets/app/
 | 组件 | 调用 | 要点 |
 |---|---|---|
 | 按钮 | `button({label, variant, size, icon, iconOnly, loading, pressed})` | `.ui-btn`；variant：default / primary / ghost / danger；size：sm 28 / md 32 / lg 40；仅图标时 label 作 aria-label |
-| 图标 | `icon(name, {label, size})`、`installIcons()` | 自绘 65 个（含问题图谱用的 `graph`），24 网格、1.5 描边；sprite `#ui-icon-sprite`，symbol 名 `ic-<name>`；未知名字抛错 |
+| 图标 | `icon(name, {label, size})`、`installIcons()` | 自绘图标（含图谱用的 `graph`、`pin`、`expand`），24 网格、1.5 描边；sprite `#ui-icon-sprite`，symbol 名 `ic-<name>`；未知名字抛错 |
 | 字段 / 输入 | `field({label, id, hint, error, required, control})`、`input()`、`textarea()` | 统一 label、提示、错误的位置；错误 role=alert |
 | 选择框 | `select({id, options, value, size})` | 原生 select 统一外观；上下内边距为 0，文字不裁切（D3） |
 | 可搜索建议 | `createCombobox(host, {options,onSelect})` | 原生 input + 客人浮层；打开时挂到最上层模态内，无模态时挂body；分类按科目给候选，输入法组合期间不选，方向键 / Enter / Esc / Tab 可用；手机建议层贴实际可视区域底部 |

@@ -11,6 +11,7 @@ export function createWorkspace(paint, api = { read, write }) {
     picker: false, questions: [], selected: new Set(), questionQuery: '',
     mode: 'graph', graph: null, graphLoading: false, graphError: '', prefs: loadPreferences(),
     menu: '', choosing: false, selection: '', retry: null,
+    preview: null, peek: null, trail: [], previewError: '', expanded: false,
   };
   let alive = true, listId = 0, detailId = 0, graphId = 0, request = null;
   const emit = () => { if (alive) paint(s); };
@@ -94,6 +95,7 @@ export function createWorkspace(paint, api = { read, write }) {
     } finally { s.busy = false; emit(); }
   }
   return { s, emit, dirty, notice, invalidateList, load, loadGraph, open, close, create, accept, mutate,
+    cancelGraph() { graphId++; s.graphLoading = false; },
     dispose() { alive = false; listId++; detailId++; graphId++; },
   };
 }

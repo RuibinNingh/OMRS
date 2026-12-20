@@ -1,6 +1,7 @@
 /** 画布独立更新。控件、图例和错误可以单独刷新，不触发布局。 */
 import { html, raw } from '../../core/html.js';
 import { icon } from '../../ui/icon.js';
+import { previewView } from './preview-view.js';
 import { visibleGraph } from './graph-model.js';
 
 function counts(data) {
@@ -16,6 +17,10 @@ function menu(s) {
   const range = (key, label) => html`<label>${label}<input type="range" min="0.6" max="1.8" step="0.1" value="${s.prefs[key]}" data-graph-pref="${key}"></label>`;
   if (s.menu === 'settings') return html`<section class="prb-graph-menu" data-key="settings" aria-label="图谱设置">
     <header><strong>图谱设置</strong>${tool('settings', 'x', '关闭设置')}</header>
+    <label class="prb-presentation">单击预览<select class="ui-select" data-graph-pref="preview">
+      <option value="side" ${raw(s.prefs.preview === 'side' ? 'selected' : '')}>右侧栏</option>
+      <option value="float" ${raw(s.prefs.preview === 'float' ? 'selected' : '')}>随点浮窗</option>
+    </select></label>
     ${check('numbers', '显示题号')}${check('shared', '仅看共享题')}${check('pin', '拖后固定')}
     ${range('size', '节点大小')}${range('line', '连线粗细')}
     <footer>${tool('refresh', 'refresh', '刷新图谱', '刷新图谱')}</footer>
@@ -46,12 +51,14 @@ function stage(s, data) {
       ${tool('zoomFit', 'target', '适应画布')}
     </div>
     <div class="prb-bottom-tools">${tool('resetLayout', 'undo', '恢复自动布局')}${tool('help', 'help-circle', '操作说明')}</div>
+    ${previewView(s, s.peek || (s.preview?.mode === 'float' && s.preview))}
     ${menu(s)}
   </div>`;
 }
 export function graphView(s, empty) {
   const data = s.graph;
   return html`<section class="prb-list prb-graph" data-key="graph" aria-label="问题图谱" aria-busy="${s.graphLoading ? 'true' : 'false'}">
+    ${s.previewError ? html`<div class="prb-error" role="alert">读取预览失败，${s.previewError}<button class="ui-btn" data-preview="retry">重试</button></div>` : ''}
     ${s.graphError ? html`<div class="prb-error" role="alert">${icon('alert-circle')}<span>图谱读取失败${data ? '，保留上次结果' : ''}：${s.graphError}</span><button class="ui-btn ui-btn--sm" data-prb="retryGraph">重试</button></div>` : ''}
     ${!data ? s.graphError ? '' : html`<div class="prb-empty" role="status">正在读取图谱…</div>` : data.problems.length ? stage(s, visibleGraph(data, s.prefs.shared)) : empty(s)}
   </section>`;

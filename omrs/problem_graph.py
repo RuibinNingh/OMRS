@@ -81,3 +81,33 @@ def read(vault, limit, query='', center='', depth=2):
     ids = list(dict.fromkeys(q for _, q in links))
     return {'problems': values, 'questions': _questions(vault, ids, snapshots, degree),
             'links': links, 'total': total, 'truncated': not center and total > len(values), 'center': center, 'depth': depth if center else 0}
+
+def preview(vault, identity):
+    """读取一个节点的完整邻居。跳过成绩、历史错因与题面，正文由题目详情按需加载。"""
+    with problem_store.connect(vault) as db:
+        if not db:
+            raise ValueError('节点不存在，请刷新图谱')
+        db.execute('BEGIN')
+        if identity.startswith('OP-'):
+            values = [dict(row) for row in db.execute("""SELECT o.id, l.uid,
+                    json_extract(o.data,'$.title') AS title, json_extract(o.data,'$.revision') AS revision
+                    FROM links l JOIN objects o ON o.id=l.problem_id WHERE l.question_id=? AND o.kind='problem'
+                    AND NOT coalesce(json_extract(o.data,'$.deleted_at'),0)
+                    ORDER BY json_extract(o.data,'$.updated_at') DESC, o.id""", (identity,))]
+            if not values:
+                raise ValueError('该题目没有关联问题，请刷新图谱')
+            uid = values[0]['uid']
+            for item in values:
+                del item['uid']
+            question = _questions(vault, [identity], {identity: uid}, {identity: len(values)})[0]
+            return {'question': question, 'problems': values}
+        value = problem_store.load(db, identity, 'problem')
+        if value.get('deleted_at'):
+            raise ValueError('问题已移入回收站，请刷新图谱')
+        problem = {k: value[k] for k in ('id', 'title', 'description_md', 'basis', 'revision')}
+        snapshots = dict(db.execute('SELECT question_id, uid FROM links WHERE problem_id=? ORDER BY rowid', (identity,)))
+        degree = dict(db.execute("""SELECT l.question_id, COUNT(*) FROM links l JOIN objects o ON o.id=l.problem_id
+                JOIN links mine ON mine.question_id=l.question_id AND mine.problem_id=?
+                WHERE o.kind='problem' AND NOT coalesce(json_extract(o.data,'$.deleted_at'),0)
+                GROUP BY l.question_id""", (identity,)))
+    return {'problem': problem, 'questions': _questions(vault, list(snapshots), snapshots, degree)}

@@ -39,5 +39,6 @@
 
 @import url("../features/problems/problems.css") layer(features);
 @import url("../features/problems/graph.css") layer(features);
+@import url("../features/problems/preview.css") layer(features);
 @import url("../domain/question/reflections.css") layer(domain);
 @import url("utilities.css") layer(utilities);

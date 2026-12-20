@@ -10,7 +10,7 @@ class ProblemsRoutes:
                 result=problems.search(self.vault_path,**{k:v for k,v in params.items() if k in ('query','status','question_id','limit','cursor','sort','deleted')})
             elif path=='/api/problems/graph':
                 result=problems.graph(self.vault_path,params.get('query',''),params.get('status',''),
-                                      light=params.get('light')=='1', center=params.get('center',''),
+                                      light=params.get('light')=='1', center=params.get('center',''), preview=params.get('preview',''),
                                       depth=int(params.get('depth','2')) if params.get('light')=='1' else 2)
             elif path=='/api/problem':
                 result={'problem':problems.get(self.vault_path,params.get('id',''))}

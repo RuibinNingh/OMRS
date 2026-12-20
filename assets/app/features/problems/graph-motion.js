@@ -73,7 +73,7 @@ export function createMotion(surface, s, onMove) {
       if (finish) target = null;
       else moving = true;
     }
-    const current = held?.id || hoverId || (sim.byId.has(selection) ? selection : scope);
+    const current = held?.id || hoverId || s.peek?.id || (sim.byId.has(selection) ? selection : scope);
     transform = painter.draw(bounds, zoom, s.prefs, current, moving);
     const percent = Math.round(zoom.k * 100) + '%';
     if (output.textContent !== percent) output.textContent = percent;

@@ -23,7 +23,7 @@
 .prb-graph-settings,.prb-bottom-tools,.prb-zoom { display:flex; align-items:center; position:absolute; gap:var(--sp-2); }
 .prb-graph-settings { right:var(--sp-4); top:var(--sp-3); }
 .prb-graph-settings .ui-btn { box-shadow:var(--elev-1); }
-.prb-graph-settings [aria-pressed="true"] { color:var(--prb-focus); }
+.prb-graph-settings [aria-pressed="true"] { --btn-bg:var(--surface-1); --btn-bg-hover:var(--surface-2); --btn-bd:var(--border-2); --btn-fg:var(--prb-focus); }
 .prb-bottom-tools { right:var(--sp-4); bottom:var(--sp-4); gap:var(--sp-1); color:var(--fg-2); }
 .prb-zoom { left:var(--sp-4); bottom:var(--sp-4); background:var(--surface-1); border:1px solid var(--border-1); border-radius:var(--r-md); gap:0; box-shadow:var(--elev-1); }
 .prb-zoom output { text-align:center; min-width:5ch; color:var(--fg-2); font:var(--text-xs) var(--font-mono); font-variant-numeric:tabular-nums; }
@@ -43,7 +43,7 @@
   .prb-counts span { gap:var(--sp-1); }
   .prb-counts span::before { width:7px; height:7px; }
   .prb-graph-settings { top:var(--sp-2); right:var(--sp-2); gap:var(--sp-1); }
-  .prb-graph-settings .ui-icon:first-child:not(:only-child) { display:none; }
+  .prb-graph-settings [data-prb="local"] .ui-icon { display:none; }
   .prb-graph-settings .ui-btn { padding-inline:var(--sp-2); }
   .prb-labels { font-size:var(--text-xs); }
   .prb-zoom { left:var(--sp-2); bottom:var(--sp-2); }

@@ -85,3 +85,23 @@ class ProblemGraphTests(unittest.TestCase):
             problems.graph(self.vault, light=True, center='missing')
         with self.assertRaises(ValueError):
             problems.graph(self.vault, light=True, center=a, depth=3)
+
+    def test_preview_only_fetches_neighbors_and_description(self):
+        q = self.questions()
+        a = self.write(title='区间', description_md='先找端点', question_ids=q)['problem']
+        self.write(title='顶点', question_ids=q[1:2])
+        with patch('omrs.problem_progress.attach', side_effect=AssertionError('不应读取成绩')), \
+                patch('omrs.problems._entries', side_effect=AssertionError('不应读取错因')):
+            issue = problems.graph(self.vault, light=True, preview=a['id'])
+            self.assertEqual(issue['problem']['description_md'], '先找端点')
+            self.assertNotIn('status', issue['problem'])
+            self.assertEqual([v['question_id'] for v in issue['questions']], q)
+            paper = problems.graph(self.vault, light=True, preview=q[1])
+            self.assertEqual(paper['question']['problem_count'], 2)
+            self.assertEqual({v['title'] for v in paper['problems']}, {'区间', '顶点'})
+            self.assertTrue(all(v['revision'] == 1 for v in paper['problems']))
+        self.write('manage_problems', operation='trash', items=[{'id': a['id'], 'expected_revision': 1}])
+        for identity in (a['id'], q[0]):
+            with self.assertRaises(ValueError):
+                problems.graph(self.vault, light=True, preview=identity)
+        self.assertEqual(len(problems.graph(self.vault, light=True, preview=q[1])['problems']), 1)

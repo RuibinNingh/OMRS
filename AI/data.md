@@ -353,7 +353,7 @@ SQLite `active_config` 是完整运行时事实源，`config.json` 是镜像和�
 
 击杀进度、疑似解决和重要程度（含0–100分数）均为读时派生，只读`question_projection`、`mastery_projection`与近90天`history_projection`，不新增字段或表，schema仍为1；口径见`AI/problems.md`。
 
-问题工作台以 `links.problem_id` 和 `links.question_id` 连接节点，题号优先读取题目投影，缺失时回退关联快照。共享数量按未删除问题统计，局部图的节点、坐标和缩放比例均不写入数据库。已有状态保留在问题对象中，工作台不写入此字段。
+问题工作台以 `links.problem_id` 和 `links.question_id` 连接节点，题号优先读取题目投影，缺失时回退关联快照。共享数量按未删除问题统计，局部图的节点、坐标和缩放比例均不写入数据库。预览偏好写入浏览器本地存储，阅读历史仅在当页保留。已有状态保留在问题对象中，工作台不写入此字段。
 
 问题对象的可选deleted_at标记回收站，缺失或空值表示正常问题，恢复只清空该标记；schema仍为1。批量管理沿用同一SQLite事务、CAS和receipts，逐项事件保存移入回收站、恢复或状态变化。问题、材料links、附件及独立错因均保留，全库备份按原problems.db边界包含回收站；既有错因修订或再次发生可保留历史关联，不重开已删除问题。
 
