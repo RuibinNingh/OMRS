@@ -20,7 +20,8 @@ export const page = {
       if (box) box.indeterminate = s.items.some(p => s.chosen.has(p.id)) && !s.items.every(p => s.chosen.has(p.id));
     });
     const { s } = model;
-    s.mode = new URLSearchParams(window.location.hash.split('?')[1] || '').get('view') === 'graph' ? 'graph' : 'list';
+    const query = new URLSearchParams(window.location.hash.split('?')[1] || '');
+    s.mode = query.get('view') === 'graph' ? 'graph' : 'list';
     const message = e => model.notice(e.message || String(e), true);
     const guard = async () => !s.busy && !s.uploading && (!model.dirty() || await confirm('还有未保存的问题', {
       hint: '离开会放弃本次修改。', okText: '放弃修改', cancelText: '继续编辑', danger: true,
@@ -199,6 +200,7 @@ export const page = {
     for (const [name, fn] of Object.entries(listeners)) root.addEventListener(name, fn);
     window.addEventListener('beforeunload', beforeUnload);
     model.emit(); reload();
+    if (query.has('problem')) run(() => model.open(query.get('problem')));
     return () => {
       alive = false; clearTimeout(timer); model.dispose(); offKeys(); offGuard?.(); graph.dispose();
       window.removeEventListener('beforeunload', beforeUnload);

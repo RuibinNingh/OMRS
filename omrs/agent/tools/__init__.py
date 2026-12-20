@@ -1,5 +1,5 @@
 """OMRS 工具注册表。权限级别见 omrs/agent/policy.py；不注册的能力模型无从调用。"""
-from . import problems, drafts, read, taxonomy, write, labeling, reminders, entry, groups, queries
+from . import problems, drafts, read, taxonomy, write, labeling, reminders, entry, groups, queries, workflow
 from .. import practice
 
 
@@ -60,7 +60,7 @@ _LOAD = ("load_tools", "prepare", "加载所选工具组。工具和规则从下
 
 def build_registry(settings=None):
     specs = (problems.SPECS + read.SPECS + drafts.SPECS + taxonomy.SPECS + write.SPECS + practice.SPECS
-             + labeling.SPECS + reminders.SPECS + entry.SPECS + queries.SPECS + [_LOAD])
+             + labeling.SPECS + reminders.SPECS + entry.SPECS + queries.SPECS + workflow.SPECS + [_LOAD])
     if (settings or {}).get("draft_mode") != "confirm":
         specs = [spec for spec in specs if spec[0] != "commit_draft"]
     tools = [ToolDef(*spec) for spec in specs]

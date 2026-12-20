@@ -184,7 +184,9 @@ def create_draft_tool(ctx, args):
         statement = ""
     draft = drafts.create_draft(vault, {
         "subject": args["subject"], "category": args["category"],
+        "difficulty": args.get("difficulty", 5),
         "knowledge_points": args.get("knowledge_points") or [], "blocks": blocks,
+        "labels": args.get("labels") or [],
         "source_images": list(shas.values()),
         "cause": cause, "cause_statement": statement,
     }, {"conversation_id": conv, "run_id": ctx.get("run_id"), "tool_call_id": ctx.get("tool_call_id")})
@@ -294,6 +296,7 @@ SPECS = [
      "按原题顺序提交文字、图片或 SVG 块，创建待审草稿；缺少解析时可补写 AI 解析，复杂图形可配 SVG。",
      {"type": "object", "required": ["subject", "category", "blocks"], "properties": {
          "subject": _S, "category": _S,
+         "difficulty": {"type": "integer", "minimum": 1, "maximum": 10},
          "knowledge_points": {"type": "array", "maxItems": 8, "items": _S},
          "images": {"type": "array", "maxItems": 12, "items": _IMG},
          "blocks": {"type": "array", "minItems": 1, "maxItems": 20, "items": _BLOCK},

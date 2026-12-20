@@ -27,6 +27,19 @@ export function draftSnapshot(preview) {
 export function relatedPreview(item) {
   const p = item.preview || {}, rows = p.items || [];
   return html`${p.uid ? html`<p>题目：${p.uid}${p.path ? ` · ${p.path}` : ''}</p>` : ''}
+    ${item.tool === 'create_question_workflow' && p.draft ? html`<section class="arv-related"><h3>待录入题目</h3>
+      <p>${p.draft.subject || ''} / ${p.draft.category || ''} · 难度 ${p.draft.difficulty ?? 5} · 草稿 ${p.draft.draft_id || p.draft_id || ''}</p>
+      <p>知识点：${list(p.draft.knowledge_points)} · 标记：${list(p.draft.labels)}</p>
+      ${p.draft.cause ? html`<h4>草稿错因</h4>${text(p.draft.cause)}` : ''}
+      ${(p.draft.blocks || []).map(block => html`<section class="arv-change"><h4>${block.section} · ${block.kind === 'image' ? '图片' : block.kind === 'svg' ? 'SVG配图' : '文字'}</h4>${block.kind === 'image' ? snapshotImage(block, p.draft.source_images || []) : block.kind === 'svg' ? draftSvgView(block) : text(block.text)}</section>`)}
+    </section>` : ''}
+    ${item.tool === 'create_question_workflow' && p.problem ? html`<section class="arv-related"><h3>问题提案</h3>
+      <p>${p.problem.kind === 'existing' ? `关联已有问题 · ${p.problem_snapshot?.title || p.problem.id}` : p.problem.title || '新建问题'}</p>
+      ${p.problem.description_md ? text(p.problem.description_md) : ''}
+    </section>` : ''}
+    ${item.tool === 'create_question_workflow' && p.reflection ? html`<section class="arv-related"><h3>错因记录</h3>${text(p.reflection.content_md)}
+      ${p.reflection.occurred_at ? html`<p>发生日期：${p.reflection.occurred_at}</p>` : html`<p class="arv-muted">发生日期：未知</p>`}
+    </section>` : ''}
     ${p.asset ? html`<section class="arv-change"><h3>问题附件预览</h3><img class="md-img" src="${p.asset.src}" alt="待审核问题附件"><p>${p.asset.mime} · ${p.asset.bytes} 字节</p></section>` : ''}
     ${questionImagePreview(p.image_edits)}
     ${(p.diagrams || []).length ? html`<section class="arv-diagrams" aria-label="SVG配图审核"><h3>SVG配图 · 双栏阅读检查</h3>

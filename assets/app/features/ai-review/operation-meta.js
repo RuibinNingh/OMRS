@@ -13,9 +13,18 @@ const ACTIONS = {
   add_reflection_entry: '同意追加错因', revise_reflection_entry: '同意修订错因',
   add_problem_asset: '同意保存附件', delete_board: '同意删除展示板',
   delete_board_folder: '同意删除文件夹', remove_board_items: '同意移出题目',
+  create_question_workflow: '同意录入题目并处理问题关联',
 };
-export const approvalLabel = item => item?.kind === 'draft' ? '同意入库' : ACTIONS[item?.tool] || '同意执行';
+export const approvalLabel = item => {
+  if (item?.kind === 'draft') return '同意入库';
+  if (item?.tool === 'create_question_workflow') {
+    if (item.result?.status === 'partially_applied') return '继续执行';
+    if (!item.preview?.problem) return '同意录入题目';
+  }
+  return ACTIONS[item?.tool] || '同意执行';
+};
 export function reviewGuide(item) {
+  if (item.tool === 'create_question_workflow') return '同时核对题目草稿和问题提案。批准后先入库题目，再建立问题关系。';
   if (item.kind === 'draft' || item.tool === 'commit_draft') return '核对题目、答案、来源图与分类；格式完整后入库。';
   const tool = item.tool;
   if (tool === 'propose_label_plan') return '核对标记定义、逐题归类与排除项；整份方案作为一项提交。';
@@ -46,6 +55,7 @@ export function batchUnavailable(item, full = false) {
     }
     return '';
   }
+  if (item.tool === 'create_question_workflow') return '请打开联合录入详情核对各步骤';
   return isPending(item) ? '' : '操作已处理或为只读记录';
 }
 export function impactSummary(item) {

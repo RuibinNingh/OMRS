@@ -7,6 +7,8 @@
 > - 必跑测试：`tests/test_runtime_records.py`、`tests/app/runtime-history.test.mjs`、`tests/e2e/runtime_history.py`
 > - 相关：`AI/mcp.md`、`AI/api.md`、`AI/data.md`、`AI/security.md`、`AI/frontend/records.md`
 
+MCP 联合录题在运行记录中使用独立工具名 `create_question_workflow`，结果摘要关联统一审核操作编号和草稿编号。
+
 ## 存储与生命周期
 
 路径 `错题/.omrs/runtime.db`，由 `omrs/runtime_records.py` 管理。首批来源固定 `mcp`，独立于学习 Ledger、草稿和助手库；首个工具调用才创建数据库，空库查询和详情使用只读连接且不建库。SQLite 启用 WAL、5 秒等待，模块写锁串行写入，连接在操作后关闭；创建文件权限为 0600，拒绝数据库符号链接。备份整个 `错题/` 时随目录保留，不由 Ledger 重放或 `state.restore` 还原。

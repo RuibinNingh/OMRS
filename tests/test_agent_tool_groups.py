@@ -85,6 +85,31 @@ class AgentGroupTest(unittest.TestCase):
         self.assertEqual(model.tools, [list(groups.CORE), list(groups.CORE)])
         self.assertTrue(any("可用：" in event["data"].get("error", "") for event in events))
 
+    def test_model_loop_uses_combined_question_workflow_for_one_request(self):
+        args = {
+            "subject": "数学", "category": "函数", "difficulty": 8,
+            "blocks": [{"section": "题目", "kind": "text", "text": "求 x+1=2"}],
+            "problem": {"new_problem": {"title": "移项错误"}},
+        }
+        client, events = self.run_message([
+            reply(calls=[("load_tools", {"groups": ["录题"]})]),
+            reply(calls=[("create_question_workflow", args)]),
+            reply("题目和问题已作为一项任务送到审核中心。"),
+        ])
+        self.assertIn("create_question_workflow", client.tools[1])
+        ended = [event["data"] for event in events if event["type"] == "tool.end"]
+        workflow = next(item for item in ended if item.get("result", {}).get("workflow_id"))
+        self.assertEqual(workflow["result"]["status"], "pending_review")
+        self.assertIn("draft_id", workflow["result"]["artifacts"])
+        self.assertEqual(workflow["result"]["next_actions"][0]["type"], "review")
+        self.assertTrue(workflow["result"]["pending_review"])
+        self.assertFalse(workflow["result"]["executed"])
+        pending = [item for item in ai_review.items(self.vault, {"view": "pending"})["items"]
+                   if item.get("tool") == "create_question_workflow"]
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(pending[0]["operation_id"], workflow["result"]["operation_id"])
+        self.assertEqual(ai_review.get(self.vault, pending[0]["operation_id"])["preview"]["draft"]["difficulty"], 8)
+
     def hooks(self):
         run_id = "run_" + self.conv
         run = runtime.Run(run_id, self.conv, "stub", self.rt.store)
@@ -175,6 +200,6 @@ class AgentGroupTest(unittest.TestCase):
     def test_definition_size_and_group_coverage(self):
         registry = build_registry({"draft_mode": "confirm"})
         self.assertEqual(set(registry.names()), set(groups.CORE).union(*map(set, groups.GROUPS.values())))
-        self.assertLess(len(json.dumps(registry.schemas(), ensure_ascii=False)), 25116)
+        self.assertLess(len(json.dumps(registry.schemas(), ensure_ascii=False)), 26000)
         registry.scope([])
         self.assertEqual(len(registry.schemas()), 4)

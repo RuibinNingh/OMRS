@@ -39,7 +39,8 @@
 | `export_board` | 全部/仅新增的限时不可变 HTML 快照 | `omrs:read` |
 | `list_schedule_reminders` | 读取提醒素材元信息，不含SVG字节 | `omrs:read` |
 | `create_schedule_reminder` | 幂等新增提醒素材，网页用户选用 | `reminder:create` |
-| `create_draft` | 原图或文字创建待审核草稿 | `draft:create` |
+| `create_draft` | 原图或文字创建待审核草稿，可指定难度和已有标记 | `draft:create` |
+| `create_question_workflow` | 同时创建题目草稿、问题提案和可选错因/后续整理动作，返回统一工作流状态，批准后自动建立正式题目关系 | `draft:create`，指定问题时还需 `omrs:read` + `problem:read` + `problem:write` |
 | `update_draft` | 受人工保护的字段/块修订 | `omrs:read` + `draft:update` |
 | `create_report` | 幂等新建报告，不覆盖旧报告 | `report:create` |
 | `propose_question_update` | 白名单正式题目修改提案；可替换、裁剪或移除已有位图配图，待人工批准 | `omrs:read` + `question:propose` |

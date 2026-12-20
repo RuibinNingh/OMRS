@@ -19,7 +19,7 @@ MCP 创建与修订草稿时，文字块、块说明及已提交的错因 / 备�
 
 images 以 sha256 去重，保存 mime / width / height / bytes、转述缓存；conv_images 按 conversation_id + n 将每张图映射为 IMG-n。同一对话重复贴同图沿用编号。图片支持 PNG/JPEG/GIF，单张解码后不超过 8MB；尺寸由现有图片头解析器读取。JPEG 沿标记段跳过 EXIF 与缩略图，主图结尾后的相册数据会清除，扫描数据缺尾时补结束标记；整理后计算 hash 并保存，已有图片在生成 data URL 时临时整理，旧文件不改写。编码像素与其他格式字节保持不变；这不代表能恢复已丢失的像素。
 
-`drafts` 含 id、四态 status、conversation_id/run_id/tool_call_id、科目分类、知识点、难度、标记、错因及原话、备注、入库 uid/question_id、时间和整数 revision；老库增量加列，revision 初始 1。MCP 草稿另有 `source_channel=mcp`、`source_key_id`、`source_request_id`、`cause_verification` 和可选客户端名，来源由服务端写入且不可由普通字段覆盖。旧库仅在真实助手运行、工具调用与对话匹配时标为 agent，其余标为 legacy。自动录入草稿为 `source_channel=entry`，`entry_json` 记录搜题来源（见 `AI/entry.md`）。`blocks` 含稳定 id、section（题目/答案）、ord、kind（text/image/svg）、text/image_sha、归一化 box、box_origin、ai_box、note。草稿备注和图片说明是独立语义；入库时不会被映射成题目 YAML 的旧页码。
+`drafts` 含 id、四态 status、conversation_id/run_id/tool_call_id、科目分类、知识点、难度、标记、错因及原话、备注、入库 uid/question_id、时间和整数 revision；难度是 1–10 的严格整数，省略时为 5。老库增量加列，revision 初始 1。MCP 草稿另有 `source_channel=mcp`、`source_key_id`、`source_request_id`、`cause_verification` 和可选客户端名，来源由服务端写入且不可由普通字段覆盖。旧库仅在真实助手运行、工具调用与对话匹配时标为 agent，其余标为 legacy。自动录入草稿为 `source_channel=entry`，`entry_json` 记录搜题来源（见 `AI/entry.md`）。`blocks` 含稳定 id、section（题目/答案）、ord、kind（text/image/svg）、text/image_sha、归一化 box、box_origin、ai_box、note。草稿备注和图片说明是独立语义；入库时不会被映射成题目 YAML 的旧页码。
 
 `draft_images` 保存每份草稿的完整来源图及顺序，全文字草稿也能关联图片。老来源先从图片块恢复，再按准确的对话 / 运行 / 工具调用恢复 images 参数，无法证实的来源标 sources_complete=false；不会把整段对话的所有图猜成一道题。详情另提供 conversation_images，供用户明确补关联。
 
@@ -79,7 +79,7 @@ AI 修订不另开 HTTP 写端点，由助手工具在写锁内调用 `patch_dra
 
 `block_ops` 与字段补丁同一事务执行，revision 只加 1：insert 按 `after`／`before` 定位并继承定位块所在节，或按 `section` 放到该节末尾；move 同样定位；set_box 只对图片块，写 `box_origin=ai`；replace_kind 保留块 id、节和位置；add_source／remove_source 只接受本对话图片，仍被块引用的来源或 MCP 原始来源不能移除。delete、move、set_box、replace_kind 命中 `block:<id>` 保护，或 set_box 命中人工框（`manual`／`ai_edited`，建议目标 `box:<id>`）时整批回滚，只返回建议。写回后按图片块有无框重算 cropping／review，并把块引用的图补进来源。成功新增 `draft.ai_update` 事件，包含 actor、run/call、旧新 revision 与实际字段变化；草稿保存本身不写 Ledger。人工 `/api/drafts/update` 对实际变更的字段与块写保护标记。
 
-公共 Python 函数仍由 drafts.py 提供：add_image、resolve_image、conversation_refs、image_path/image_data_url、get_transcript/set_transcript、create_draft、get_draft、list_drafts、counts；新增 update_draft(vault,id,revision,fields,blocks,source_images=None)、discard_draft(vault,id,revision)、commit_draft(vault,id,revision,crops=None)。写入实现委托 draft_write.py；框选/作业公共入口为 set_boxes、start_extract、get_job、cleanup。
+公共 Python 函数仍由 drafts.py 提供：add_image、resolve_image、conversation_refs、image_path/image_data_url、get_transcript/set_transcript、create_draft、get_draft、list_drafts、counts；create_draft 接受 difficulty（1–10，缺省 5）以及科目、分类、知识点、已有标记、错因和内容块；新增 update_draft(vault,id,revision,fields,blocks,source_images=None)、discard_draft(vault,id,revision)、commit_draft(vault,id,revision,crops=None)。写入实现委托 draft_write.py；框选/作业公共入口为 set_boxes、start_extract、get_job、cleanup。
 
 ## 5. 查询与界面联动
 

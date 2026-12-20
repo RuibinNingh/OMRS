@@ -52,6 +52,11 @@ def _review_snapshot(vault, tool, args):
     from ..content_history import read_question_file
     from ..ledger import connect, blob_hash
     from ..sessions import get_session, active_session_uids
+    if tool == 'create_question_workflow':
+        from .. import question_workflow
+        return question_workflow.snapshot(vault, args['draft_id'], args['draft_revision'], args.get('problem'),
+                                          args.get('reflection'), args.get('problem_asset'),
+                                          args.get('post_actions'))
     if tool in ai_review.PROBLEM_TOOLS:
         from ..problem_review import snapshot
         return snapshot(vault,tool,args)
@@ -92,6 +97,10 @@ def _review_snapshot(vault, tool, args):
 
 
 def _verify_review_snapshot(vault, row):
+    if row['tool'] == 'create_question_workflow':
+        from .. import question_workflow
+        question_workflow.verify(vault, row)
+        return
     if row['tool'] == 'propose_label_plan':
         from ..label_plan_review import verify_snapshot
         verify_snapshot(vault, row)
@@ -370,6 +379,18 @@ class Hooks:
     def before_tool_call(self, call, tool):
         if tool.level in ('read', 'prepare'):
             return None
+        if tool.name == 'create_question_workflow':
+            from .. import question_workflow
+            with lease(self.rt.vault), write_lock():
+                try:
+                    result = question_workflow.create_agent(
+                        self.rt.vault, call['args'], {**self.ctx, 'tool_call_id': call['id']})
+                except (ValueError, RuntimeError, OSError) as exc:
+                    return {'status': 'error', 'error': f'工具出错：{exc}'}
+                result = {**result, 'ok': True, 'message': '请在审核中心核对联合录入任务。'}
+                self.rt.store.save_tool_call(self.run.id, call['id'], tool.name, tool.level,
+                                             call['args'], 'deferred', decision='defer', result=result)
+            return {'status': 'deferred', 'result': result}
         with lease(self.rt.vault), write_lock():
             row = ai_review.create(self.rt.vault, 'agent', tool.name, _review_identity(self.run.id, call['id']),
                 call['args'], actor={'conversation_id': self.run.conv_id, 'run_id': self.run.id,
@@ -508,7 +529,16 @@ class Hooks:
                 try:
                     if tool.level == 'confirm':
                         _review_deadline(row)
-                    if tool.name in ai_review.PROBLEM_TOOLS:
+                    if tool.name == 'create_question_workflow':
+                        from .. import question_workflow
+                        try:
+                            result = question_workflow.apply(self.rt.vault, row)
+                            out = {'result': result, 'summary': '联合录入任务已完成', 'wrote': True}
+                        except question_workflow.WorkflowError as exc:
+                            ai_review.set_state(self.rt.vault, row['operation_id'], 'pending_confirmation',
+                                                result=exc.result, error_code=exc.code)
+                            out = {'result': exc.result, 'summary': '联合录入部分完成，等待继续', 'wrote': True}
+                    elif tool.name in ai_review.PROBLEM_TOOLS:
                         from ..problem_review import apply_review
                         result=apply_review(self.rt.vault,row)
                         out={'result':result,'summary':'问题域操作已保存','wrote':True}
@@ -535,6 +565,8 @@ class Hooks:
             self._record_read(out["result"])
         self.rt.store.save_tool_call(self.run.id, call["id"], call["name"], tool.level, call["args"], "done",
                                      result=out["result"], commits=out["commits"])
+        if tool.name == 'create_question_workflow' and out['result'].get('status') in ('partial', 'partially_applied'):
+            return
         if tool.level not in ('read', 'prepare'):
             result = out['result']
             status = 'partial' if result.get('failed') else 'applied' if out['commits'] or out.get('wrote') else 'unchanged'

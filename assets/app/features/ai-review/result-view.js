@@ -2,11 +2,23 @@
 import { html } from '../../core/html.js';
 import { button } from '../../ui/button.js';
 
+const stepLabels = { question: '题目入库', problem: '问题关联', reflection: '错因记录',
+  asset: '问题附件', labels: '标记', review: '复习计划', board: '展示板' };
+const steps = values => values.map(value => stepLabels[value] || value).join('、');
+
 export function resultView(item) {
   const result = item.result || {}, rows = result.items || result.details || [];
+  const problem = result.problem?.problem;
   if (!Object.keys(result).length && !item.commits?.length) return '';
   return html`<section class="arv-related" aria-label="实际执行结果"><h3>实际执行结果</h3>
     ${result.message || result.summary ? html`<p>${result.message || result.summary}</p>` : ''}
+    ${result.applied_steps?.length ? html`<p>已完成 · ${steps(result.applied_steps)}</p>` : ''}
+    ${result.pending_steps?.length ? html`<p>待完成 · ${steps(result.pending_steps)}</p>` : ''}
+    ${Array.isArray(result.errors) ? result.errors.map(error => html`<p>${stepLabels[error.step] || '执行'} · ${error.message}</p>`) : ''}
+    ${result.question?.question_id ? button({ label: '查看入库题目', action: 'ai-review.openQuestion', arg: result.question.question_id }) : ''}
+    ${problem?.id ? button({ label: '查看关联问题', action: 'ai-review.openProblem', arg: problem.id }) : ''}
+    ${result.post_actions?.board?.id ? button({ label: '查看展示板', action: 'ai-review.openBoard', arg: result.post_actions.board.id }) : ''}
+    ${result.post_actions?.review?.session_id ? button({ label: '查看复习计划', action: 'ai-review.openSession' }) : ''}
     ${result.draft_id ? button({ label: '查看关联草稿', action: 'ai-review.openDraft', arg: result.draft_id }) : ''}
     ${result.board_id ? button({ label: '查看关联展示板', action: 'ai-review.openBoard', arg: result.board_id }) : ''}
     ${result.session_id ? button({ label: '查看复习计划', action: 'ai-review.openSession', arg: result.session_id }) : ''}

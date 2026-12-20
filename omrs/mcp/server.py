@@ -35,6 +35,7 @@ from .. import locking
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .. import drafts, boards, mcp_operations, ai_review
+from .. import question_workflow
 from .. import runtime_records
 from ..draft_prepare import merge_answer_text_runs
 from ..agent.tools import read as read_tools
@@ -63,6 +64,7 @@ TOOL_SCOPES = {
     "list_drafts": "omrs:read",
     "get_draft": "omrs:read",
     "create_draft": "draft:create",
+    "create_question_workflow": "draft:create",
 }
 
 TOOL_SCOPES.update(problem_tools.SCOPES)
@@ -481,8 +483,11 @@ def _fingerprint(payload, images):
                          "file_name": item.get("file_name")})
     normalized = {"subject": payload["subject"], "category": payload["category"],
                   "knowledge_points": payload.get("knowledge_points") or [],
+                  "labels": payload.get("labels") or [],
                   "blocks": payload["blocks"], "cause": payload.get("cause") or "",
                   "cause_statement": payload.get("cause_statement") or "", "images": identity}
+    if payload.get("difficulty", 5) != 5:
+        normalized["difficulty"] = payload["difficulty"]
     return hashlib.sha256(json.dumps(normalized, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
@@ -496,8 +501,11 @@ def _stable_fingerprint(payload, images):
                          "mime_type": str(item.get("mime_type") or "")})
     normalized = {"subject": payload["subject"], "category": payload["category"],
                   "knowledge_points": payload.get("knowledge_points") or [],
+                  "labels": payload.get("labels") or [],
                   "blocks": payload["blocks"], "cause": payload.get("cause") or "",
                   "cause_statement": payload.get("cause_statement") or "", "images": identity}
+    if payload.get("difficulty", 5) != 5:
+        normalized["difficulty"] = payload["difficulty"]
     return hashlib.sha256(json.dumps(normalized, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
@@ -635,7 +643,9 @@ def build_server(vault, host="127.0.0.1", port=8472, public_url=None, web_url='h
         return _draft_view(drafts.get_draft(vault, draft_id.strip(), readonly=True))
 
     def create_draft(subject: str, category: str, blocks: Annotated[list[MCPBlock], Field(min_length=1, max_length=40)], request_id: str,
-                     knowledge_points: list[str] | None = None, cause: str = "", cause_statement: str = "",
+                     difficulty: Annotated[int, Field(ge=1, le=10, strict=True)] = 5,
+                     knowledge_points: list[str] | None = None, labels: list[str] | None = None,
+                     cause: str = "", cause_statement: str = "",
                      images: Annotated[list[MCPFile], Field(max_length=MAX_IMAGES)] = [], client_name: str = ""):
         token = _require(vault, "draft:create")
         if not isinstance(request_id, str) or not 1 <= len(request_id.strip()) <= 128:
@@ -660,6 +670,7 @@ def build_server(vault, host="127.0.0.1", port=8472, public_url=None, web_url='h
                 _bounded_text(value, "knowledge_point", 200)
         subject, category = subject.strip(), category.strip()
         knowledge_points = [value.strip() for value in (knowledge_points or []) if value.strip()]
+        labels = [value.strip() for value in (labels or []) if value.strip()]
         cause, cause_statement = cause.strip(), cause_statement.strip()
         if not subject or not category:
             raise ValueError("科目和分类不能为空")
@@ -716,7 +727,9 @@ def build_server(vault, host="127.0.0.1", port=8472, public_url=None, web_url='h
             raise ValueError("草稿至少要有一个题目块")
         clean_blocks = merge_answer_text_runs(clean_blocks)
         blocks = clean_blocks
-        payload = {"subject": subject, "category": category, "knowledge_points": knowledge_points or [],
+        payload = {"subject": subject, "category": category, "difficulty": difficulty,
+                   "knowledge_points": knowledge_points or [],
+                   "labels": labels or [],
                    "blocks": blocks, "cause": cause, "cause_statement": cause_statement}
         stable_hash = _stable_fingerprint(payload, images)
         key_id = token.client_id
@@ -732,6 +745,7 @@ def build_server(vault, host="127.0.0.1", port=8472, public_url=None, web_url='h
             draft = drafts.get_draft(vault, existing["draft_id"], readonly=True)
             draft["reused"] = True
             return _create_result(vault, draft)
+
         prepared_images = [_parse_image(value) for value in images]
         if sum(len(item["data"]) for item in prepared_images) > MAX_TOTAL_IMAGE_BYTES:
             raise ValueError("图片总大小超过 48MiB 限制")
@@ -774,7 +788,9 @@ def build_server(vault, host="127.0.0.1", port=8472, public_url=None, web_url='h
             _require(vault, "draft:create")
             conversation_id = f"mcp:{key_id}:{request_id}"
             draft = drafts.create_mcp_draft(vault,
-                {"subject": subject, "category": category, "knowledge_points": knowledge_points or [],
+                {"subject": subject, "category": category, "difficulty": difficulty,
+                 "knowledge_points": knowledge_points or [],
+                 "labels": labels or [],
                  "blocks": clean_blocks, "cause": cause, "cause_statement": cause_statement},
                 {"conversation_id": conversation_id, "run_id": None, "tool_call_id": None,
                  "source_channel": "mcp", "source_key_id": key_id, "source_request_id": request_id,
@@ -783,6 +799,40 @@ def build_server(vault, host="127.0.0.1", port=8472, public_url=None, web_url='h
                 [item["data"] for item in prepared_images if item['mime'] != SVG_MIME])
             return _create_result(vault, draft)
 
+    def create_question_workflow(
+            subject: str, category: str,
+            blocks: Annotated[list[MCPBlock], Field(min_length=1, max_length=40)],
+            request_id: Annotated[str, Field(min_length=1, max_length=128)],
+            difficulty: Annotated[int, Field(ge=1, le=10, strict=True)] = 5,
+            problem: dict[str, object] | None = None,
+            reflection: dict[str, object] | None = None, problem_asset: dict[str, str] | None = None,
+            post_actions: dict[str, object] | None = None,
+            knowledge_points: list[str] | None = None, labels: list[str] | None = None,
+            cause: str = "", cause_statement: str = "",
+            images: Annotated[list[MCPFile], Field(max_length=MAX_IMAGES)] = [], client_name: str = ""):
+        token = _require(vault, "draft:create")
+        if problem is not None:
+            _require(vault, ("omrs:read", "problem:read", "problem:write"))
+        draft_payload = {
+            "subject": subject, "category": category, "difficulty": difficulty, "blocks": [
+                item.model_dump(exclude_none=True) if isinstance(item, MCPBlock) else item for item in blocks
+            ], "request_id": request_id, "knowledge_points": knowledge_points, "labels": labels,
+            "cause": cause, "cause_statement": cause_statement,
+            "reflection": reflection, "problem_asset": problem_asset, "post_actions": post_actions,
+            "images": [item.model_dump(exclude_none=True) if isinstance(item, MCPFile) else item for item in (images or [])],
+            "client_name": client_name,
+        }
+
+        def create_saved_draft(payload):
+            return create_draft(subject=payload["subject"], category=payload["category"], difficulty=difficulty,
+                                blocks=blocks, request_id=payload["request_id"],
+                                knowledge_points=knowledge_points, labels=labels, cause=cause,
+                                cause_statement=cause_statement, images=images or [], client_name=client_name)
+
+        result = question_workflow.create_mcp(vault, token.client_id, request_id, draft_payload, problem,
+                                              create_saved_draft, web_url)
+        return {**result, "message": "题目和问题已生成联合审核任务，请在审核中心一次核对。"}
+
     for fn in (list_taxonomy, search_questions, get_question, get_question_image, get_overview,
                get_recommendations, list_sessions, get_session, list_drafts, get_draft):
         server.add_tool(_threaded(fn), name=fn.__name__, description=TOOL_DESCRIPTIONS[fn.__name__],
@@ -790,6 +840,10 @@ def build_server(vault, host="127.0.0.1", port=8472, public_url=None, web_url='h
                         annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True,
                                                     openWorldHint=False))
     server.add_tool(_threaded(create_draft), name="create_draft", description=TOOL_DESCRIPTIONS['create_draft'],
+                    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
+                                                openWorldHint=True), meta={"openai/fileParams": ["images"]})
+    server.add_tool(_threaded(create_question_workflow), name="create_question_workflow",
+                    description=TOOL_DESCRIPTIONS['create_question_workflow'],
                     annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True,
                                                 openWorldHint=True), meta={"openai/fileParams": ["images"]})
     queries.register(server, vault, _require, _threaded)

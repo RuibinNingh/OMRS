@@ -774,7 +774,7 @@ def _source_view(vault, db, row, blocks, persist=True):
 
 @storage
 def create_draft(vault, data, origin=None, _db=None):
-    """建一份草稿。`data`：subject/category/knowledge_points/blocks/cause/cause_statement；
+    """建一份草稿。`data`：subject/category/difficulty/knowledge_points/labels/blocks/cause/cause_statement；
     `origin`：conversation_id/run_id/tool_call_id。校验失败抛 ValueError（中文），不建行。"""
     data = data or {}
     origin = origin or {}
@@ -787,6 +787,9 @@ def create_draft(vault, data, origin=None, _db=None):
     knowledge_points = [str(p).strip() for p in (data.get("knowledge_points") or []) if str(p).strip()]
     if len(knowledge_points) > 8:
         raise ValueError("知识点最多 8 个")
+    difficulty = data.get("difficulty", 5)
+    if type(difficulty) is not int or not 1 <= difficulty <= 10:
+        raise ValueError("difficulty 必须是 1 到 10 的整数")
     raw_blocks = data.get("blocks")
     if not isinstance(raw_blocks, list) or not raw_blocks:
         raise ValueError("草稿至少要有一个块")
@@ -892,7 +895,7 @@ def create_draft(vault, data, origin=None, _db=None):
                 "source_request_id, cause_verification, source_client_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (draft_id, status, origin.get("conversation_id"), origin.get("run_id"),
                  origin.get("tool_call_id"), subject, category, json.dumps(knowledge_points, ensure_ascii=False),
-                 5, json.dumps(labels, ensure_ascii=False), cause, cause_statement, "", None, None, now, now,
+                 difficulty, json.dumps(labels, ensure_ascii=False), cause, cause_statement, "", None, None, now, now,
                  1, int(sources_complete), source_channel, origin.get("source_key_id"),
                  origin.get("source_request_id"), origin.get("cause_verification"),
                  str(origin.get("source_client_name") or "")[:80] or None))

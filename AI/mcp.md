@@ -26,7 +26,7 @@ MCP 只监听 `127.0.0.1`，示例地址是 `http://127.0.0.1:18472/mcp`。外�
 
 ## 2. 工具与权限
 
-完整授权共 56 个工具（28 读、26 业务写、2 技术准备），只读密钥发现 25 个，仅 `draft:create` 发现 1 个。发现与调用共用 `TOOL_SCOPES`，多权限依赖同时满足才开放。草稿创建与报告创建不强制额外授予读权限。
+完整授权共 57 个工具（28 读、27 业务写、2 技术准备），只读密钥发现 25 个，仅 `draft:create` 发现 2 个。发现与调用共用 `TOOL_SCOPES`，多权限依赖同时满足才开放。草稿创建与报告创建不强制额外授予读权限。
 
 工具描述、录题规范、参数与示例集中在`omrs/mcp/tool_docs.py`。注册后仅补中文说明，不改校验约束；新增参数须同步补说明。真实SDK与schema契约分别见`tests/test_mcp_protocol.py`、`tests/test_mcp_tool_docs.py`。
 
@@ -106,7 +106,7 @@ get_draft/create_draft返回的svg块含稳定id、标题、哈希、纸面尺�
 
 创建草稿、修订已有草稿和正式改题提案会把正文中的同一行 `\(...\)` 转为 `$…$`，把可跨行 `\[...\]` 转为 `$$…$$`；公式命令与换行保留，代码、已有美元公式、转义或未配对定界符不变。错因原话 `cause_statement` 保留原文；原请求的幂等摘要不因转换改变。正式改题显示转换后的有效提案，仍须网页批准，人工修订的公式也按同一规则转换。回归入口为 `tests/test_math_delimiters.py`、`tests/test_mcp_question_update.py`、`tests/e2e/math_delimiters.py`。
 
-只在用户明确要求录入或保存时创建草稿。一道完整题目一份草稿，相关小问留在同一份；多道独立题分别调用并使用不同 request_id。先对齐科目和分类，有查询权限时用 list_taxonomy，没有读权限时沿用用户明确提供的名称；无法判断的分类向用户确认。知识点用简短名称，最多 8 个，不把解题步骤当知识点。创建难度固定 5，创建参数不支持 labels 或 difficulty。
+只在用户明确要求录入或保存时创建草稿。一道完整题目一份草稿，相关小问留在同一份；多道独立题分别调用并使用不同 request_id。先对齐科目和分类，有查询权限时用 list_taxonomy，没有读权限时沿用用户明确提供的名称；无法判断的分类向用户确认。知识点用简短名称，最多 8 个，不把解题步骤当知识点。难度可选 1–10，省略为 5；labels 可带已有标记。
 
 内容按原题阅读顺序组织，保留题干、条件、选项、单位、必要图表与全部小问。能完整转述的写文字，行内公式用 `$LaTeX$`、独立公式用 `$$LaTeX$$`；看不清或无法准确转述的内容保留原图，说明待核对处，不补造数据或漏掉条件。题目和答案分别组织：没有图片的答案只用一个文字块，步骤和段落用换行；有图片时仅在图片边界分块，相邻答案文字合并。答案未知可省略；用户要求生成解答时标明“补充解答，待核对”，不能冒充来源答案。
 
@@ -120,7 +120,7 @@ MCP 图片块始终保存和显示完整原图。note 是图片说明，不会�
 
 cause 只记录用户明确表达的错因，cause_statement 逐字摘自用户消息；没有原话时两者留空，不阻塞其它完整内容建草稿。模型解题结论不能充当错因证据。外部原话在服务端只能标为 client_asserted，仍需人工核对；与内置助手从本地用户消息中校验原话的机制不同。
 
-create_draft 成功只表示待审核，返回 draft_id/revision/status/source_images，不返回正式题目 UID。将草稿交用户在审核中心核对后入库，不能声称已进入正式题库。相同操作发生响应丢失时沿用原 request_id 和内容重试；内容改动或独立新题使用新编号。修改已建草稿用 get_draft → update_draft，不通过换编号重复建草稿绕过人工保护。
+create_draft 成功只表示待审核，返回 draft_id/revision/status/source_images，不返回正式题目 UID。`create_question_workflow` 可以同时提交题目草稿、难度、问题提案、错因记录、问题附件、已有标记、复习计划和展示板后续动作；reflection.content_md 可直接复用草稿 cause 或 cause_statement。工具返回包含 workflow_id、status、artifacts、applied_steps、pending_steps、next_actions 和 errors 的统一回执及联合预览；审核者可修订新问题和错因，勾选要执行的整理动作。批准后由服务端完成草稿到 question_id 的转换和问题关联。get_mcp_operation 保留审核状态，统一工作流回执位于 result。将草稿交用户在审核中心核对后入库，不能声称已进入正式题库。相同操作发生响应丢失时沿用原 request_id 和内容重试；内容改动或独立新题使用新编号。修改已建草稿用 get_draft → update_draft，不通过换编号重复建草稿绕过人工保护。
 
 ### 最小录题示例
 
@@ -275,7 +275,7 @@ note 管理 `# 备注` 下的 `## 补充备注`，保留旧裸文本、未知子
 
 新增search_problems、get_problem、get_reflections和七个正式写工具（名称与动作见`AI/problems.md`），分页返回总数与游标。查询须omrs:read和problem:read，写须额外problem:write；设置页可显式授权，旧Key保持原scope。正式写全部先送统一审核，返回待审operation_id与确认地址，不声称已完成；批准后再次鉴权、CAS校验并保存原生回执。附件接受base64受管内容，不抓取外链。
 
-`tests/test_mcp_board.py`核对56工具、只读25与问题只读28项，验证实时扩降权及隐藏调用拒绝。
+`tests/test_mcp_board.py`核对57个工具、只读25与问题只读28项，验证实时扩降权及隐藏调用拒绝。
 
 ## 首页提醒素材
 

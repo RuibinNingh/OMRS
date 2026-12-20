@@ -9,6 +9,7 @@ import { toast } from '../../ui/toast.js';
 import { fetchReviewItems, fetchReviewDetail, updateReview, decideReview, openReview, currentReviewCounts, refreshReviewCounts } from '../../domain/ai-review.js';
 import { reloadData } from '../../domain/data.js';
 import { invalidateQuestions } from '../../domain/question/index.js';
+import { viewQ } from '../../domain/question/modal.js';
 import { refreshSessions } from '../../domain/sessions.js';
 import { notifyHistoryChanged } from '../../domain/history.js';
 import { selectedDraftId } from '../../domain/drafts.js';
@@ -226,6 +227,7 @@ export function createReviewController(root, ctx, options = {}) {
   }
   async function decide(decision) {
     if (!isPending(s.item) || s.busy || batchBusy(s.batch) || s.detailError || s.error.startsWith('详情刷新失败')) return;
+    if (decision === 'approve' && s.item.tool === 'create_question_workflow' && s.item.preview?.draft?.status === 'cropping') return;
     if (s.dirty && (decision !== 'approve' || isLabelPlan(s.item))) { s.error = '请先保存或放弃人工修订。'; paint(); return; }
     if (decision === 'reject' && !await confirm('拒绝这项写入提案？', { okText: '拒绝', danger: true })) return;
     // 有本地修订时先按 CAS 保存为新版本，只批准保存后服务端返回的版本。
@@ -248,6 +250,17 @@ export function createReviewController(root, ctx, options = {}) {
         await select(next); return;
       }
     } else s.error = `未执行：${out.error}。请刷新详情后核对，原提案保留。`;
+    paint();
+  }
+  async function workflowRefresh() {
+    if (s.busy || s.dirty || !isPending(s.item) || s.item.tool !== 'create_question_workflow') return;
+    const { id, revision } = s.item;
+    s.busy = true; paint();
+    const out = await updateReview(id, revision, { refresh_draft: true });
+    if (!alive || s.selectedId !== id) return;
+    s.busy = false;
+    if (out.ok) setItem(out.item);
+    else s.error = out.error;
     paint();
   }
   function fieldSet(key, value) {
@@ -279,7 +292,7 @@ export function createReviewController(root, ctx, options = {}) {
   paint();
   void load().then(() => { const id = options.id || query.get('draft') || query.get('operation'); if (id) void select(id); else if (s.type === 'draft' && s.items.length) void select(s.items.find(row => row.id === selectedDraftId())?.id || s.items[0].id); });
   schedule();
-  return { state: s, toggleQueue() { s.queueOpen = !s.queueOpen; paint(); }, openPage: route => ctx.router.go(route), openDraft: id => options.embedded ? select(id) : openReview(id, { kind: 'draft' }), editor: () => draft, guard, select, filter, field, save, decide, maintenance,
+  return { state: s, toggleQueue() { s.queueOpen = !s.queueOpen; paint(); }, openPage: route => ctx.router.go(route), openDraft: id => options.embedded ? select(id) : openReview(id, { kind: 'draft' }), editor: () => draft, guard, select, filter, field, save, decide, maintenance, workflowRefresh,
     batch, async batchShow() { if (!await guard()) return; s.batch.explicit = true; s.queueOpen = true; s.mobileDetail = false; paint(); },
     labelField, labelCross, labelRevert, labelRevertConfirm, labelPage(page) { s.labelPage = Math.max(0, Number(page) || 0); paint(); },
     refresh: async () => { if (batchBusy(s.batch)) return; await load(); await refreshReviewCounts(); if (draft) await draft.reload(); else if (s.selectedId && !s.dirty) await readDetail(s.selectedId, { refresh: true }); },
@@ -319,12 +332,16 @@ export function reviewActions(current) {
     fieldRestore: ({ arg }) => current()?.fieldRestore(arg), discardEdits: () => current()?.discardEdits(),
     toggleRail: ({ arg }) => current()?.toggleRail(arg), batchHide: () => current()?.batchHide(),
     editField: ({ arg, value }) => current()?.field(arg, value), save: () => current()?.save(),
+    workflowAction: ({ arg, el }) => current()?.field(arg, el.checked),
+    workflowRefresh: () => current()?.workflowRefresh(),
     labelField: ({ arg, el, value }) => { const [kind, id, field] = JSON.parse(arg); current()?.labelField(kind, id, field, el.type === 'checkbox' ? el.checked : value); },
     labelChoice: ({ arg, el }) => { const [id, field, ref] = JSON.parse(arg); current()?.labelField('question', id, field, [ref, el.checked]); },
     labelCross: ({ arg, el }) => current()?.labelCross(arg, el.checked),
     labelPage: ({ arg }) => current()?.labelPage(arg), labelRevert: () => current()?.labelRevert(), labelRevertConfirm: () => current()?.labelRevertConfirm(),
     approve: () => current()?.decide('approve'), reject: () => current()?.decide('reject'),
     openDraft: ({ arg }) => current()?.openDraft(arg),
+    openQuestion: ({ arg }) => viewQ(arg, [arg]),
+    openProblem: ({ arg }) => current()?.openPage(`problems?problem=${encodeURIComponent(arg)}`),
     openBoard: ({ arg }) => boardDetailPort.open(arg),
     openSession: () => current()?.openPage('schedule'),
     openPractice: ({ arg }) => current()?.openPage(`instant?practice=${encodeURIComponent(arg)}`),

@@ -67,7 +67,8 @@ class MCPPolicyTests(unittest.TestCase):
             self.assertEqual(create.meta["openai/fileParams"], ["images"])
             from omrs.mcp.server import TOOL_SCOPES
             self.assertEqual(set(TOOL_SCOPES), set(names))
-            self.assertEqual({name for name, scope in TOOL_SCOPES.items() if scope == "draft:create"}, {"create_draft"})
+            self.assertEqual({name for name, scope in TOOL_SCOPES.items() if scope == "draft:create"},
+                             {"create_draft", "create_question_workflow"})
 
     def test_discovery_uses_live_scopes_and_unmapped_tool_is_never_callable(self):
         from mcp.server.auth.provider import AccessToken
@@ -87,7 +88,8 @@ class MCPPolicyTests(unittest.TestCase):
 
             async def run():
                 with patch("omrs.mcp.server.get_access_token", return_value=token):
-                    self.assertEqual([tool.name for tool in await server.list_tools()], ["create_draft"])
+                    self.assertEqual([tool.name for tool in await server.list_tools()],
+                                     ["create_draft", "create_question_workflow"])
                     with self.assertRaisesRegex(ToolError, "^forbidden:"):
                         await server.call_tool("get_overview", {})
                     with self.assertRaisesRegex(ToolError, "^unknown_tool:"):

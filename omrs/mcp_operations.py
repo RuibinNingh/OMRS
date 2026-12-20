@@ -94,6 +94,10 @@ def _public(row, web_url=''):
     value = ai_review.public(row, web_url)
     value['key_id'] = (row.get('actor') or {}).get('key_id', row.get('key_id', ''))
     value['impact'] = row.get('preview', row.get('impact', {}))
+    if row['tool'] == 'create_question_workflow':
+        from .question_workflow import workflow_result
+        value['workflow_id'] = row['operation_id']
+        value['result'] = workflow_result(row)
     return value
 
 
@@ -313,6 +317,27 @@ def review_decide(vault, row, decision):
     if decision == 'reject':
         return _save_state(vault, row, 'rejected')
     key_id = (row.get('actor') or {}).get('key_id', '')
+    if row['tool'] == 'create_question_workflow':
+        from . import question_workflow
+        try:
+            question_workflow.verify(vault, row)
+        except (ValueError, OSError) as exc:
+            return _save_state(vault, row, 'conflict', error_code=getattr(exc, 'code', 'content_conflict'))
+        try:
+            row = _save_state(vault, row, 'approved')
+            row = _save_state(vault, row, 'applying')
+            return _finish_applied(vault, row, question_workflow.apply(vault, row))
+        except question_workflow.WorkflowError as exc:
+            return _save_state(vault, row, 'pending_confirmation', result=exc.result, error_code=exc.code)
+        except (PermissionError, RequestError, ValueError, RuntimeError, OSError, sqlite3.Error) as exc:
+            return _save_state(vault, row, 'pending_confirmation',
+                               result={'workflow_id': row['operation_id'], 'status': 'partially_applied',
+                                       'applied_steps': [], 'pending_steps': ['question'],
+                                       'next_actions': [{'type': 'resume', 'workflow_id': row['operation_id'],
+                                                         'steps': ['question']}],
+                                       'artifacts': {'draft_id': row['payload'].get('draft_id')},
+                                       'errors': [{'step': 'workflow', 'message': str(exc)}]},
+                               error_code=getattr(exc, 'code', 'workflow_failed'))
     if row['tool'] == 'propose_label_plan':
         from .label_plan_review import apply_review, verify_snapshot, authorize_source
         try:

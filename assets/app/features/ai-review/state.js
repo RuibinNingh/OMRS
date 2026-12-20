@@ -17,6 +17,8 @@ export const changesOf = item => Array.isArray(item?.preview?.changes) ? item.pr
 export const FIELD_LABELS = Object.freeze({ question: '题目', answer: '答案解析', cause: '错因', note: '补充备注',
   question_text: '题目', answer_text: '答案解析', content: '修改内容', knowledge_points: '知识点', points: '知识点',
   labels: '人工标记', subject: '科目', category: '分类', difficulty: '难度', title: '标题', reason: '原因',
+  problem_title: '问题标题', problem_description_md: '问题描述', reflection_content_md: '错因记录',
+  reflection_occurred_at: '发生日期',
   id: '目标编号', question_id: '关联题目', expected_revision: '目标版本', description_md: '问题描述',
   content_md: '错因内容', status: '问题状态', question_ids: '关联题目', problem_ids: '关联问题',
   occurred_at: '发生日期', recurrence_of: '再次发生于', withdrawn: '撤回此记录' });
@@ -24,11 +26,13 @@ export function editableValues(item) {
   if (isLabelPlan(item)) return labelPlanValues(item);
   const fields = Array.isArray(item?.editable_fields) ? item.editable_fields : [];
   const payload = item?.payload?.patch || item?.payload?.arguments || item?.payload?.args || item?.payload || {};
-  return Object.fromEntries(fields.map(field => [field, payload[field] ?? changesOf(item).find(row => row.field === field)?.after ?? ''])
+  return Object.fromEntries(fields.filter(field => field !== 'refresh_draft')
+    .map(field => [field, payload[field] ?? changesOf(item).find(row => row.field === field)?.after ?? ''])
     .filter(([, value]) => value == null || typeof value !== 'object' || Array.isArray(value) && value.every(v => typeof v !== 'object')));
 }
 export function editInput(value) { return Array.isArray(value) ? value.join('，') : String(value ?? ''); }
 export function editedValue(original, input, kind) {
+  if (typeof original === 'boolean') return input === true;
   if (Array.isArray(original) || kind === 'list') return String(input).split(/[,，\n]/).map(text => text.trim()).filter(Boolean);
   if (typeof original === 'number' || kind === 'number') return input === '' ? '' : Number(input);
   return String(input);

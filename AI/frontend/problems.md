@@ -7,6 +7,8 @@
 > - 必跑测试：`tests/app/problems.test.mjs`、`tests/app/problems-graph.test.mjs`、`tests/e2e/problems_graph.py`、`tests/e2e/problems_workspace.py`、`tests/e2e/problems.py`、`tests/e2e/reflection_layout.py`
 > - 相关：`AI/problems.md`、`AI/frontend/qview.md`、`AI/frontend/design-system.md`
 
+审核中心的「查看关联问题」以稳定问题编号打开问题详情，路由为 `#/problems?problem=<id>`。
+
 ## 页面与内容
 
 侧栏「问题」进入#/problems。默认宽列表显示标题、说明摘要、五状态、关联题数和更新时间；超过1160px时打开右侧详情，列表与详情各自滚动，其余宽度逐层查看并可返回。表头与分页留在各自阅读区域，长标题及摘要截断，详情提供完整内容。紧凑密度同时压缩行高。浅深主题沿用现有token。

@@ -3,7 +3,7 @@
 CORE = ("load_tools", "list_taxonomy", "search_questions", "get_question")
 
 GROUPS = {
-    "录题": ("describe_image", "list_drafts", "get_draft", "create_draft", "update_draft",
+    "录题": ("describe_image", "list_drafts", "get_draft", "create_draft", "create_question_workflow", "update_draft",
            "discard_draft", "commit_draft", "create_category", "zuoyebang_search", "zuoyebang_preview",
            "start_entry_job", "get_entry_job"),
     "改题": ("get_question_content", "get_questions", "update_question_section", "set_knowledge_points",
@@ -43,10 +43,14 @@ RULES = {
         "答案先照原图转录已有的答案与解析；原图没有答案、只有答案没有解析，或解析过于简略时，自己解题补写答案和完整解析，"
         "自写部分另起一行以「【AI 解析】」开头，该块 note 写「含 AI 生成解析，请核对」，回复里告诉用户；没有把握的地方写明存疑，不编造题目没给的条件。"
         "纯文字答案写一个 text 块，换行保留步骤。仅当图或 SVG 夹在中间时才在其两侧切分文字。"
-        "错因只用用户原话，cause_statement 原样引用；没说时可以询问或留空。难度默认 5。建好后告知编号和状态。",
+        "错因只用用户原话，cause_statement 原样引用；没说时可以询问或留空。难度可选 1–10，缺省 5。建好后告知编号和状态。",
         "修订或丢弃草稿前用 get_draft 取当前 revision。block_patches 改文字和说明。block_ops 依次用 "
         "insert、delete、move、set_box、replace_kind、add_source、remove_source；insert 用 section 或 before/after 定位。"
         "人工编辑目标整批保留，只给建议；冲突后先重读核对。只有用户明确要求独立建永久分类才申请 create_category。",
+        "需要同时录入新题并建立问题关联时，使用 create_question_workflow，把问题写成 existing_problem_id 或 new_problem；"
+        "新问题还可填写 description_md、subject、status。reflection.content_md 可省略并复用草稿 cause 或 cause_statement。"
+        "post_actions 可填已有标记名称数组 labels、复习选项 review（true 或 source 对象）和展示板 board（board_id 或新板 name），由用户勾选。",
+        "任务会送到审核中心一次核对，不能把它拆成先入库再猜题号的连续调用。"
         "只有已提供 commit_draft 且用户要求时，才读取当前草稿 revision 并按聊天权限请求入库。"
         "拒绝、失效或版本变化时重新核对，旧许可不得沿用。自动录入任务的草稿在审核中心确认。",
     ),

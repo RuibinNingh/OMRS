@@ -101,6 +101,8 @@ def change_mode(rt, conv_id, mode, reviewer):
         conv = rt.store.set_permission_mode(conv_id, mode, dict(reviewer or {'kind': 'web'}))
         handled = 0
         for row in pending(rt, conv_id):
+            if row['tool'] == 'create_question_workflow':
+                continue
             if mode == 'hold':
                 defer(rt, row['operation_id'], row['revision'], 'mode_change')
                 handled += 1

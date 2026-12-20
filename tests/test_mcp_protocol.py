@@ -343,6 +343,60 @@ class MCPProtocolTests(unittest.TestCase):
         asyncio.run(run())
         self.assertEqual(len(read_commits(self.server.vault)), before)
 
+    def test_question_workflow_uses_official_sdk_and_web_approval(self):
+        """SDK 一次提交新题和问题，网页批准后服务端完成正式关联。"""
+        import urllib.request
+        from omrs.mcp.keys import _SCOPES
+        from omrs import ai_review, problems
+        key = create_key(self.server.vault, '联合录入验收', list(_SCOPES))
+        payload = {
+            'subject': '数学', 'category': '函数', 'request_id': 'workflow-question-problem-001',
+            'difficulty': 8,
+            'blocks': [{'section': '题目', 'kind': 'text', 'text': '求 x+1=2。'},
+                       {'section': '答案', 'kind': 'text', 'text': 'x=1。'}],
+            'problem': {'new_problem': {'title': '移项时符号错误', 'subject': '数学'}},
+            'reflection': {'content_md': '移项时漏改符号', 'occurred_at': '2026-12-20'},
+        }
+
+        async def run():
+            async with _session(self.server.mcp_port, key['secret']) as session:
+                first = _json_result(await session.call_tool('create_question_workflow', payload))
+                retry = _json_result(await session.call_tool('create_question_workflow', payload))
+                self.assertEqual(first['status'], 'pending_review')
+                self.assertEqual(first['review_status'], 'pending_confirmation')
+                self.assertEqual(first['operation_id'], retry['operation_id'])
+                self.assertEqual(first['draft_id'], retry['draft_id'])
+                self.assertEqual(drafts.get_draft(self.server.vault, first['draft_id'])['difficulty'], 8)
+                self.assertIn('移项时符号错误', first['preview']['problem']['title'])
+                self.assertTrue(first['confirmation_url'].endswith('operation=' + first['operation_id']))
+                other = await session.call_tool('create_question_workflow', {
+                    **payload, 'reflection': {'content_md': '不同错因'}})
+                self.assertTrue(other.isError)
+                self.assertIn('request_conflict', other.content[0].text)
+            operation = ai_review.get(self.server.vault, first['operation_id'])
+            request = urllib.request.Request(
+                f'http://127.0.0.1:{self.server.web_port}/api/ai-review/decide',
+                data=json.dumps({'id': operation['operation_id'], 'expected_revision': operation['revision'],
+                                 'decision': 'approve'}).encode(),
+                headers={'Content-Type': 'application/json'})
+            approved = json.load(urllib.request.urlopen(request))['item']
+            self.assertEqual(approved['status'], 'applied')
+            result = approved['result']
+            self.assertEqual(result['workflow_id'], first['workflow_id'])
+            self.assertIn('question', result['applied_steps'])
+            self.assertIn('problem', result['applied_steps'])
+            self.assertIn('reflection', result['applied_steps'])
+            question_id = result['question']['question_id']
+            issue = problems.get(self.server.vault, result['problem']['problem']['id'])
+            self.assertEqual([item['question_id'] for item in issue['questions']], [question_id])
+            self.assertEqual(len(problems.search(self.server.vault)['items']), 1)
+            async with _session(self.server.mcp_port, key['secret']) as session:
+                receipt = _json_result(await session.call_tool('get_mcp_operation', {'operation_id': first['workflow_id']}))
+                self.assertEqual(receipt['result']['workflow_id'], first['workflow_id'])
+                self.assertEqual(receipt['result']['status'], 'applied')
+
+        asyncio.run(run())
+
     def test_extra_parameters_and_invalid_draft_do_not_write(self):
         raw = _png(4, 3)
         encoded = {"data_base64": base64.b64encode(raw).decode(), "file_id": "invalid-file",
@@ -628,11 +682,12 @@ class MCPProtocolTests(unittest.TestCase):
             async with _session(self.server.mcp_port, full_key["secret"]) as full, \
                     _session(self.server.mcp_port, self.server.keys["read"]["secret"]) as reader, \
                     _session(self.server.mcp_port, write_key["secret"]) as writer:
-                all_descriptions = await listing(full, [*reads, "create_draft"])
+                write_names = ["create_draft", "create_question_workflow"]
+                all_descriptions = await listing(full, [*reads, *write_names])
                 read_descriptions = await listing(reader, reads)
-                write_descriptions = await listing(writer, ["create_draft"])
+                write_descriptions = await listing(writer, write_names)
                 self.assertEqual(read_descriptions, {name: all_descriptions[name] for name in reads})
-                self.assertEqual(write_descriptions, {"create_draft": all_descriptions["create_draft"]})
+                self.assertEqual(write_descriptions, {name: all_descriptions[name] for name in write_names})
                 self.assertEqual(write_descriptions["create_draft"]["meta"]["openai/fileParams"], ["images"])
                 self.assertFalse(write_descriptions["create_draft"]["annotations"]["readOnlyHint"])
                 before = drafts.counts(self.server.vault)
@@ -643,18 +698,18 @@ class MCPProtocolTests(unittest.TestCase):
                 self.assertEqual(drafts.counts(self.server.vault), before)
                 self.assertFalse((await writer.call_tool("create_draft", payload)).isError)
                 await listing(reader, reads)
-                await listing(writer, ["create_draft"])
+                await listing(writer, write_names)
                 scopes(["omrs:read"])
                 await listing(full, reads)
                 await forbidden(full, "create_draft", payload)
                 scopes(["draft:create"])
-                await listing(full, ["create_draft"])
+                await listing(full, write_names)
                 await forbidden(full, "get_overview", {})
                 self.assertFalse((await full.call_tool("create_draft", {**payload, "request_id": "discovery-changed"})).isError)
                 scopes(["omrs:read", "draft:create"])
-                self.assertEqual(await listing(full, [*reads, "create_draft"]), all_descriptions)
+                self.assertEqual(await listing(full, [*reads, *write_names]), all_descriptions)
                 await listing(reader, reads)
-                await listing(writer, ["create_draft"])
+                await listing(writer, write_names)
         asyncio.run(run())
 
     def test_revoked_existing_client_cannot_discover_tools(self):
@@ -1047,7 +1102,7 @@ class MCPQuestionImageProtocolTests(unittest.TestCase):
                     _session(self.server.mcp_port, writer["secret"]) as write:
                 from omrs.mcp.server import TOOL_SCOPES
                 read_count = sum(s == 'omrs:read' for s in TOOL_SCOPES.values())
-                for client, count, visible in ((full, read_count + 1, True), (reader, read_count, True), (write, 1, False)):
+                for client, count, visible in ((full, read_count + 2, True), (reader, read_count, True), (write, 2, False)):
                     tools = (await client.list_tools()).tools
                     self.assertEqual(len(tools), count)
                     self.assertEqual("get_question_image" in {tool.name for tool in tools}, visible)

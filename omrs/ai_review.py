@@ -27,12 +27,14 @@ TERMINAL = ('applied', 'rejected', 'expired', 'conflict', 'interrupted', 'failed
 AUTO_AGENT = {'create_draft', 'update_draft', 'create_practice_card', 'discard_draft', 'start_entry_job', 'get_entry_job'}
 CONFIRM_AGENT = {'create_review_session', 'set_question_labels', 'update_question_section',
                  'set_knowledge_points', 'move_question', 'suspend_question', 'resume_question',
-                 'record_feedback', 'commit_draft', 'create_category', 'propose_label_plan'}
+                 'record_feedback', 'commit_draft', 'create_category', 'propose_label_plan',
+                 'create_question_workflow'}
 BOARD_TOOLS = {'create_board', 'update_board', 'duplicate_board', 'delete_board', 'add_board_items',
                'remove_board_items', 'reorder_board_items', 'update_board_layout', 'update_board_item',
                'create_board_folder', 'update_board_folder', 'delete_board_folder', 'move_board'}
 AUTO_MCP = {'create_draft', 'update_draft', 'create_report'}
-WRITE_MCP = AUTO_MCP | BOARD_TOOLS | {'create_review_session', 'propose_question_update', 'propose_label_plan'}
+WRITE_MCP = AUTO_MCP | BOARD_TOOLS | {'create_review_session', 'propose_question_update',
+                                      'propose_label_plan', 'create_question_workflow'}
 LABELS = {
     'propose_label_plan': '整批整理标记',
     'discard_draft': '丢弃待审核草稿', 'start_entry_job': '提交自动录入', 'get_entry_job': '查看录入进度',
@@ -42,7 +44,8 @@ LABELS = {
     'set_knowledge_points': '修改知识点', 'move_question': '移动题目',
     'suspend_question': '停用题目', 'resume_question': '恢复题目', 'record_feedback': '记录学习反馈',
     'commit_draft': '审核草稿入库', 'create_category': '创建分类', 'create_report': '保存分析报告',
-    'propose_question_update': '修改正式题目', 'create_board': '创建展示板',
+    'propose_question_update': '修改正式题目', 'create_question_workflow': '联合录入题目与问题',
+    'create_board': '创建展示板',
     'update_board': '编辑展示板', 'duplicate_board': '复制展示板', 'delete_board': '删除展示板',
     'add_board_items': '加入板内题目', 'remove_board_items': '移出板内题目',
     'reorder_board_items': '排序板内题目', 'update_board_layout': '调整展示板版式',
@@ -63,7 +66,8 @@ TYPES = {'propose_label_plan': 'label_plan', **{tool: 'board' for tool in BOARD_
          **{tool: 'question' for tool in ('propose_question_update', 'set_question_labels',
             'update_question_section', 'set_knowledge_points', 'move_question', 'suspend_question', 'resume_question')},
          'create_review_session': 'session', 'record_feedback': 'feedback',
-         'create_category': 'category', 'create_report': 'report', 'create_practice_card': 'practice'}
+         'create_category': 'category', 'create_report': 'report', 'create_practice_card': 'practice',
+         'create_question_workflow': 'workflow'}
 
 TYPES.update({name:'problem' for name in PROBLEM_TOOLS})
 
@@ -321,7 +325,7 @@ def set_state(vault, operation_id, status, result=None, error_code='', commits=N
         if row['status'] in TERMINAL and status != row['status']:
             raise ReviewError('state_conflict', '已结束的审核操作不能重新执行', 409)
         if row['status'] == 'pending_confirmation' and status in ('approved', 'rejected'):
-            db.execute('INSERT INTO decisions VALUES(?,?,?,?,?)', (operation_id, row['revision'],
+            db.execute('INSERT OR REPLACE INTO decisions VALUES(?,?,?,?,?)', (operation_id, row['revision'],
                        'approve' if status == 'approved' else 'reject', time.time(), _json(_DECIDER.get())))
         db.execute('UPDATE operations SET status=?,result_json=?,error_code=?,commits_json=?,updated_at=? WHERE operation_id=?',
                    (status, _json(row['result'] if result is None else result), error_code,
@@ -331,7 +335,7 @@ def set_state(vault, operation_id, status, result=None, error_code='', commits=N
 
 
 @storage
-def revise(vault, operation_id, expected_revision, payload, preview, editable_fields=None):
+def revise(vault, operation_id, expected_revision, payload, preview, editable_fields=None, *, snapshot=None):
     with locking.write_lock(), closing(_connect(vault, True)) as db:
         db.execute('BEGIN IMMEDIATE')
         row = _decode(db.execute('SELECT * FROM operations WHERE operation_id=?', (operation_id,)).fetchone())
@@ -346,9 +350,10 @@ def revise(vault, operation_id, expected_revision, payload, preview, editable_fi
         fields = row['editable_fields'] if editable_fields is None else editable_fields
         if not set(fields).issubset(row['editable_fields']):
             raise ReviewError('forbidden', '不能扩大提案的可编辑范围', 403)
-        db.execute('UPDATE operations SET payload_json=?,preview_json=?,effective_digest=?,revision=revision+1,'
+        db.execute('UPDATE operations SET payload_json=?,preview_json=?,snapshot_json=?,effective_digest=?,revision=revision+1,'
                    'updated_at=? WHERE operation_id=?',
-                   (_json(payload), _json(preview), fingerprint(payload), time.time(), operation_id))
+                   (_json(payload), _json(preview), _json(row['snapshot'] if snapshot is None else snapshot),
+                    fingerprint(payload), time.time(), operation_id))
         db.commit()
     return get(vault, operation_id)
 
@@ -418,6 +423,11 @@ def update(vault, operation_id, expected_revision, patch):
             raise ReviewError('vault_changed', '题库已恢复，不能修改旧提案', 409)
         if not set(patch).issubset(row['editable_fields']):
             raise ReviewError('forbidden', '包含本提案不允许修改的字段', 403)
+        if row['tool'] == 'create_question_workflow':
+            from .question_workflow import prepare_revision
+            prepared = prepare_revision(vault, row, patch)
+            return revise(vault, operation_id, expected_revision, prepared['payload'], prepared['preview'],
+                          snapshot=prepared['snapshot'])
         if row['source'] == 'agent':
             from .agent import runtime
             return runtime.review_update(vault, row, patch, expected_revision)
@@ -637,7 +647,8 @@ def _operation_summaries(vault, options, limit, offset):
                           'history_incomplete,history_readonly,'+permission+' AS permission_json FROM operations WHERE '+where+
                           ' ORDER BY created_at DESC,operation_id DESC LIMIT ?', (*args, limit+offset)).fetchall()
         represented = {r[0] for r in db.execute("SELECT json_extract(payload_json,'$.draft_id') FROM operations "
-                       "WHERE tool='commit_draft' AND status='pending_confirmation' AND history_readonly=0 "
+                       "WHERE tool IN ('commit_draft','create_question_workflow') "
+                       "AND status IN ('pending_confirmation','approved','applying') AND history_readonly=0 "
                        "AND (expires_at IS NULL OR expires_at>? OR "+durable()+")", (now,)) if r[0]}
     summaries = []
     for row in rows:
@@ -948,10 +959,17 @@ def initialize(vault):
                     result = recover_receipt(vault, row)
                 elif row['source'] == 'mcp' and row['tool'] in AUTO_MCP:
                     result = _auto_receipt(vault, row)
+                elif row['tool'] == 'create_question_workflow':
+                    from . import question_workflow
+                    result = question_workflow.recovery_result(vault, row)
                 elif row['source'] == 'agent':
                     result = _agent_native(vault, row, ledger)
                 if result:
-                    reconcile(vault, row['operation_id'], result)
+                    if result.get('status') in ('partial', 'partially_applied'):
+                        set_state(vault, row['operation_id'], 'pending_confirmation', result=result,
+                                  error_code='workflow_partial')
+                    else:
+                        reconcile(vault, row['operation_id'], result)
                 elif row['status'] in ('running', 'approved', 'applying'):
                     set_state(vault, row['operation_id'], 'interrupted', error_code='interrupted')
         finally:

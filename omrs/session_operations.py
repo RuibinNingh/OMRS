@@ -239,7 +239,7 @@ def set_session_paused(vault, session_id, paused):
 
 
 @storage_write
-def create_mcp_session(vault, items, key_id, request_id, validate):
+def create_mcp_session(vault, items, key_id, request_id, validate, *, source="mcp"):
     """创建正式 Session；同请求复用原编号，即使原计划已经撤销。"""
     from .mcp.common import request_identity
     validate()
@@ -288,7 +288,7 @@ def create_mcp_session(vault, items, key_id, request_id, validate):
                                    "subject_filter": subject, "count": len(clean), "entries": clean,
                                    "items": clean, "status": "active"}}
             validate()
-            info = append_commit_in_db(db, "mcp", "session.create", f"创建 Session {session_id}", payload)
+            info = append_commit_in_db(db, source, "session.create", f"创建 Session {session_id}", payload)
             apply_incremental(vault, db, state, tuning, info["seq"], info["seq"])
             receipt = {"digest": digest, "session_id": session_id, "created_at": created_at,
                        "subject_filter": subject, "count": len(clean), "commit_id": info["commit_id"]}

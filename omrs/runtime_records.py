@@ -26,6 +26,7 @@ TITLES = {
     "get_session": "读取练习详情", "create_review_session": "创建正式复习计划",
     "list_drafts": "读取草稿列表",
     "get_draft": "读取草稿", "create_draft": "创建待审核草稿",
+    "create_question_workflow": "联合录入题目与问题",
     "get_questions": "批量读取题目", "get_question_content": "读取完整正文",
     "get_draft_image": "读取草稿原图", "get_question_history": "读取单题历史",
     "get_learning_history": "读取学习时间线",

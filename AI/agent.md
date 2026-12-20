@@ -91,7 +91,7 @@ SSE 按 Responses 事件解析文字、拒答、推理摘要与工具参数增�
 
 预算（每次运行）：模型请求 25 轮、工具调用 40 次、写入 20 次（产生 commit 的工具调用算一次；不写 Ledger 的写入工具在结果里带 `wrote: true` 也算一次，`tool.end` 事件带 `wrote`），超出即结束运行，原因写进 `run.end`。对话最多 60 条消息（含工具结果），到了返回 409 请新开对话。全局同时只跑 1 个运行，别的对话发消息返回 409。
 
-`omrs/agent/prompts/system.md` 提供常驻规则和工具组目录，`omrs/agent/tools/groups.py` 提供组内操作规则。服务端校验草稿错因的用户原话（服务端校验，见 §4）；两字关键词也能搜；统计问题用 `get_overview`。
+`omrs/agent/prompts/system.md` 提供常驻规则和工具组目录，`omrs/agent/tools/groups.py` 提供组内操作规则。服务端校验草稿错因的用户原话（服务端校验，见 §4）；两字关键词也能搜；统计问题用 `get_overview`。联合录题固定送审，见 `AI/ai-review.md`。
 
 ## 4. 工具
 
