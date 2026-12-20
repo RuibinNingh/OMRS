@@ -25,7 +25,7 @@ export function stageCenter(root) {
 /** 返回 {sync, dispose}：每次重绘后调用 sync() 让动效接上新的 DOM。 */
 export function attachGraph(root, s, { links }) {
   let drag = null, suppress = false;
-  const motion = createMotion(root, () => (s.mode === 'graph' && s.graph ? graphLayout(s.graph, s.hidden) : null));
+  const motion = createMotion(root, () => (s.mode === 'graph' && s.graph ? graphLayout(s.graph) : null));
   const svgOf = () => root.querySelector('.prb-graph-svg');
   const apply = () => root.querySelector('[data-prb-viewport]')?.setAttribute('transform', transformOf(s.zoom));
   const toView = (svg, clientX, clientY) => {

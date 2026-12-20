@@ -1,0 +1,62 @@
+"""工作台的关联读模型。只查问题事实和题目身份，不依赖作答或记忆投影。"""
+import os
+from collections import Counter, defaultdict
+from contextlib import closing
+
+from . import ledger, problem_store
+
+
+def _questions(vault, ids, snapshots, degree):
+    rows = {}
+    if ids and os.path.isfile(ledger.ledger_path(vault)):
+        with closing(ledger.connect(vault)) as db:
+            for start in range(0, len(ids), 500):
+                chunk = ids[start:start + 500]
+                marks = ','.join('?' * len(chunk))
+                for row in db.execute(f'''SELECT question_id,uid,subject,category,archived
+                        FROM question_projection WHERE question_id IN ({marks})''', chunk):
+                    rows[row['question_id']] = row
+    result = []
+    for qid in ids:
+        row = rows.get(qid)
+        result.append({'question_id': qid, 'uid': row['uid'] if row else snapshots.get(qid) or qid,
+                       'subject': row['subject'] if row else '', 'category': row['category'] if row else '',
+                       'available': bool(row and not row['archived']), 'problem_count': degree[qid]})
+    return result
+
+
+def _network(db, query):
+    """有效边包括最近范围之外的问题，不包含回收站。"""
+    values, by_problem, snapshots, degree = [], defaultdict(list), {}, Counter()
+    if db:
+        db.execute('BEGIN')
+        for row in db.execute("""SELECT id, json_extract(data,'$.title') AS title,
+                json_extract(data,'$.revision') AS revision, json_extract(data,'$.updated_at') AS updated_at,
+                CASE WHEN ? THEN json_extract(data,'$.description_md') END AS description_md
+                FROM objects WHERE kind='problem' AND NOT coalesce(json_extract(data,'$.deleted_at'), 0)
+                ORDER BY updated_at DESC, id""", (bool(query),)):
+            values.append(dict(row))
+        active = {v['id'] for v in values}
+        for pid, qid, uid in db.execute('SELECT problem_id,question_id,uid FROM links ORDER BY rowid'):
+            if pid in active:
+                by_problem[pid].append(qid)
+                degree[qid] += 1
+                snapshots[qid] = uid
+    return values, by_problem, snapshots, degree
+
+
+def read(vault, limit, query=''):
+    with problem_store.connect(vault) as db:
+        values, by_problem, snapshots, degree = _network(db, query)
+    if query:
+        values = [v for v in values if query.casefold() in (v['title'] + ' ' + v['description_md']).casefold()]
+    total = len(values)
+    values = values[:limit]
+    links = []
+    for v in values:
+        v.pop('description_md')
+        v['question_count'] = len(by_problem[v['id']])
+        links.extend([v['id'], q] for q in by_problem[v['id']])
+    ids = list(dict.fromkeys(q for _, q in links))
+    return {'problems': values, 'questions': _questions(vault, ids, snapshots, degree),
+            'links': links, 'total': total, 'truncated': total > len(values)}

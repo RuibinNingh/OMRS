@@ -1,11 +1,10 @@
 /** 问题工作台：大量浏览、批量管理、草稿保护与材料关联。 */
 import { morph } from '../../core/dom.js';
 import { registerKeys } from '../../core/keys.js';
-import { read, upload, statuses } from '../../domain/problems.js';
+import { read, upload } from '../../domain/problems.js';
 import { viewQ } from '../../domain/question/modal.js';
 import { view } from './view.js';
 import { createWorkspace } from './store.js';
-import { visibleGraph } from './graph-view.js';
 import { attachGraph, zoomAt, stageCenter, FIT } from './graph-control.js';
 import { confirm, prompt } from '../../ui/dialog.js';
 
@@ -21,59 +20,49 @@ export const page = {
     });
     const { s } = model;
     const query = new URLSearchParams(window.location.hash.split('?')[1] || '');
-    s.mode = query.get('view') === 'graph' ? 'graph' : 'list';
+    s.mode = query.get('view') === 'list' || query.has('problem') ? 'list' : 'graph';
     const message = e => model.notice(e.message || String(e), true);
     const guard = async () => !s.busy && !s.uploading && (!model.dirty() || await confirm('还有未保存的问题', {
       hint: '离开会放弃本次修改。', okText: '放弃修改', cancelText: '继续编辑', danger: true,
     }));
     const focus = () => root.querySelector('[data-prb-field="title"]')?.focus();
-    const reload = () => { clearTimeout(timer); return Promise.all([model.load(), s.mode === 'graph' ? model.loadGraph() : null]); };
+    const reload = () => { clearTimeout(timer); return s.mode === 'graph' ? model.loadGraph() : model.load(); };
     const zoom = (factor) => { const c = stageCenter(root); s.zoom = factor ? zoomAt(s.zoom, factor, c.x, c.y) : { ...FIT }; model.emit(); };
     async function setMode(mode) {
-      if (mode === s.mode) return;
+      if (mode === s.mode || !await guard() || !alive) return;
       s.mode = mode; s.zoom = { ...FIT };
-      ctx?.router.replaceQuery?.(mode === 'graph' ? 'view=graph' : '');
-      const leftTrash = mode === 'graph' && s.filter === 'trash';
-      if (leftTrash) { s.filter = ''; s.chosen.clear(); s.offset = 0; }
-      model.emit();
-      await Promise.all([mode === 'graph' ? model.loadGraph() : null, leftTrash ? model.load() : null]);
+      ctx?.router.replaceQuery?.(`view=${mode}`);
+      model.close(); s.filter = ''; s.chosen.clear(); s.offset = 0;
+      await reload();
     }
     const browse = async change => {
       if (!await guard() || !alive) return;
       model.close(); change(); s.chosen.clear(); s.offset = 0; s.zoom = { ...FIT }; await reload();
     };
-    async function manage(operation, targets, status) {
+    async function manage(operation, targets) {
       if (!targets.length || s.busy) return;
       if (targets.length > 100) { model.notice('每次最多处理100个问题，请减少勾选。', true); return; }
       if (!await guard() || !alive) return;
       const ids = targets.map(p => ({ id: p.id, expected_revision: p.revision }));
-      let reason = '';
       if (operation === 'trash' && !await confirm(`删除 ${targets.length} 个问题？`, {
         hint: '问题将移入回收站，随时可以恢复。关联题目和错因记录会保留。', danger: true, okText: '移入回收站',
       })) return;
-      if (operation === 'status') {
-        reason = await prompt(`将 ${targets.length} 个问题设为「${statuses[status]}」`, '', {
-          hint: '填写这次状态变更的依据。', placeholder: '例如：已完成针对练习，等待隔时验证', maxLength: 1000,
-        });
-        if (!reason) return;
-      }
       if (!alive) return;
-      const result = await model.mutate('manage_problems', { operation, items: ids, ...(status ? { status } : {}), reason });
+      const result = await model.mutate('manage_problems', { operation, items: ids });
       if (!result) return;
       const detailId = s.detail?.id;
       const affected = ids.some(p => p.id === detailId);
       s.chosen.clear();
       if (affected) model.close();
-      if (operation === 'status' && affected) await model.open(detailId);
       await reload();
-      model.notice(operation === 'trash' ? `已将 ${ids.length} 个问题移入回收站` : operation === 'restore' ? `已恢复 ${ids.length} 个问题` : `已更新 ${ids.length} 个问题的状态`);
+      model.notice(operation === 'trash' ? `已将 ${ids.length} 个问题移入回收站` : `已恢复 ${ids.length} 个问题`);
     }
     const acts = {
       async new() { if (await guard() && alive) { model.create(); focus(); } },
       async open(el) { if (await guard() && alive) await model.open(el.dataset.id); },
       async back() { if (await guard() && alive) { const id = s.detail?.id; model.close(); root.querySelector(`[data-prb="open"][data-id="${id}"]`)?.focus(); } },
       edit() { s.editing = !s.editing; model.emit(); if (s.editing) focus(); },
-      async cancel() { if (await guard() && alive) { if (s.creating) model.close(); else { s.draft = { ...s.detail }; s.reason = ''; s.editing = false; model.emit(); } } },
+      async cancel() { if (await guard() && alive) { if (s.creating) model.close(); else { s.draft = { ...s.detail }; s.editing = false; model.emit(); } } },
       filter: el => browse(() => { s.filter = el.dataset.value; }),
       clear: () => browse(() => { s.query = ''; s.filter = ''; }),
       async prev() { if (!s.loading) { s.offset = Math.max(0, s.offset - s.limit); await reload(); } },
@@ -88,7 +77,7 @@ export const page = {
         if (!p.title.trim()) { model.notice('先给问题起一个标题。', true); focus(); return; }
         const result = await model.mutate(s.creating ? 'create_problem' : 'update_problem', {
           ...(s.creating ? {} : { id: p.id, expected_revision: s.detail.revision }),
-          title: p.title, description_md: p.description_md, status: p.status, reason: s.reason,
+          title: p.title, description_md: p.description_md,
         });
         if (result) { model.accept(result.problem); await model.open(result.problem.id); await reload(); model.notice(s.detailError ? '问题已保存，详情刷新失败，可重新打开查看。' : '问题已保存'); }
       },
@@ -117,12 +106,10 @@ export const page = {
         const res = await model.mutate('unlink_problem_questions', { id: p.id, expected_revision: p.revision, question_ids: [el.dataset.id] });
         if (res) { await model.open(p.id); await reload(); model.notice('已移除题目关联'); }
       },
-      tone(el) { const t = el.dataset.value; if (s.hidden.has(t)) s.hidden.delete(t); else s.hidden.add(t); s.zoom = { ...FIT }; model.emit(); },
-      tonesAll() { s.hidden.clear(); s.zoom = { ...FIT }; model.emit(); },
       zoomIn: () => zoom(1.25),
       zoomOut: () => zoom(0.8),
       zoomFit: () => zoom(0),
-      graphQuestion: el => viewQ(el.dataset.id, visibleGraph(s.graph, s.hidden).questions.filter(q => q.available).map(q => q.question_id)),
+      graphQuestion: el => viewQ(el.dataset.id, s.graph.questions.filter(q => q.available).map(q => q.question_id)),
       question: el => viewQ(el.dataset.id, s.detail.questions.filter(q => q.available).map(q => q.question_id)),
     };
     const run = (fn, ...args) => Promise.resolve().then(() => fn(...args)).catch(message);
@@ -133,13 +120,13 @@ export const page = {
     const input = e => {
       const key = e.target.dataset.prbField;
       if (!key || e.isComposing) return;
-      if (['title', 'description_md', 'status'].includes(key)) s.draft[key] = e.target.value;
+      if (['title', 'description_md'].includes(key)) s.draft[key] = e.target.value;
       else s[key] = e.target.value;
       if (key === 'query') {
-        clearTimeout(timer); s.offset = 0; s.chosen.clear(); model.invalidateList();
+        clearTimeout(timer); s.offset = 0; s.chosen.clear(); if (s.mode === 'list') model.invalidateList();
         timer = setTimeout(reload, 220);
-      } else if (key === 'questionQuery' || key === 'status') model.emit();
-      else if (['title', 'description_md', 'reason'].includes(key)) {
+      } else if (key === 'questionQuery') model.emit();
+      else if (['title', 'description_md'].includes(key)) {
         const hint = root.querySelector('[data-prb-dirty]');
         if (hint) hint.textContent = model.dirty() ? '有未保存的修改' : '所有修改已保存';
       }
@@ -171,9 +158,6 @@ export const page = {
       if (el.dataset.prbField === 'sort' || el.dataset.prbField === 'limit') {
         s[el.dataset.prbField] = el.dataset.prbField === 'limit' ? Number(el.value) : el.value; s.offset = 0; await reload();
       }
-      if (el.matches('[data-prb-batch-status]') && el.value) {
-        const status = el.value; el.value = ''; await manage('status', [...s.chosen.values()], status);
-      }
       if (el.matches('[data-prb-upload]') && el.files[0]) await attach(el.files[0]);
     };
     const paste = async e => {
@@ -194,7 +178,7 @@ export const page = {
       'mod+enter': { inInput: true, handler: () => { if (!s.draft || s.detail?.deleted_at) return false; run(acts.save); } },
     });
     const offGuard = ctx?.router.setLeaveGuard(guard);
-    graph = attachGraph(root, s, { links: () => (s.graph ? visibleGraph(s.graph, s.hidden).links : []) });
+    graph = attachGraph(root, s, { links: () => (s.graph ? s.graph.links : []) });
     const beforeUnload = e => { if (model.dirty()) { e.preventDefault(); e.returnValue = ''; } };
     const listeners = { click, input, change: e => run(change, e), paste: e => run(paste, e), dragover, drop: e => run(drop, e), compositionend: input };
     for (const [name, fn] of Object.entries(listeners)) root.addEventListener(name, fn);

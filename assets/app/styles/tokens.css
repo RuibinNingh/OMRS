@@ -51,13 +51,10 @@
   --elev-2:0 4px 16px rgba(16,24,40,0.10);
   --elev-3:0 16px 48px rgba(16,24,40,0.18);
   --scrim:rgba(16,18,20,0.40);
-  /* 问题图谱：节点颜色表达重要程度（红／橙／黄）、疑似解决（绿）与已结束（灰） */
-  --prb-high:var(--danger);    --prb-high-fill:rgba(208,32,32,0.14);
-  --prb-medium:#c2410c;        --prb-medium-fill:rgba(194,65,12,0.14);
-  --prb-low:var(--warning);    --prb-low-fill:rgba(202,138,4,0.18);
-  --prb-suspect:var(--success); --prb-suspect-fill:rgba(21,128,61,0.16);
-  --prb-quiet:var(--fg-3);     --prb-quiet-fill:var(--surface-2);
-  --prb-edge:rgba(16,24,40,0.16); --prb-edge-hot:rgba(16,24,40,0.50);
+  /* 问题图谱只区分节点类型和焦点 */
+  --prb-problem:#795dce; --prb-focus:#5f3bc1; --prb-halo:rgba(123,91,222,0.13);
+  --prb-question:#818ca4; --prb-shared:#74819b;
+  --prb-grid:#e7e9f1; --prb-canvas:#f8f9fd; --prb-edge:#c8cfdf;
 
   /* 题面块（qview 的 .q-md）等内嵌区：浅色即页面底，深色是叠在面板上的淡亮层 */
   --surface-sunken:var(--surface-0);
@@ -115,12 +112,9 @@
   --elev-2:0 6px 20px rgba(0,0,0,0.45);
   --elev-3:0 20px 56px rgba(0,0,0,0.55);
   --scrim:rgba(10,9,7,0.62);
-  --prb-high:var(--danger);    --prb-high-fill:rgba(229,154,140,0.22);
-  --prb-medium:#eea36b;        --prb-medium-fill:rgba(238,163,107,0.22);
-  --prb-low:var(--warning);    --prb-low-fill:rgba(220,176,106,0.22);
-  --prb-suspect:var(--success); --prb-suspect-fill:rgba(143,191,154,0.24);
-  --prb-quiet:var(--fg-3);     --prb-quiet-fill:var(--surface-2);
-  --prb-edge:rgba(236,231,223,0.16); --prb-edge-hot:rgba(236,231,223,0.55);
+  --prb-problem:#b29afc; --prb-focus:#cab8ff; --prb-halo:rgba(179,155,250,0.18);
+  --prb-question:#9399aa; --prb-shared:#a2adc4;
+  --prb-grid:#313139; --prb-canvas:#1d1d23; --prb-edge:#4e5261;
   --surface-sunken:rgba(236,231,223,0.07);
   --success-subtle:rgba(143,191,154,0.06); --success-line:rgba(143,191,154,0.22);
 }

@@ -69,7 +69,7 @@ def main():
                     'secure': False, 'uuid': 'undefined', 'random': 'function'}, capabilities)
                 login = page.evaluate("fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:'87654321'})}).then(async r=>({status:r.status,body:await r.text()}))")
                 check('真实PIN登录成功', login['status'] == 200, login)
-                page.goto(ORIGIN + '/?unlocked=1#/problems')
+                page.goto(ORIGIN + '/?unlocked=1#/problems?view=list')
                 auth = page.evaluate("fetch('/api/auth/session').then(r=>r.json())")
                 check('真实远端PIN会话通过', auth['remote'] and auth['authenticated'])
                 draft_probe = page.evaluate("async()=>{const {ReflectionDraft}=await import('/assets/app/domain/question/reflection-state.js');try{return {id:new ReflectionDraft('HTTP-PROBE').payload().request_id}}catch(e){return {error:String(e)}}}")

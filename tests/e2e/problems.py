@@ -50,7 +50,7 @@ def main():
                 context=browser.new_context(viewport={'width':1440,'height':1100},device_scale_factor=1)
                 context.add_init_script("localStorage.setItem('omrs-theme','light')")
                 page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
-                page.goto(base+'/#/problems')
+                page.goto(base+'/#/problems?view=list')
                 page.locator('[data-prb="new"]').first.click()
                 page.locator('[data-prb-field="title"]').fill('不等式变形时遗漏符号检查')
                 page.locator('[data-prb-field="description_md"]').fill('## 具体表现\n连续练习中，乘除负数时忘记改变不等号方向。\n\n## 应对办法\n先标出乘除项的符号，再变形。\n\n## 怎样验证改善\n在新题和隔时复习中解释每一步的依据。')

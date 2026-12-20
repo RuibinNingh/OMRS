@@ -50,7 +50,7 @@ def main():
                 browser = pw.chromium.launch()
                 page = browser.new_page(viewport={'width': 1440, 'height': 1000}, device_scale_factor=1)
                 page.on('pageerror', lambda error: errors.append(str(error)))
-                page.goto(f'http://127.0.0.1:{port}/#/problems')
+                page.goto(f'http://127.0.0.1:{port}/#/problems?view=list')
                 page.locator(f'[data-prb="open"][data-id="{problem["id"]}"]').click()
                 page.locator('[data-prb="question"]').first.click()
                 page.locator('#modal .ref-head').wait_for()

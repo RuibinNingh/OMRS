@@ -50,7 +50,7 @@ assets/app/
 
 助手浏览器验收点击当前等待调用的聊天卡，并按持久 `tool.waiting.operation_id` 核对原位详情与聊天地址不变；自动写记录卡不参与待确认定位。中心使用服务器拥有的版本与状态，客户端卡片不能自行恢复批准权限。
 
-`features/problems/store.js`持有问题分页、图谱、草稿和请求代次，`tests/app/problems.test.mjs`验证竞争与重试；页面释放守卫、快捷键和监听。`domain/problems.js`的`tone`、`progressText`与`importanceText`供列表、详情与图谱共用颜色档位、进度和重要程度文案；图谱布局、实时力学、拖拽与浏览器验收见`AI/frontend/problems.md`，`tests/app/problems-graph.test.mjs`（含模拟与绽放的纯函数测试）与`tests/e2e/problems_graph.py`（含真实拖拽）覆盖。
+`features/problems/store.js`持有问题分页、图谱、草稿和请求代次，`tests/app/problems.test.mjs`验证竞争与重试；页面释放守卫、快捷键和监听。`domain/problems.js`提供带错误处理的读写、附件与 Markdown，保留审核中心所用的历史状态字典。图谱布局、实时力学、拖拽与浏览器验收见`AI/frontend/problems.md`，`tests/app/problems-graph.test.mjs`（含模拟与绽放的纯函数测试）与`tests/e2e/problems_graph.py`（含真实拖拽）覆盖。
 
 `tests/e2e/ai_review.py` 在隔离服务启动前预置一个月前带旧期限的 MCP 待审提案，验证启动后仍在队列、无有效期提示、可人工修订及批准；长期待审由服务端决定，浏览器不续期或重建申请。
 

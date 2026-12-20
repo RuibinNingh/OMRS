@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tone, progressText, importanceText } from '../../assets/app/domain/problems.js';
 import { layout, simulation, advance, focus, bloomStart, bloomAt, DRAG_ALPHA } from '../../assets/app/features/problems/graph-layout.js';
 import { zoomAt, neighbors, ZOOM_MAX } from '../../assets/app/features/problems/graph-control.js';
 
-const { visibleGraph, graphView } = await import('../../assets/app/features/problems/graph-view.js');
+const { graphView } = await import('../../assets/app/features/problems/graph-view.js');
 const { createWorkspace } = await import('../../assets/app/features/problems/store.js');
 
 const progress = (killed, total, importance = 'low') => ({ killed, total, suspected_resolved: total > 0 && killed === total, wrong_30d: 0, importance: total > 0 && killed === total ? null : importance });
@@ -15,19 +14,6 @@ const sample = () => {
   problems.forEach((p, i) => { for (let k = 0; k < 4; k++) links.push([p.id, questions[(i * 3 + k) % 40].question_id]); });
   return { problems, questions, links, total: problems.length, truncated: false };
 };
-
-test('颜色优先级：已解决／搁置为已结束，其次全部击杀为疑似解决，其余取重要程度', () => {
-  assert.equal(tone({ status: 'resolved', progress: progress(3, 3) }), 'quiet');
-  assert.equal(tone({ status: 'parked', progress: progress(0, 3, 'high') }), 'quiet');
-  assert.equal(tone({ status: 'working', progress: progress(3, 3) }), 'suspect');
-  assert.equal(tone({ status: 'analyzing', progress: progress(1, 3, 'high') }), 'high');
-  assert.equal(tone({ status: 'analyzing', progress: progress(0, 0, 'low') }), 'low');
-  assert.equal(tone({ status: 'analyzing' }), 'low');
-  assert.equal(progressText({ progress: progress(2, 3) }), '击杀 2/3');
-  assert.equal(progressText({ progress: progress(3, 3) }), '疑似解决 · 3/3');
-  assert.equal(progressText({ progress: progress(0, 0) }), '未关联题目');
-  assert.equal(progressText({ question_count: 2, progress: progress(0, 0) }), '题目均不可用');
-});
 
 test('布局确定且与输入顺序无关，问题节点互不重叠，任意节点不重合', () => {
   const g = sample();
@@ -42,12 +28,6 @@ test('布局确定且与输入顺序无关，问题节点互不重叠，任意�
   }
   for (const n of nodes) assert.ok(n.x - n.r >= a.bounds.x && n.y - n.r >= a.bounds.y && n.x + n.r <= a.bounds.x + a.bounds.w && n.y + n.r <= a.bounds.y + a.bounds.h);
   assert.deepEqual(layout([], [], []).nodes.size, 0);
-});
-
-test('重要程度文案带分数，疑似解决与已结束没有分数', () => {
-  assert.equal(importanceText({ progress: { ...progress(1, 3, 'high'), score: 72 } }), '重要 · 72分');
-  assert.equal(importanceText({ progress: { ...progress(3, 3), score: null } }), '');
-  assert.equal(importanceText({ progress: progress(1, 3) }), '');
 });
 
 test('实时模拟：拖住问题，关联题跟随，远处节点几乎不动，松手后冷却停止', () => {
@@ -85,15 +65,8 @@ test('绽放从中心收拢处出发，结束时精确落回布局位置', () =>
   for (const n of sim.nodes) assert.deepEqual({ x: n.x, y: n.y }, target.get(n.id));
 });
 
-test('图例过滤隐藏问题，只连着被隐藏问题的题目一并隐藏，共享题保留', () => {
-  const data = { problems: [{ id: 'A', status: 'resolved', progress: progress(1, 1) }, { id: 'B', status: 'working', progress: progress(0, 2, 'high') }],
-    questions: [{ question_id: 'q1' }, { question_id: 'q2' }, { question_id: 'q3' }], links: [['A', 'q1'], ['A', 'q2'], ['B', 'q2'], ['B', 'q3']] };
-  const v = visibleGraph(data, new Set(['quiet']));
-  assert.deepEqual(v.problems.map(p => p.id), ['B']);
-  assert.deepEqual(v.questions.map(q => q.question_id), ['q2', 'q3']);
-  assert.deepEqual(v.links, [['B', 'q2'], ['B', 'q3']]);
-  assert.equal(visibleGraph(data, new Set()).questions.length, 3);
-  assert.deepEqual([...neighbors(data.links, 'q2')].sort(), ['A', 'B', 'q2']);
+test('选中共享题时只高亮直接相邻的问题', () => {
+  assert.deepEqual([...neighbors([['A', 'q1'], ['A', 'q2'], ['B', 'q2']], 'q2')].sort(), ['A', 'B', 'q2']);
 });
 
 test('缩放以给定点为中心并限制范围', () => {
@@ -102,15 +75,15 @@ test('缩放以给定点为中心并限制范围', () => {
   assert.equal(zoomAt({ x: 0, y: 0, k: 3 }, 10, 0, 0).k, ZOOM_MAX);
 });
 
-test('图谱视图只画问题—题目边，题目节点按击杀与可用状态区分', () => {
+test('图谱视图只画问题—题目边，标明不可用的题目，不展示进度', () => {
   const s = { ...sample(), graph: sample(), hidden: new Set(), zoom: { x: 0, y: 0, k: 1 }, query: '', busy: false, graphLoading: false, graphError: '', detail: null };
   const out = String(graphView(s, () => ''));
   const edges = [...out.matchAll(/<line data-key="e-([^"]+)-(OP-\d+)"/g)];
   assert.equal(edges.length, s.graph.links.length);
   assert.ok(edges.every(([, p]) => p.startsWith('PRB-')));
   assert.match(out, /data-state="off"/);
-  assert.match(out, /data-state="killed"/);
-  assert.match(out, /aria-pressed="true"/);
+  assert.match(out, /共享题/);
+  assert.doesNotMatch(out, /击杀|处理中|重要程度|疑似解决|data-tone/);
 });
 
 test('图谱请求按代次接收，失败保留上次图谱', async () => {
@@ -119,7 +92,8 @@ test('图谱请求按代次接收，失败保留上次图谱', async () => {
   m.s.query = '变号'; m.s.filter = 'working';
   const first = m.loadGraph();
   const second = m.loadGraph();
-  assert.match(pending[0].path, /^\/api\/problems\/graph\?query=%E5%8F%98%E5%8F%B7&status=working$/);
+  assert.match(pending[0].path, /light=1/);
+  assert.doesNotMatch(pending[0].path, /status=/);
   pending[1].resolve({ problems: [{ id: 'new' }], questions: [], links: [] });
   pending[0].resolve({ problems: [{ id: 'old' }], questions: [], links: [] });
   await Promise.all([first, second]);

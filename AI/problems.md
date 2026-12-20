@@ -2,9 +2,9 @@
 
 > **速查**
 > - 职责：独立问题、题目材料关联、Markdown 多次错因、修订审计与原生回执
-> - 入口：`omrs/problems.py`、`omrs/problem_progress.py`、`omrs/reflection_markdown.py`、`omrs/reflection_journal.py`、`omrs/problem_store.py`、`omrs/problem_review.py`
+> - 入口：`omrs/problems.py`、`omrs/problem_progress.py`、`omrs/problem_graph.py`、`omrs/reflection_markdown.py`、`omrs/reflection_journal.py`、`omrs/problem_store.py`、`omrs/problem_review.py`
 > - 不变量：稳定question_id；不改变熟练度、Attempts、EF、到期或Session进度；普通读不建库
-> - 必跑测试：`tests/test_problems.py`、`tests/test_problem_progress.py`、`tests/test_reflection_markdown.py`、`tests/test_mcp_problems.py`、`tests/test_schedule_banner.py`、`tests/e2e/problems.py`
+> - 必跑测试：`tests/test_problems.py`、`tests/test_problem_progress.py`、`tests/test_problem_graph.py`、`tests/test_reflection_markdown.py`、`tests/test_mcp_problems.py`、`tests/test_schedule_banner.py`、`tests/e2e/problems.py`
 > - 相关：`AI/frontend/problems.md`、`AI/data.md`、`AI/ai-review.md`、`AI/backup.md`
 
 ## 领域与身份
@@ -33,7 +33,7 @@
 
 ### 读取契约
 
-`search`每项、`get`及图谱问题都带`progress:{killed,total,suspected_resolved,wrong_30d,score,importance}`，已解决、搁置或疑似解决时score与importance为null；`get`的questions每项另带killed。一次读取用分块IN查询取整页关联题的投影、`wrong_streak`与近90天作答，不逐题查询。
+`search`每项、`get`及默认图谱问题都带`progress:{killed,total,suspected_resolved,wrong_30d,score,importance}`，已解决、搁置或疑似解决时score与importance为null；`get`的questions每项另带killed。一次读取用分块IN查询取整页关联题的投影、`wrong_streak`与近90天作答，不逐题查询。
 
 ## 存储与事务
 
@@ -54,6 +54,8 @@ POST `/api/problems/write`接收`{action,data}`，常规action为create_problem�
 网页专用manage_problems接收operation（trash／restore／status）、items（1至100个`{id,expected_revision}`）、request_id；status操作另须status及非空reason。整批身份、版本和目标状态先核验，任一冲突整批回滚；成功响应problems数组及原生回执。trash设置deleted_at，restore置空并保留原处理状态，全部操作推进revision与updated_at并逐项追加事件。重复请求依原幂等规则处理，删除保留题目关联、附件、独立错因与审计。
 
 回收站问题拒绝内容、状态和材料修改及全新错因关联。既有错因的修订和明确引用旧记录的再次发生可保留原问题关联，不重开问题、不增加材料或问题revision。旧对象缺少deleted_at时视为正常问题，无须schema迁移。manage_problems不加入AI工具与审核白名单，agent／mcp来源调用明确拒绝。
+
+工作台使用 `GET /api/problems/graph?light=1`，`omrs/problem_graph.py` 在同一只读快照按更新时间倒序和稳定 ID 取最近 500 个有效问题。返回标题、版本、时间、完整关联数量、题目的题号、学科、分类和边，无历史成绩读取。`problem_count` 计入范围外的有效问题，`available` 表示题目投影存在且尚未归档，包含停用题。没有问题库时返回空图。普通读模型保持以下兼容口径。
 
 GET `/api/problems/graph?query=&status=`返回图谱读模型：未删除问题（最近更新优先，最多500个，超出时truncated为true并给出total）、其关联题`{question_id,uid,killed,available}`与`[problem_id,question_id]`边；不分页、不含问题之间的边，status须为五状态之一或空，没有problems.db时返回空图且不建库。available表示计入进度（未归档、未停用）。
 

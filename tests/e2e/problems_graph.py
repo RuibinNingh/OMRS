@@ -1,4 +1,4 @@
-"""真实问题图谱：击杀进度、重要程度分数、疑似解决变绿与消失、图例过滤、拖拽节点与相邻跟随、节点打开详情与题目、刷新保留视图和响应式布局。"""
+"""真实图谱、共享题、列表、反馈隔离、节点操作和响应式布局。"""
 import argparse
 import importlib.util
 import json
@@ -64,7 +64,7 @@ def main():
                 context = browser.new_context(viewport={'width': 1440, 'height': 960})
                 page = context.new_page(); page.on('pageerror', lambda e: errors.append(str(e)))
                 page.on('console', lambda e: errors.append(e.text) if e.type == 'error' and e.text.startswith('[shell]') else None)
-                open_app(page, base, 'problems?view=graph')
+                open_app(page, base, 'problems')
 
                 def ready():
                     page.wait_for_function("document.querySelector('.prb-graph')?.getAttribute('aria-busy') === 'false'")
@@ -88,21 +88,21 @@ def main():
 
                 ready()
                 check('绽放结束后模拟停在空闲', page.locator('.prb-graph-svg').get_attribute('data-sim') == 'idle')
-                check('地址参数直接进入图谱', page.locator('.prb-graph-svg').is_visible() and page.locator('input[name="prb-mode"][value="graph"]').is_checked())
+                check('默认进入图谱', page.locator('.prb-graph-svg').is_visible() and page.locator('input[name="prb-mode"][value="graph"]').is_checked())
                 check('四个问题都是节点', page.locator('.prb-pn').count() == 4)
                 lines = page.eval_on_selector_all('.prb-edges line', 'ls => ls.map(l => [l.dataset.a, l.dataset.b])')
                 check('只有问题—题目边，共6条', len(lines) == 6 and all(y.startswith('OP-') and not x.startswith('OP-') for x, y in lines), lines)
                 check('共享题同时连到两个问题', sum(1 for _, y in lines if y == q[2]) == 2)
-                check('初始进度击杀1/3且不是绿色', '击杀 1/3' in node(a['id']).get_attribute('aria-label') and node(a['id']).get_attribute('data-tone') != 'suspect')
-                check('已解决问题显示为已结束', node(c['id']).get_attribute('data-tone') == 'quiet')
-                check('无关联题问题为一般且无计数', node(d['id']).get_attribute('data-tone') == 'low' and node(d['id']).locator('.prb-pcount').count() == 0)
+                check('不按学习或问题状态着色', page.locator('.prb-graph [data-tone]').count() == 0)
+                check('默认无选中且保留独立问题', page.locator('.prb-detail').count() == 0 and node(d['id']).count() == 1)
+                check('共享题按全库计数', '共享题 1' in page.locator('.prb-counts').inner_text())
                 page.screenshot(path=str(out / 'graph-initial.png'))
 
                 before = problems.get(vault, a['id'])
                 status = page.evaluate(FEEDBACK_JS, [{'question_id': q[1], 'sub_score': 9, 'is_correct': True}, {'question_id': q[2], 'sub_score': 9, 'is_correct': True}])
                 check('真实反馈接口击杀两题', status == 200, status)
                 refresh()
-                check('关联题全部击杀后变绿', node(a['id']).get_attribute('data-tone') == 'suspect', node(a['id']).get_attribute('aria-label'))
+                check('反馈不改变问题展示', '击杀' not in node(a['id']).get_attribute('aria-label'))
                 after = problems.get(vault, a['id'])
                 check('疑似解决不改问题状态与版本', (after['status'], after['revision'], len(after['events'])) == (before['status'], before['revision'], len(before['events'])))
                 page.screenshot(path=str(out / 'graph-suspect.png'))
@@ -110,34 +110,21 @@ def main():
                 page.locator('input[name="prb-mode"][value="list"]').check(force=True)
                 page.wait_for_function("document.querySelector('.prb-items')?.getAttribute('aria-busy') === 'false'")
                 row = page.locator(f'.prb-row[data-key="{a["id"]}"]')
-                check('列表显示疑似解决进度', '疑似解决 · 3/3' in row.inner_text(), row.inner_text())
+                check('列表只显示关联题数', '3 道' in row.inner_text() and '击杀' not in row.inner_text(), row.inner_text())
                 check('列表模式地址去掉图谱参数', 'view=graph' not in page.evaluate('location.hash'))
                 page.screenshot(path=str(out / 'list-progress.png'))
                 page.locator('input[name="prb-mode"][value="graph"]').check(force=True); ready()
 
-                status = page.evaluate(FEEDBACK_JS, [{'question_id': q[2], 'sub_score': 2, 'is_correct': False}])
-                check('真实反馈接口提交答错', status == 200, status)
-                refresh()
-                check('降级后绿色消失', node(a['id']).get_attribute('data-tone') in ('high', 'medium', 'low'), node(a['id']).get_attribute('data-tone'))
-                server_a = problems.get(vault, a['id'])['progress']
-                check('刚答错的问题按作答记录升为关注并带分数', server_a['importance'] == 'medium' and f"关注 · {server_a['score']}分" in node(a['id']).get_attribute('aria-label'), (server_a, node(a['id']).get_attribute('aria-label')))
-
-                page.locator('[data-prb="tone"][data-value="quiet"]').click()
-                check('图例隐藏已结束问题', node(c['id']).count() == 0 and page.locator('[data-prb="tone"][data-value="quiet"]').get_attribute('aria-pressed') == 'false')
-                check('只连着隐藏问题的题目一并隐藏', page.locator(f'.prb-qn[data-node="{q[4]}"]').count() == 0 and page.locator(f'.prb-qn[data-node="{q[2]}"]').count() == 1)
-                page.locator('[data-prb="tone"][data-value="quiet"]').click()
-                check('再次点击恢复显示', node(c['id']).count() == 1)
-
-                node(b['id']).hover()
+                page.mouse.move(*center(b['id']))
                 check('悬停高亮相邻节点', page.locator('.prb-graph-svg.is-focusing').count() == 1 and page.locator(f'.prb-qn.is-near[data-node="{q[3]}"]').count() == 1 and page.locator(f'.prb-qn.is-near[data-node="{q[0]}"]').count() == 0)
-                node(b['id']).click()
+                page.mouse.click(*center(b['id']))
                 page.locator('.prb-detail .prb-title h1').wait_for()
                 check('点问题节点打开详情', page.locator('.prb-detail .prb-title h1').inner_text() == '端点条件没检查')
                 meta = page.locator('.prb-detail-meta').inner_text()
-                check('详情显示降级后的进度与重要程度分数', '击杀 0/2' in meta and '分' in meta and '已击杀' not in page.locator('.prb-linked').inner_text(), meta)
+                check('详情不显示进度', '击杀' not in meta and '已击杀' not in page.locator('.prb-linked').inner_text(), meta)
                 page.screenshot(path=str(out / 'graph-detail.png'))
                 page.locator('[data-prb="back"]:visible').first.click()
-                page.locator(f'.prb-qn[data-node="{q[3]}"]').click()
+                page.mouse.click(*center(q[3]))
                 page.locator('dialog#modal[open]').wait_for()
                 check('点题目节点打开题目弹窗', page.locator('dialog#modal[open]').is_visible())
                 page.keyboard.press('Escape')
@@ -147,7 +134,7 @@ def main():
                 node(a['id']).focus(); page.keyboard.press('Enter')
                 page.locator('.prb-detail .prb-title h1').wait_for()
                 check('键盘回车激活问题节点', page.locator('.prb-detail .prb-title h1').inner_text() == '除负数漏改不等号方向')
-                check('详情标出已击杀的关联题', page.locator('.prb-linked').inner_text().count('已击杀') == 2 and '击杀 2/3' in page.locator('.prb-detail-meta').inner_text(), page.locator('.prb-linked').inner_text())
+                check('关联题无学习标签', '击杀' not in page.locator('.prb-linked').inner_text())
                 page.locator('[data-prb="back"]:visible').first.click()
 
                 ready()
@@ -182,9 +169,6 @@ def main():
                 page.locator('[data-prb="zoomFit"]').click()
                 check('复位视图', zoom() == 'translate(0 0) scale(1)', zoom())
 
-                page.locator('[data-prb="filter"][data-value="resolved"]').click(); ready()
-                check('状态导航在图谱中生效且无回收站', page.locator('.prb-pn').count() == 1 and page.locator('[data-prb="filter"][data-value="trash"]').count() == 0)
-                page.locator('[data-prb="filter"][data-value=""]').click(); ready()
                 page.locator('[data-prb-field="query"]').fill('端点')
                 page.wait_for_function("document.querySelectorAll('.prb-pn').length === 1"); ready()
                 check('搜索在图谱中生效', node(b['id']).count() == 1)

@@ -101,7 +101,7 @@ UI扫描使用`Path.read_text()`读取源码和AGENTS映射，读取后立即关
 脚本解析 `tokens.css` 的浅色与深色两套值，按 WCAG 2.x 计算 37 组 × 2 主题。
 
 - **4.5:1**：文字类组合，包括 `--fg-1/2/3` 在 `surface-0/1` 上、`--fg-1/2` 在 `surface-2` 上、四个状态色在 `surface-0/1` 上、各 `-fg` 在自己的 `-soft` 上、`--on-accent` 在 `--accent` 上。
-- **3:1**：`--fg-3` 在 `surface-2` 上、焦点环、问题图谱四个彩色档（`--prb-high/medium/low/suspect`）在 `surface-0/1` 上。
+- **3:1**：`--fg-3` 在 `surface-2` 上、焦点环、问题图谱节点在 `prb-canvas` 上。
 - 半透明底色先合成在 `surface-1` 上再计算。
 
 修改任何颜色 token 后必须通过。
@@ -124,7 +124,7 @@ KaTeX固定版本的来源、62项哈希与完整MIT见assets/vendor/katex/manif
 
 问题页和原位错因样式分别在features/problems与domain/question，入口按features/domain层加载；使用现有text、leading、surface、状态色与间距token，760px以下单层详情。调度提醒设置使用同一控件和图片预览规范，不引入新框架或颜色常量。
 
-问题图谱样式在`features/problems/graph.css`。节点颜色只用`tokens.css`中按页面分段的`--prb-*`：high／medium／low／suspect／quiet各有描边色与`-fill`填充色，另有`--prb-edge`、`--prb-edge-hot`连线色；浅深主题各一套，medium（橙）为新增色值，其余由danger、warning、success与fg-3派生。§6对比度门禁对四个彩色档在surface-0/1上按3:1图形对比检查。
+问题图谱样式在 `features/problems/graph.css`。浅深主题的 `--prb-problem`、`--prb-question`、`--prb-shared` 区分问题、普通题和共享题，`--prb-edge` 是辅助连线，`--prb-focus` 是高亮文字和关联路径，`--prb-halo` 是选中光圈。对比度检查使用实际画布底色 `--prb-canvas`，节点至少 3:1，焦点文字至少 4.5:1。
 
 题目弹窗以面板自身的容器宽度决定错因布局：1040px起为题目区加340px侧栏，否则错因在题后。侧栏模式题目与答案上下排列，两区独立滚动；底部模式统一滚动且头部固定。错因页签复用共享`ui/tabs`及键盘规则，录入、历史和辅助详情逐层展开；浅深主题沿用surface、fg与warning语义色，不新增调色板或动效。
 
