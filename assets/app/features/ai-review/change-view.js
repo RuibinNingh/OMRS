@@ -4,7 +4,7 @@ import { button } from '../../ui/button.js';
 import { renderMd } from '../../domain/question/index.js';
 import { problemMarkdown } from '../../domain/problem-markdown.js';
 import { statuses as problemStatuses } from '../../domain/problems.js';
-import { changesOf, FIELD_LABELS, editInput, isPending } from './state.js';
+import { changesOf, FIELD_LABELS, editInput, isPending, previewValue } from './state.js';
 import { diffText, diffUseful, diffList } from './diff.js';
 
 const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
@@ -72,7 +72,7 @@ function card(s, change, count) {
         ${!kept && count > 1 ? button({ label: '不采纳', size: 'sm', variant: 'ghost', action: 'ai-review.fieldReject', arg: field, disabled: s.busy }) : ''}
         ${(kept || local) && ai !== undefined && !same(ai, after) ? button({ label: '恢复 AI 建议', size: 'sm', variant: 'ghost', action: 'ai-review.fieldRestore', arg: field, disabled: s.busy }) : ''}</div>` : ''}</header>
     ${editing ? html`<div class="arv-change-edit">${editor(s, field, after, change)}</div>` : ''}
-    ${body(change, after, problem)}</section>`;
+    ${body(change, previewValue(item, after), problem)}</section>`;
 }
 
 export function changeCards(s) {
@@ -82,6 +82,6 @@ export function changeCards(s) {
 
 /** 只读场景（批量预览、历史记录）沿用简单前后对照。 */
 export function operationChanges(item) {
-  return html`${changesOf(item).map(change => html`<section class="arv-change"><h3>${change.label || FIELD_LABELS[change.field] || change.field}</h3>
-    ${body(change, change.after, !!item.preview?.problem_action)}</section>`)}`;
+  return html`${changesOf(item).map(change => html`<section class="arv-change"><h3>${FIELD_LABELS[change.field] || change.label || change.field}</h3>
+    ${body(change, previewValue(item, change.after), !!item.preview?.problem_action)}</section>`)}`;
 }

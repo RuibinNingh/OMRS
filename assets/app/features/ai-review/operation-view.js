@@ -47,13 +47,14 @@ function editForm(s) {
 export function operationView(s) {
   const item = s.item, preview = item.preview || {}, changes = changesOf(item);
   const pending = isPending(item);
+  const summary = itemSummary(item);
   const unread = !!s.detailError || !!s.error?.startsWith('详情刷新失败');
   const reviewer = item.decision?.actor || {};
   return html`<article class="arv-operation" data-key="operation-${item.id}">
-    <header class="arv-detail-head"><div><p class="arv-muted">${sourceLabel(item)} · ${reviewStatus(item)}${s.position ? ` · 第 ${s.position.index + 1}/${s.position.total} 项` : ''}</p><h2>${preview.title || itemLabel(item)}</h2><p class="arv-muted">${[itemLabel(item), preview.title ? '' : itemSummary(item)].filter(Boolean).join(' · ')}</p></div>
+    <header class="arv-detail-head"><div><p class="arv-muted">${sourceLabel(item)} · ${reviewStatus(item)}${s.position ? ` · 第 ${s.position.index + 1}/${s.position.total} 项` : ''}</p><h2>${preview.title || itemLabel(item)}</h2></div>
       <div class="arv-detail-tools">${pending && !item.result?.applied_steps?.length && Object.keys(s.original || {}).some(field => !field.startsWith('include_')) ? button({ label: s.editing ? '完成修订' : '人工修订', size: 'sm', action: 'ai-review.edit', pressed: s.editing, disabled: s.busy }) : ''}
       ${s.position && !s.embedded ? html`${button({ label: '上一项', size: 'sm', variant: 'ghost', icon: 'chevron-up', action: 'ai-review.step', arg: '-1', disabled: s.busy || s.position.index <= 0 })}${button({ label: '下一项', size: 'sm', variant: 'ghost', icon: 'chevron-down', action: 'ai-review.step', arg: '1', disabled: s.busy || s.position.index >= s.position.total - 1 })}` : ''}</div></header>
-    <section class="arv-review-guide"><p>${reviewGuide(item)}</p><p class="arv-muted">${impactSummary(item)}</p></section>
+    <section class="arv-review-guide">${summary && summary !== preview.title && summary !== itemLabel(item) ? html`<strong>${summary}</strong>` : ''}<p>${reviewGuide(item)}</p></section>
     ${item.permission?.automatic ? status({ tone: 'warning', text: '危险模式 · 自动同意；实际执行结果以下方状态和回执为准。' }) : item.permission?.channel === 'center' ? html`<p class="arv-muted">${({ hold: '滞留模式直接送审', manual: '手动送审', timeout: '10 分钟未处理', mode_change: '切换滞留模式', restart: '服务重启后保留' })[item.permission.reason] || '已移交审核中心'} · 长期待审</p>` : ''}
     <details class="arv-context arv-trace"${s.traceOpen ? html` open` : ''}><summary>来源、版本与审核记录 · 第 ${item.revision} 版</summary><dl class="arv-facts"><div><dt>操作编号</dt><dd>${item.id}</dd></div><div><dt>提案版本</dt><dd>第 ${item.revision} 版</dd></div><div><dt>提交时间</dt><dd>${time(item.created_at)}</dd></div><div><dt>来源</dt><dd>${item.actor?.name || item.actor?.key_name || sourceLabel(item)}</dd></div>
       ${item.actor?.key_id || item.key_id ? html`<div><dt>MCP 密钥编号</dt><dd>${item.actor?.key_id || item.key_id}</dd></div>` : ''}
@@ -65,7 +66,7 @@ export function operationView(s) {
       ${reviewer.kind || reviewer.access ? html`<div><dt>审核身份</dt><dd>${reviewer.kind === 'permission_mode' ? '危险模式 · 自动同意' : reviewer.kind === 'web' ? 'Web' : reviewer.kind || ''}${reviewer.access ? ` · ${({ direct: '本机访问', session: '登录会话' })[reviewer.access] || reviewer.access}` : ''}</dd></div>` : ''}
       ${reviewer.selected_by ? html`<div><dt>模式设置来源</dt><dd>${reviewer.selected_by.access === 'session' ? '登录会话' : '本机访问'}${reviewer.selected_by.client_ip ? ` · ${reviewer.selected_by.client_ip}` : ''}</dd></div>` : ''}
       ${reviewer.client_ip ? html`<div><dt>审核来源 IP</dt><dd>${reviewer.client_ip}</dd></div>` : ''}
-      ${item.expires_at ? html`<div><dt>有效期至</dt><dd>${time(item.expires_at)}</dd></div>` : ''}</dl></details>
+      ${item.expires_at ? html`<div><dt>有效期至</dt><dd>${time(item.expires_at)}</dd></div>` : ''}<div><dt>操作范围</dt><dd>${impactSummary(item)}</dd></div></dl></details>
     ${item.history_incomplete ? status({ tone: 'warning', text: '历史信息不完整；只显示可以验证的记录。' }) : ''}
     ${item.revision > 1 ? html`<p class="arv-muted">提案已人工修订，以下展示当前版本。</p>` : ''}
     ${item.decision ? html`<p class="arv-muted">${item.decision.decision === 'approve' ? '已批准' : '已拒绝'} · ${time(typeof item.decision.decided_at === 'number' ? item.decision.decided_at * 1000 : item.decision.decided_at)}</p>` : ''}

@@ -4,17 +4,39 @@ import { button } from '../../ui/button.js';
 import { renderMd } from '../../domain/question/index.js';
 import { questionImagePreview } from '../../domain/ai-review.js';
 import { draftSvgView } from './drafts-svg.js';
+import { imageSha, imageUrl } from './drafts-state.js';
 import { masteryChangeText } from '../../domain/question/next-review.js';
 
 const list = values => (values || []).join('、') || '（无）';
 const text = value => value ? html`<div class="q-md">${raw(renderMd(value))}</div>` : html`<p class="arv-muted">（空）</p>`;
-function snapshotImage(block, images) {
+export function snapshotImage(block, images) {
   const source = images.find(image => (image.sha256 || image.image_sha) === block.image_sha) || {};
+  if (source.missing) return html`<span class="arv-effect">图片已不存在</span>`;
   const width = source.width || 1, height = source.height || 1, box = block.box || { x: 0, y: 0, w: 1, h: 1 };
   return html`<svg class="arv-draft-image" role="img" aria-label="${block.section}裁图预览" viewBox="${box.x * width} ${box.y * height} ${box.w * width} ${box.h * height}">
     <image href="/api/drafts/image?sha=${encodeURIComponent(block.image_sha)}" width="${width}" height="${height}"></image></svg>`;
 }
-export function draftSnapshot(preview) {
+function sources(images = []) {
+  const rows = images.filter(imageSha);
+  return rows.length ? html`<details class="arv-context arv-source-proof">
+    <summary>对照来源原图 · ${rows.length} 张</summary>
+    ${rows.map((row, i) => row.missing ? html`<p class="arv-effect">原图 ${i + 1} 已不存在</p>`
+      : html`<img loading="lazy" src="${imageUrl(imageSha(row))}" alt="来源原图 ${i + 1}">`)}
+  </details>` : '';
+}
+export function draftSnapshot(preview, compact = false) {
+  if (compact) return html`<section class="arv-proof-draft">
+    <p class="arv-muted">${[preview.subject, preview.category, preview.difficulty && `难度 ${preview.difficulty}`].filter(Boolean).join(' / ')}
+      ${preview.knowledge_points?.length ? ` · ${list(preview.knowledge_points)}` : ''}${preview.labels?.length ? ` · 标记 ${list(preview.labels)}` : ''}</p>
+    ${(preview.blocks || []).map((block, i) => html`<div>${preview.blocks[i - 1]?.section !== block.section && block.section !== '题目' ? html`<h4>${block.section}</h4>` : ''}
+      ${block.kind === 'svg' ? html`<figure class="arv-proof-art"><img src="${block.svg?.src}" alt="${block.svg?.title || '题目配图'}">
+        ${(block.svg?.warnings || []).map(warning => html`<p class="arv-effect">${warning}</p>`)}</figure>`
+        : block.kind === 'image' ? block.box ? snapshotImage(block, preview.source_images || []) : html`<span class="arv-effect">请先单独审核并框选图片。</span>` : text(block.text)}
+      ${block.note ? html`<p class="arv-muted">${block.note}</p>` : ''}</div>`)}
+    ${preview.cause ? html`<div><h4>错因</h4>${text(preview.cause)}</div>` : ''}
+    ${preview.note ? html`<div><h4>补充备注</h4>${text(preview.note)}</div>` : ''}
+    ${sources(preview.source_images)}
+    ${preview.draft_id ? html`<p class="arv-muted">草稿 ${preview.draft_id} · 第 ${preview.revision} 版</p>` : ''}</section>`;
   return html`<section class="arv-draft-snapshot"><h3>草稿 ${preview.draft_id} · 第 ${preview.revision} 版</h3>
     <dl class="arv-facts"><div><dt>科目 / 分类</dt><dd>${preview.subject} / ${preview.category}</dd></div><div><dt>难度</dt><dd>${preview.difficulty}</dd></div>
       <div><dt>知识点</dt><dd>${list(preview.knowledge_points)}</dd></div><div><dt>标记</dt><dd>${list(preview.labels)}</dd></div></dl>

@@ -6,12 +6,15 @@ import { fetchReviewDetail, fetchReviewItems, decideReview } from '../../domain/
 import { imageUrl } from './drafts-state.js';
 import { itemLabel, reviewStatus } from './state.js';
 import { batchUnavailable, destructive, targetKeys } from './operation-meta.js';
+import { newMosaic } from './mosaic.js';
 
-export const newBatchState = () => ({ selected: [], stage: 'idle', entries: [], results: [], error: '', progress: 0, acknowledged: false, expanded: [], explicit: false });
+export const newBatchState = () => ({ ...newMosaic(), selected: [], stage: 'idle', entries: [], results: [], error: '', progress: 0, acknowledged: false, expanded: [], explicit: false });
 export const batchBusy = b => ['selecting', 'preparing', 'running'].includes(b?.stage);
-const freeze = item => ({ id: item.id, kind: item.kind, revision: item.revision, label: itemLabel(item) });
+const freeze = item => ({ id: item.id, kind: item.kind, revision: item.revision, label: itemLabel(item),
+  shortLabel: ({ question: '改题', draft: '新题', feedback: '反馈', session: '计划', label_plan: '标记', problem: '问题与错因' })[item.type] });
 const completed = new Set(['applied', 'done', 'unchanged']);
 const waiting = new Set(['approved', 'applying', 'running']);
+const sameItem = (selected, item) => item?.id === selected.id && item.kind === selected.kind;
 
 export function batchResult(selected, item, error = '') {
   const state = item?.status;
@@ -37,25 +40,26 @@ export function createBatchReview({ state: s, paint, guard, alive, afterRun, fil
   let disposed = false;
   const active = () => !disposed && alive();
   function reset() { if (batchBusy(b)) return; Object.assign(b, newBatchState()); }
-  function changed() { b.stage = 'idle'; b.entries = []; b.error = ''; b.acknowledged = false; paint(); }
+  function changed() { b.stage = 'idle'; b.entries = []; b.results = []; b.error = ''; b.acknowledged = false; paint(); }
   function toggle(id, checked) {
-    if (batchBusy(b)) return;
+    if (b.stage !== 'idle') return;
     const item = s.items.find(row => row.id === id);
-    if (!item || batchUnavailable(item)) return;
+    if (checked && (!item || batchUnavailable(item) || b.selected.some(row => row.id === id))) return;
     b.selected = b.selected.filter(row => row.id !== id);
     if (checked) b.selected.push(freeze(item));
     changed();
   }
-  function loaded(checked) {
-    if (batchBusy(b)) return;
-    const items = s.items.filter(item => !batchUnavailable(item) && !destructive(item));
+  function loaded(checked, rows = s.items) {
+    if (b.stage !== 'idle') return;
+    const items = rows.filter(item => !batchUnavailable(item) && !destructive(item));
     const ids = new Set(items.map(item => item.id));
-    b.selected = b.selected.filter(row => !ids.has(row.id));
-    if (checked) b.selected.push(...items.map(freeze));
+    const existing = new Set(b.selected.map(row => row.id));
+    if (checked) b.selected.push(...items.filter(row => !existing.has(row.id)).map(freeze));
+    else b.selected = b.selected.filter(row => !ids.has(row.id));
     changed();
   }
   async function all() {
-    if (batchBusy(b) || !await guard()) return;
+    if (b.stage !== 'idle' || !await guard() || !active() || batchBusy(b)) return;
     const captured = { ...filters(), view: 'pending', snapshot: 1 };
     b.stage = 'selecting'; b.error = ''; paint();
     const rows = new Map(b.selected.map(row => [row.id, row]));
@@ -70,17 +74,18 @@ export function createBatchReview({ state: s, paint, guard, alive, afterRun, fil
     finally { if (active()) { b.stage = 'idle'; paint(); } }
   }
   async function prepare() {
-    if (batchBusy(b) || !b.selected.length || !await guard()) return;
+    if (b.stage !== 'idle' || !b.selected.length || !await guard() || !active() || batchBusy(b)) return;
     b.stage = 'preparing'; b.entries = []; b.results = []; b.error = ''; b.progress = 0; b.acknowledged = false; b.expanded = []; paint();
     try {
       for (const selected of [...b.selected]) {
         const out = await detail(selected.id);
         if (!active()) return;
-        const item = out.item;
-        const error = !out.ok ? out.error : item.revision !== selected.revision ? '提案版本已变化，请重新核对并勾选' : batchUnavailable(item, true);
-        b.entries.push({ selected, item: out.ok ? item : null, error, dangerous: out.ok && destructive(item) });
+        const item = out.ok && sameItem(selected, out.item) ? out.item : null;
+        const error = !item ? out.error || '未读到所选提案，请重新核对' : item.revision !== selected.revision ? '提案版本已变化，请重新核对并勾选' : batchUnavailable(item, true);
+        b.entries.push({ selected, item, error, dangerous: !!item && (destructive(item) || item.tool === 'suspend_question') });
         b.progress++; paint();
       }
+      if (b.entries.length <= 6) b.expanded = b.entries.map(row => row.selected.id);
       b.stage = 'confirm';
     } catch (error) { b.stage = 'idle'; b.error = error.message || '核对失败，未执行任何写入。'; }
     paint();
@@ -102,7 +107,7 @@ export function createBatchReview({ state: s, paint, guard, alive, afterRun, fil
           else {
             const current = await detail(selected.id);
             if (!active()) break;
-            if (!current.ok) result = batchResult(selected, null, current.error);
+            if (!current.ok || !sameItem(selected, current.item)) result = batchResult(selected, null, current.error || '未读到所选提案，未提交');
             else if (current.item.revision !== selected.revision) result = batchResult(selected, null, '提案版本已变化，未同意新版本');
             else if (batchUnavailable(current.item, true)) result = batchResult(selected, current.item, batchUnavailable(current.item, true));
             else {
@@ -135,8 +140,8 @@ export function createBatchReview({ state: s, paint, guard, alive, afterRun, fil
   }
   return { toggle, loaded, all, prepare, run, reset, refreshResults,
     acknowledge(value) { if (b.stage === 'confirm') { b.acknowledged = value; paint(); } },
-    cancel() { if (!batchBusy(b)) { b.stage = 'idle'; b.entries = []; paint(); } },
-    clear() { if (!batchBusy(b)) { reset(); paint(); } },
+    cancel() { if (!batchBusy(b)) { b.focus = ''; changed(); } },
+    clear() { if (!batchBusy(b)) { b.selected = []; changed(); } },
     dispose() { disposed = true; },
   };
 }

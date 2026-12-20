@@ -20,6 +20,8 @@
 
 审核中心草稿SVG由features/ai-review/drafts-svg.js复用安全模板渲染，状态序列化仅发送既有块身份与可编辑说明，不回传源码或将配图当作位图裁框。专项浏览器验证见`AI/frontend/ai-review.md`。
 
+审核中心的单项编辑器与批量视图共用控制器和离页守卫。`features/ai-review/mosaic-navigation.js` 管理视图、阅读位置及焦点，`mosaic.js` 按当前页并发读取详情，`batch.js` 单独冻结并核对执行范围。`tests/app/ai-review-mosaic.test.mjs` 覆盖加载和选择边界。`tests/e2e/ai_review_mosaic.py` 与 `tests/e2e/ai_review_batch.py` 以临时 Vault、回环随机端口及真实浏览器覆盖切换、滚轮、裁图、分页和正式审批回执。
+
 ## 1. 目录与依赖方向
 
 工作台页面的浏览器验收须检查实际滚动可达性；Playwright点击时自动滚入元素不能替代滚轮验证。`tests/e2e/zuoyebang.py` 覆盖取图即搜与自动选中首个结果、桌面双栏各自滚动（滚轮放在结果栏页头）与窄屏文档滚动，并检查加入错题本按钮进入视口。其`zuoyebang_dialog.py`按结果栏内容宽度验证单双栏预览，以及确认 AI 识别结果窗、模态分类建议和底部加入操作；窗口保持在页面宿主内，复用既有事件委托和表单监听，离页关闭模态并保留恢复标记。

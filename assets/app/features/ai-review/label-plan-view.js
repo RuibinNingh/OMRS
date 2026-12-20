@@ -14,7 +14,7 @@ function definition(s, op) {
     <div class="arv-label-heading"><strong>${actionName(op.action)} · ${op.before?.name || op.after?.name}</strong><span class="arv-muted">${op.affected_count} 道引用</span></div>
     <p>${op.action === 'merge' ? `迁移到 ${op.target_name || op.target_id}，合并后去重并保留目标定义。` : op.action === 'delete' ? '摘除全部引用，保留题目正文和其他标记。' : `${op.before?.name || '新标记'} → ${op.after?.name}`}</p>
     ${op.reason ? html`<p class="arv-muted">${op.reason}</p>` : ''}
-    ${op.cross_scope ? html`<p class="arv-muted">跨范围影响：${Object.entries(op.affected_subject_counts || {}).map(([subject, count]) => `${subject} ${count} 题`).join(' · ')}。默认不执行，勾选后更新完整预览。</p>
+    ${op.cross_scope ? html`<p class="arv-muted">跨范围影响：${Object.entries(op.affected_subject_counts || {}).map(([subject, count]) => `${subject} ${count} 题`).join(' · ')}。${s.batchPreview ? '如需调整，请单独审核。' : '默认不执行，勾选后更新完整预览。'}</p>
       ${isPending(s.item) ? html`<label class="arv-label-check"><input type="checkbox" data-change="ai-review.labelCross" data-arg="${op.change_id}" ${edited.enabled ? html`checked` : ''} ${s.busy || s.dirty ? html`disabled` : ''}>允许此项跨范围变更${s.dirty ? '（请先保存其他修订）' : ''}</label>` : ''}` : ''}
     ${editable ? html`<label class="arv-label-check"><input type="checkbox" data-change="ai-review.labelField" data-arg="${arg('definition', op.change_id, 'enabled')}" ${edited.enabled ? html`checked` : ''} ${s.busy ? html`disabled` : ''}>纳入整批方案</label>
       ${op.after ? html`<div class="arv-label-fields"><label class="arv-field">名称<input class="ui-input" maxlength="80" value="${edited.name}" data-input="ai-review.labelField" data-arg="${arg('definition', op.change_id, 'name')}"></label>
@@ -32,6 +32,7 @@ export function labelPlanView(s) {
   const refs = planRefs(s.item);
   const ops = applied ? result.label_changes || [] : p.label_changes || [];
   const groups = [ops.filter(op => !op.cross_scope), ops.filter(op => op.cross_scope)];
+  const pager = n => s.batchPreview ? { action: 'ai-review.batchLabelPage', arg: JSON.stringify([s.item.id, n]) } : { action: 'ai-review.labelPage', arg: String(n) };
   return html`<section class="arv-label-plan" aria-label="整批标记方案">
     <p>${p.reason}</p><p class="arv-muted">范围：${[p.scope?.subject, p.scope?.category].filter(Boolean).join(' / ') || '全部科目'} · ${p.scope?.question_ids?.length ? `${p.scope.question_ids.length} 道指定题目` : '按筛选范围'} · 待判断 ${p.counts?.uncertain || 0} 题</p>
     ${groups.map((group, index) => group.length ? html`<section aria-label="${index ? '跨范围定义变更' : '定义变更'}"><h3>${index ? '跨范围变更 · 需要明确选择' : '标记定义'}</h3>${each(group, op => op.change_id, op => definition(s, op))}</section>` : '')}
@@ -47,8 +48,8 @@ export function labelPlanView(s) {
           ${edit ? html`<label class="arv-label-check"><input type="checkbox" data-change="ai-review.labelField" data-arg="${arg('question', q.question_id, 'enabled')}" ${edit.enabled ? html`checked` : ''}>纳入显式归类</label>
           ${!q.uncertain_reason ? html`<div class="arv-label-options">${refs.map(ref => html`<div><span>${ref.name}</span>${['add', 'remove'].map(field => html`<label class="arv-label-check"><input type="checkbox" data-change="ai-review.labelChoice" data-arg="${arg(q.question_id, field, ref.ref)}" ${edit[field].includes(ref.ref) ? html`checked` : ''}>${field === 'add' ? '添加' : '移除'}</label>`)}</div>`)}</div>` : ''}` : ''}` : ''}</section>`;
     })}
-    <nav class="arv-label-pager" aria-label="逐题方案分页">${button({ label: '上一页', action: 'ai-review.labelPage', arg: String(page.page - 1), disabled: !page.page })}<span>第 ${page.page + 1} / ${page.pages} 页 · ${page.total} 题</span>${button({ label: '下一页', action: 'ai-review.labelPage', arg: String(page.page + 1), disabled: page.page + 1 >= page.pages })}</nav>
-    ${applied && result.wrote && !result.revert_of && !result.reverted_by ? html`<div>${button({ label: '预览整批撤销', action: 'ai-review.labelRevert', disabled: s.busy })}</div>` : ''}
+    <nav class="arv-label-pager" aria-label="逐题方案分页">${button({ label: '上一页', ...pager(page.page - 1), disabled: !page.page })}<span>第 ${page.page + 1} / ${page.pages} 页 · ${page.total} 题</span>${button({ label: '下一页', ...pager(page.page + 1), disabled: page.page + 1 >= page.pages })}</nav>
+    ${!s.batchPreview && applied && result.wrote && !result.revert_of && !result.reverted_by ? html`<div>${button({ label: '预览整批撤销', action: 'ai-review.labelRevert', disabled: s.busy })}</div>` : ''}
     ${result?.reverted_by ? html`<p role="status">本批已整批撤销，原始变更记录保留。</p>` : ''}
     ${s.revertPreview ? html`<section class="arv-label-revert" aria-label="整批撤销预览"><h3>撤销预览</h3>${s.revertPreview.ok ? html`<p>恢复 ${s.revertPreview.counts.definitions} 项定义与 ${s.revertPreview.counts.changed} 道题的本批变更，保留不相关的后续修改。</p>${(s.revertPreview.label_changes || []).map(op => html`<p>标记：${op.before ? `${op.before.name} · ${op.before.color} · 排序 ${op.before.order}` : '不存在'} → ${op.after ? `${op.after.name} · ${op.after.color} · 排序 ${op.after.order}` : '删除定义'}</p>`)}${pageOf(s.revertPreview.items, s.labelPage).items.map(q => html`<p>${q.uid}：${names(q.before)} → ${names(q.after)}</p>`)}${button({ label: '确认整批撤销', action: 'ai-review.labelRevertConfirm', variant: 'danger', disabled: s.busy })}` : html`<p role="alert">${s.revertPreview.conflicts.join('；')}</p>`}</section>` : ''}
   </section>`;

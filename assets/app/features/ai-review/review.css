@@ -17,7 +17,7 @@
 .arv-row strong { font-size: var(--text-md); font-weight: var(--weight-semibold); }
 .arv-row span { font-size: var(--text-sm); color: var(--fg-2); line-height: var(--leading-ui); }
 .arv-row small { font-size: var(--text-xs); color: var(--fg-3); }
-.arv-operation { display: grid; gap: var(--sp-5); min-width: 0; }
+.arv-operation { display: grid; gap: var(--sp-3); min-width: 0; }
 .arv-facts { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-6); margin: 0; padding-bottom: var(--sp-3); border-bottom: 1px solid var(--border-1); }
 .arv-facts dt { color: var(--fg-3); font-size: var(--text-xs); }
 .arv-facts dd { margin: var(--sp-1) 0 0; color: var(--fg-2); font-size: var(--text-sm); overflow-wrap: anywhere; }
@@ -74,20 +74,13 @@
 .arv-label-pager { justify-content: space-between; }
 @media (max-width: 760px) { .arv-label-fields { grid-template-columns: minmax(0, 1fr); } }
 /* 批量选择与冻结预览在公共队列外，草稿仍保留完整编辑宽度。 */
-.arv-bulk, .arv-batch-panel { display: grid; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--border-1); border-radius: var(--r-lg); background: var(--surface-1); flex-shrink: 0; }
-.arv-bulk-actions, .arv-bulk-check, .arv-batch-footer, .arv-batch-groups { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+.arv-bulk { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-1); border-radius: var(--r-md); background: var(--surface-1); flex-shrink: 0; }
+.arv-bulk-actions, .arv-bulk-check, .arv-batch-footer { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 .arv-bulk-actions > span { flex: 1; color: var(--fg-2); font-size: var(--text-sm); }
 .arv-bulk-check { min-height: var(--ctl-md); font-size: var(--text-sm); cursor: pointer; }
-.arv-bulk-check input, .arv-row-check input { accent-color: var(--accent); }
-.arv-bulk-check input, .arv-row-check input { min-width: var(--ctl-sm); min-height: var(--ctl-sm); margin: 0; }
-.arv-bulk > p, .arv-batch-panel > p, .arv-batch-panel h3, .arv-batch-result p { margin: 0; }
-.arv-batch-panel { max-height: 55vh; overflow-y: auto; }
-.arv-batch-panel h3 { font-size: var(--text-lg); }
-.arv-batch-groups > span { padding: var(--sp-1) var(--sp-2); background: var(--surface-2); border-radius: var(--r-sm); font-size: var(--text-sm); }
-.arv-batch-entry { padding-block: var(--sp-3); border-top: 1px solid var(--border-1); min-width: 0; overflow-wrap: anywhere; }
+.arv-batch-entry { min-width: 0; overflow-wrap: anywhere; }
 .arv-batch-entry > summary { cursor: pointer; min-height: var(--ctl-md); }
-.arv-batch-entry[open] { display: grid; gap: var(--sp-3); }
-.arv-batch-footer { position: sticky; bottom: var(--bottom-safe); z-index: var(--z-sticky); justify-content: flex-end; padding-block: var(--sp-3); background: var(--surface-1); }
+.arv-batch-footer { z-index: var(--z-sticky); background: var(--surface-1); }
 .arv-batch-danger { color: var(--warning-fg); padding: var(--sp-3); background: var(--warning-soft); border-radius: var(--r-md); }
 .arv-bulk-error { color: var(--danger-fg); font-size: var(--text-sm); }
 .arv-batch-result { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding-block: var(--sp-2); border-bottom: 1px solid var(--border-1); min-width: 0; overflow-wrap: anywhere; }
@@ -96,13 +89,15 @@
 .arv-row-wrap { display: flex; align-items: flex-start; min-width: 0; }
 .arv-row-check { display: flex; align-items: center; justify-content: center; min-width: var(--ctl-sm); min-height: var(--ctl-lg); cursor: pointer; }
 .arv-row-wrap .arv-row { flex: 1; min-width: 0; }
-.arv-review-guide { display: grid; gap: var(--sp-2); padding: var(--sp-3); background: var(--surface-2); border-radius: var(--r-md); }
+.arv-review-guide { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--text-sm); color: var(--fg-2); }
+.arv-review-guide strong { color: var(--fg-1); }
 .arv-review-guide p { margin: 0; }
+.arv-trace { padding: 0; border: 0; color: var(--fg-2); font-size: var(--text-sm); }
+.arv-trace summary { cursor: pointer; }
 .arv-trace .arv-facts { margin-top: var(--sp-3); }
 @media (max-width: 760px) {
-  .arv-bulk-actions > span { flex-basis: calc(100% - var(--sp-2)); }
-  .arv-batch-panel { max-height: 65vh; }
+  .arv-bulk-actions > span { font-size: var(--text-xs); white-space: nowrap; }
+  .arv-bulk-actions .ui-btn { --btn-px: var(--sp-1_5); }
   .arv-row-check { min-width: var(--ctl-md); }
   .arv-batch-result { align-items: flex-start; flex-wrap: wrap; }
-  .arv-batch-footer .ui-btn { flex: 1; }
 }

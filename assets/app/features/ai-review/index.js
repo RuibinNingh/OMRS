@@ -22,6 +22,7 @@ import { reviewView } from './view.js';
 import { confirmDraftCleanup, requestDraftCleanup } from './maintenance.js';
 import { reviewFilters, pendingDraftQueue } from './queue.js';
 import { createBatchReview, newBatchState, batchBusy } from './batch.js';
+import { mosaicActions, mosaicNavigation } from './mosaic-navigation.js';
 import { visualOrder } from './queue-groups.js';
 import { bindReviewKeys, savedRail, saveRail } from './keyboard.js';
 import { suggestion } from './change-view.js';
@@ -30,7 +31,8 @@ import { STATUS_LABELS } from './state.js';
 let controller = null;
 export function createReviewController(root, ctx, options = {}) {
   const query = new URLSearchParams(options.embedded ? '' : location.hash.split('?')[1] || '');
-  const s = { view: 'pending', source: '', type: query.get('type') || '', status: '', range: '', items: [], loaded: false,
+  const s = { view: 'pending', source: query.get('source') || '', type: query.get('type') || '', status: '',
+    range: ['1', '7', '30'].includes(query.get('range')) ? query.get('range') : '', items: [], loaded: false,
     listError: '', hasMore: false, nextOffset: 0, loadingMore: false, selectedId: null, item: null,
     detailLoading: false, detailError: '', counts: currentReviewCounts(), original: {}, edited: {},
     labelPage: 0, revertPreview: null, revertRequest: null, editing: false, dirty: false, busy: false, error: '', note: '', mobileDetail: false, queueOpen: false, embedded: !!options.embedded, batch: newBatchState(), rail: savedRail(), fieldEditing: null, position: null };
@@ -38,11 +40,21 @@ export function createReviewController(root, ctx, options = {}) {
   const order = () => visualOrder(s.items, s.view);
   const paint = () => {
     if (!alive) return;
+    mosaic.sync();
     const rows = order(), index = rows.findIndex(item => item.id === s.selectedId);
     s.position = index >= 0 ? { index, total: rows.length } : null;
     morph(root, reviewView(s));
+    const selectAll = root.querySelector('[data-change="ai-review.batchVisible"]');
+    if (selectAll) selectAll.indeterminate = selectAll.dataset.partial === 'true';
   };
-  const syncTarget = () => { if (!options.embedded) ctx.router.replaceQuery?.(s.selectedId ? `${s.item?.kind === 'draft' ? 'draft' : 'operation'}=${encodeURIComponent(s.selectedId)}` : s.type === 'draft' ? 'type=draft' : ''); };
+  const syncTarget = () => {
+    if (options.embedded) return;
+    const query = new URLSearchParams();
+    if (s.batch.explicit) query.set('batch', '1');
+    for (const key of ['type', 'source', 'range']) if (s[key]) query.set(key, s[key]);
+    if (s.selectedId) query.set(s.item?.kind === 'draft' ? 'draft' : 'operation', s.selectedId);
+    ctx.router.replaceQuery?.(query.toString());
+  };
   const batch = createBatchReview({ state: s, paint, guard, alive: () => alive, filters: () => reviewFilters(s),
     async afterRun() {
       if (!alive) return;
@@ -50,6 +62,11 @@ export function createReviewController(root, ctx, options = {}) {
       invalidateQuestions(); notifyHistoryChanged('ai-review'); ctx.bus.emit('catalog:refresh');
       if (draft && !draft.state.dirty) await draft.reload();
       else if (s.selectedId && !s.dirty) await readDetail(s.selectedId, { refresh: true });
+    } });
+  const mosaic = mosaicNavigation({ root, state: s, batch, guard, paint, alive: () => alive, select, load, syncTarget,
+    closeDetail() {
+      detailRequest++; stopDraft(); s.selectedId = null; s.item = null; s.detailLoading = false; s.detailError = '';
+      s.mobileDetail = false; s.editing = false; s.queueOpen = false; s.fieldEditing = null;
     } });
   function setItem(item) {
     if (s.item?.id !== item.id) { s.labelPage = 0; s.revertPreview = null; s.revertRequest = null; s.fieldEditing = null; }
@@ -109,7 +126,7 @@ export function createReviewController(root, ctx, options = {}) {
       if (tasks.ok) s.entryTasks = activeEntry(tasks.data?.items);
     }
     s.loaded = true; s.loadingMore = false;
-    if (out.ok) { s.items = more ? mergePage(s.items, rows) : rows; s.hasMore = Boolean(out.has_more); s.nextOffset = out.next_offset || 0; s.listError = ''; }
+    if (out.ok) { s.items = more ? mergePage(s.items, rows) : rows; s.total = out.total; s.hasMore = Boolean(out.has_more); s.nextOffset = out.next_offset || 0; s.listError = ''; }
     else s.listError = out.error;
     paint(); return out.ok;
   }
@@ -143,7 +160,7 @@ export function createReviewController(root, ctx, options = {}) {
     return true;
   }
   async function select(id) {
-    if (!id) return;
+    if (!id || s.batch.explicit) return;
     if (id === s.selectedId) {
       s.mobileDetail = true; paint();
       if (!options.embedded && matchMedia('(max-width: 760px)').matches) root.querySelector('.arv-mobile-back button')?.focus({ preventScroll: true });
@@ -268,6 +285,7 @@ export function createReviewController(root, ctx, options = {}) {
     s.dirty = Object.keys(changedPatch(s.original, s.edited)).length > 0; s.error = ''; s.note = ''; paint();
   }
   async function step(delta) {
+    if (s.batch.explicit) return mosaic.step(delta);
     const rows = order(), at = rows.findIndex(row => row.id === s.selectedId);
     const next = rows[at < 0 ? 0 : at + Number(delta)];
     if (next && !s.busy) await select(next.id);
@@ -276,10 +294,12 @@ export function createReviewController(root, ctx, options = {}) {
   function disclosure(event) {
     const el = event.target;
     if (el.matches?.('.arv-trace')) s.traceOpen = el.open;
-    if (!el.dataset?.batchEntry) return;
+    if (!el.dataset?.batchEntry || !el.isConnected || s.batch.stage !== 'confirm') return;
     const id = el.dataset.batchEntry;
+    if (s.batch.expanded.includes(id) === el.open) return;
     s.batch.expanded = s.batch.expanded.filter(value => value !== id);
     if (el.open) s.batch.expanded.push(id);
+    paint();
   }
   const stops = [ctx.router.setLeaveGuard(guard), ctx.bus.on('ai-review:counts', counts => { s.counts = counts; paint(); }),
     ctx.bus.on('ai-review:changed', async () => { if (batchBusy(s.batch)) return; await load(); if (draft) { if (!draft.state.busy && !draft.state.job) await draft.reload(); } else if (s.item && !s.dirty && !s.busy) await readDetail(s.item.id, { refresh: true }); }),
@@ -287,12 +307,14 @@ export function createReviewController(root, ctx, options = {}) {
   function focus() { if (!document.hidden) { void load(); schedule(); } else if (poll) clearTimeout(poll); }
   window.addEventListener('focus', focus); document.addEventListener('visibilitychange', focus); window.addEventListener('beforeunload', beforeUnload);
   root.addEventListener('toggle', disclosure, true);
-  const offKeys = options.embedded ? () => {} : bindReviewKeys({ step, decide, editor: () => draft, item: () => s.item, busy: () => s.busy || batchBusy(s.batch) });
+  const offKeys = options.embedded ? () => {} : bindReviewKeys({ step, decide, editor: () => draft, item: () => s.item, busy: () => s.busy || s.batch.explicit || batchBusy(s.batch),
+    back: () => { if (!s.batch.explicit || !s.batch.focus || s.batch.stage !== 'idle') return false; mosaic.focus(''); return true; } });
+  if (query.get('batch') === '1' && !query.has('operation') && !query.has('draft')) s.batch.explicit = true;
   paint();
-  void load().then(() => { const id = options.id || query.get('draft') || query.get('operation'); if (id) void select(id); else if (s.type === 'draft' && s.items.length) void select(s.items.find(row => row.id === selectedDraftId())?.id || s.items[0].id); });
+  void load().then(() => { if (!alive || s.batch.explicit) return; const id = options.id || query.get('draft') || query.get('operation'); if (id) void select(id); else if (s.type === 'draft' && s.items.length) void select(s.items.find(row => row.id === selectedDraftId())?.id || s.items[0].id); });
   schedule();
   return { state: s, toggleQueue() { s.queueOpen = !s.queueOpen; paint(); }, openPage: route => ctx.router.go(route), openDraft: id => options.embedded ? select(id) : openReview(id, { kind: 'draft' }), editor: () => draft, guard, select, filter, field, save, decide, maintenance, workflowRefresh,
-    batch, async batchShow() { if (!await guard()) return; s.batch.explicit = true; s.queueOpen = true; s.mobileDetail = false; paint(); },
+    batch, mosaic,
     labelField, labelCross, labelRevert, labelRevertConfirm, labelPage(page) { s.labelPage = Math.max(0, Number(page) || 0); paint(); },
     refresh: async () => { if (batchBusy(s.batch)) return; await load(); await refreshReviewCounts(); if (draft) await draft.reload(); else if (s.selectedId && !s.dirty) await readDetail(s.selectedId, { refresh: true }); },
     retry: () => { if (!s.dirty) void readDetail(s.selectedId, { refresh: Boolean(s.item) }); }, more: () => load(true),
@@ -309,17 +331,15 @@ export function createReviewController(root, ctx, options = {}) {
     fieldRestore(key) { const value = suggestion(s.item, key); if (value !== undefined) fieldSet(key, value); },
     discardEdits() { s.edited = structuredClone(s.original); s.dirty = false; s.fieldEditing = null; s.error = ''; paint(); },
     toggleRail(value) { s.rail = value === 'closed' || value === 'open' ? value : s.rail === 'closed' ? 'open' : 'closed'; s.queueOpen = false; saveRail(s.rail); paint(); },
-    batchHide() { if (!batchBusy(s.batch) && !s.batch.selected.length) { s.batch.explicit = false; paint(); } },
     dispose() { alive = false; offKeys(); batch.dispose(); listRequest++; detailRequest++; clearTimeout(poll); stopDraft(); stops.forEach(stop => stop());
       root.removeEventListener('toggle', disclosure, true); window.removeEventListener('focus', focus); document.removeEventListener('visibilitychange', focus); window.removeEventListener('beforeunload', beforeUnload); },
   };
 }
 export function reviewActions(current) {
-  return { ...draftActions(() => current()?.editor()),
+  return { ...draftActions(() => current()?.editor()), ...mosaicActions(current),
     batchToggle: ({ arg, el }) => current()?.batch.toggle(arg, el.checked), batchLoaded: ({ el }) => current()?.batch.loaded(el.checked),
-    batchShow: () => current()?.batchShow(),
-    batchAll: () => current()?.batch.all(), batchClear: () => current()?.batch.clear(), batchPrepare: () => current()?.batch.prepare(),
-    batchRun: () => current()?.batch.run(), batchCancel: () => current()?.batch.cancel(), batchAcknowledge: ({ el }) => current()?.batch.acknowledge(el.checked),
+    batchAll: () => current()?.batch.all(), batchClear: () => current()?.batch.clear(),
+    batchRun: () => current()?.batch.run(), batchAcknowledge: ({ el }) => current()?.batch.acknowledge(el.checked),
     draftQueueMenu: ({ el }) => current()?.maintenance(el),
     refresh: () => current()?.refresh(), retry: () => current()?.retry(), open: ({ arg }) => current()?.select(arg),
     entryRetry: ({ arg }) => current()?.entryTask('retry', arg), entryDismiss: ({ arg }) => current()?.entryTask('dismiss', arg),
@@ -329,7 +349,7 @@ export function reviewActions(current) {
     more: () => current()?.more(), back: () => current()?.back(), edit: () => current()?.edit(),
     step: ({ arg }) => current()?.step(arg), fieldEdit: ({ arg }) => current()?.fieldEdit(arg), fieldReject: ({ arg }) => current()?.fieldReject(arg),
     fieldRestore: ({ arg }) => current()?.fieldRestore(arg), discardEdits: () => current()?.discardEdits(),
-    toggleRail: ({ arg }) => current()?.toggleRail(arg), batchHide: () => current()?.batchHide(),
+    toggleRail: ({ arg }) => current()?.toggleRail(arg),
     editField: ({ arg, value }) => current()?.field(arg, value), save: () => current()?.save(),
     workflowAction: ({ arg, el }) => current()?.field(arg, el.checked),
     workflowRefresh: () => current()?.workflowRefresh(),
