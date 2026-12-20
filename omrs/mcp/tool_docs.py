@@ -2,6 +2,7 @@
 from copy import deepcopy
 
 from ..agent.tools.read import SORT_FIELDS
+from .. import problem_writing
 
 
 ANSWER_CONTENT_RULES = (
@@ -89,7 +90,7 @@ TOOL_DESCRIPTIONS = {
     'create_report': '仅在用户要求保存报告时新建 HTML 报告，UTF-8 内容最多 2 MiB，不覆盖已有报告。返回已保存报告身份；分析应先查询来源数据，不能把缺失数据编造成实测。相同请求编号和内容重试复用结果。',
     'get_mcp_operation': '按写工具返回的 operation_id 查询当前密钥发起的网页审核操作。返回 status、confirmation_url、result 及错误原因；pending 不代表已执行，待审申请长期保留且不按时间过期，网页批准后从 result 取得领域结果。只能查询，不能批准；拒绝或冲突时告知用户，不自动重建申请。',
     'create_draft': '仅在用户明确要求录题或保存时，创建来源为 MCP、status=review 的待审核草稿，不正式入库。' + ENTRY_RULES + '先对齐科目和分类名称，知识点最多 8 项；difficulty 可选 1–10，省略为 5；labels 只能用已有标记。最多40块、6个上传附件；位图PNG/JPEG/GIF每张8MiB，SVG每张256KiB；文字或说明每字段最多 20000 字符。附件不可获取或超限时说明缺失，不静默删图重试。' + DRAFT_SVG_RULES + '返回 draft_id/revision/status/source_images；用户在审核中心核对后入库，不能报告已进入正式题库。',
-    'create_question_workflow': '同时创建待审核题目草稿和可选问题提案。difficulty 可选 1–10，省略为 5；labels 只能用已有标记。reflection.content_md 可省略并复用草稿 cause 或 cause_statement。problem 只能传 existing_problem_id 或 new_problem，题目入库后服务端自动使用正式 question_id 建立关系。返回 workflow_id、结构化状态、artifacts、next_actions、联合预览和审核中心链接；批准前不创建正式题目或问题。相同 request_id 和内容重试复用原任务，审核中心一次核对题目、问题、错因、附件和后续动作。' + ENTRY_RULES + DRAFT_SVG_RULES,
+    'create_question_workflow': '同时创建待审核题目草稿和可选问题提案。difficulty 可选 1–10，省略为 5；labels 只能用已有标记。reflection.content_md 可省略并复用草稿 cause 或 cause_statement。problem 只能传 existing_problem_id 或 new_problem，题目入库后服务端自动使用正式 question_id 建立关系。返回 workflow_id、结构化状态、artifacts、next_actions、联合预览和审核中心链接；批准前不创建正式题目或问题。相同 request_id 和内容重试复用原任务，审核中心一次核对题目、问题、错因、附件和后续动作。' + problem_writing.RULES + ENTRY_RULES + DRAFT_SVG_RULES,
     'update_draft': '修订任意来源待审核草稿，不正式入库。' + ANSWER_CONTENT_RULES + '正文成对公式定界符自动转美元符号，cause_statement 原话不变。先 get_draft 取得 revision 和 blocks[].id，只改 fields 白名单或已有文字/说明；不能新增、删除、调序块或改变图片、框、状态、来源。省略字段保留，知识点 [] 清空；修改或清空 cause 均须用户原话 cause_statement。目标只要有人工保护，整次不写，返回 wrote=false 和 suggestions；不得拆请求绕过保护。版本冲突先重读核对。',
     'propose_question_update': ANSWER_CONTENT_RULES + '正文成对公式定界符自动转美元符号，保留公式命令并展示于送审预览。用户要求修改已有正式题目时，先 get_question 取得 uid/question_id/content_hash，长正文先完整读取，再提交非空白名单字段替换补丁和 reason。不能从截断正文覆盖全文，文字补丁保留原图片引用、所属分节和顺序，不写学习状态或路径。' + SVG_RULES + BITMAP_RULES + '返回待审 operation_id/confirmation_url，批准前不改题；用户处理后用 get_mcp_operation 查 result。',
     'create_review_session': '仅在用户要求创建正式复习计划时调用。先 get_recommendations，把 selection 的 1–100 个稳定 question_id/source 传入 items；单题也创建正式计划。先返回待审核 operation_id/confirmation_url，待审核没有 session_id；用户网页批准后用 get_mcp_operation 查 result。已创建请求重试沿用回执，原计划撤销后不会自动重建。',
@@ -232,7 +233,7 @@ PARAMETERS['create_question_workflow'] = {
     'difficulty': '题目难度，1 至 10 的严格整数，省略时为 5。',
     'blocks': '与 create_draft 相同的题目/答案块数组，必须至少包含一个题目块。',
     'images': '与 create_draft 相同的附件数组。',
-    'problem': '可选对象，只能是 existing_problem_id 或 new_problem。new_problem 含 title、description_md、subject、status。',
+    'problem': problem_writing.WORKFLOW_DOC,
     'reflection': '可选错因记录，含 content_md、occurred_at、recurrence_of；content_md 省略时复用草稿 cause 或 cause_statement。',
     'problem_asset': '可选问题附件，需要同时选择问题。提供 data_base64 或静态 SVG 源码。',
     'post_actions': '可选后续动作，由用户勾选。labels 为已有标记名称；review 为 true 或包含 source 的对象。',
@@ -271,14 +272,16 @@ def apply_parameter_docs(tool):
 # 问题域新增工具不扩展旧Key；每次正式写都需网页审核。
 from ..agent.tools.problems import SPECS as _PROBLEM_SPECS
 TOOL_DESCRIPTIONS.update({spec[0]:spec[2] for spec in _PROBLEM_SPECS})
+for _name in ('create_problem', 'update_problem'):
+    TOOL_DESCRIPTIONS[_name] += problem_writing.RULES
 _PROBLEM_PARAMETERS = {
     'query':'标题或描述的搜索文本，空串表示全部；新增前先搜索已有问题。',
-    'status':'问题业务状态：analyzing、working、verifying、resolved、parked；与掌握度独立。',
+    'status': 'analyzing、working、verifying、resolved、parked。' + problem_writing.STATUS_RULE,
     'id':'PRB问题或REF错因的稳定身份，来自相应读取结果，不使用显示UID。',
     'question_id':'OP前缀的稳定题目身份；不得以可复用UID代替。',
     'question_ids':'最多100个稳定question_id，作为问题相关材料，不等于确认发生错因。',
-    'title':'问题标题，1至160字符；可先建无关联题的问题。',
-    'description_md':'问题Markdown描述，最多20000字符；图片使用受管附件身份，HTML转义。',
+    'title': problem_writing.TITLE_DOC,
+    'description_md': problem_writing.DESCRIPTION_DOC,
     'subject':'可选学科显示说明，最多80字符，不改变题目分类。',
     'expected_revision':'从get_problem或get_reflections取得的当前严格整数revision；冲突须重新读取。',
     'reason':'状态跳转、重新开启或修订/撤回的非空理由，最多1000字符。',
@@ -291,7 +294,7 @@ _PROBLEM_PARAMETERS = {
 }
 for _spec in _PROBLEM_SPECS:
     PARAMETERS[_spec[0]] = {**COMMON_PARAMETERS, **_PROBLEM_PARAMETERS}
-SERVER_INSTRUCTIONS += '问题写必须先查询相关问题与完整记录，使用稳定question_id、revision和request_id；MCP写返回待审核不代表已完成。AI假设与用户确认错因分离，不通过状态变化冒充事实。'
+SERVER_INSTRUCTIONS += problem_writing.RULES + '问题写必须先查询相关问题与完整记录，使用稳定question_id、revision和request_id；MCP写返回待审核不代表已完成。AI假设与用户确认错因分离，不通过状态变化冒充事实。'
 for _spec in _PROBLEM_SPECS:
     PARAMETERS[_spec[0]].update({'cursor':'上一页返回的next_cursor；首项留空，不自行猜测。','limit':'每页1至100项，默认50；返回total与next_cursor。'})
 REMINDER_RULES = ('新增复习清单第一页的静态SVG提醒素材，不修改全局默认或已有计划。'

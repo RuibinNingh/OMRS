@@ -1,6 +1,6 @@
 """问题域的统一审核适配；正式写只在原权限与CAS再次核对后发生。"""
 import base64
-from . import problems, ai_review, problem_store
+from . import problems, ai_review, problem_store, problem_writing
 from .data_repository import storage_write
 from .mcp.keys import active_key
 
@@ -63,12 +63,14 @@ def propose(vault,key_id,tool,data,web_url):
     authorize(vault,key_id)
     identity='problem:'+ai_review.fingerprint([key_id,tool,data.get('request_id')])
     old=ai_review.by_identity(vault,identity)
+    digest = ai_review.fingerprint(data)
     if old:
-        if old['digest']!=ai_review.fingerprint(data):
+        if old['digest'] != digest:
             raise problems.ProblemConflict('同一请求编号对应不同内容')
         return ai_review.public(old,web_url)
+    data = problem_writing.prepare(vault, tool, data)
     snap=snapshot(vault,tool,data)
-    row=ai_review.create(vault,'mcp',tool,identity,data,actor={'kind':'mcp','key_id':key_id},snapshot=snap,
+    row=ai_review.create(vault,'mcp',tool,identity,data,digest=digest,actor={'kind':'mcp','key_id':key_id},snapshot=snap,
                          preview=preview(tool,data,vault),pending=True,editable_fields=[k for k in ('title','description_md','content_md','status','reason') if k in data])
     return ai_review.public(row,web_url)
 

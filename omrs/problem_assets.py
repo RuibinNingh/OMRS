@@ -72,6 +72,19 @@ def save(vault, data):
     return {'id':name,'name':name,'mime':mime,'bytes':len(raw),'markdown':'![]('+name+')'}
 
 
+def is_saved(vault, name):
+    """校验受管引用时只核对普通文件，无须逐张读入和解码图片。"""
+    if not NAME.fullmatch(name):
+        return False
+    try:
+        with _directory(os.path.abspath(vault)) as base, _directory('错题', base) as questions, \
+                _directory('.omrs', questions) as internal, _directory('problem-assets', internal) as assets:
+            os.close(_open_image(name, assets))
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def read(vault, name):
     if not isinstance(name,str) or not NAME.fullmatch(name):
         raise ValueError('附件身份无效')

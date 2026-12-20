@@ -360,6 +360,14 @@ class MCPProtocolTests(unittest.TestCase):
 
         async def run():
             async with _session(self.server.mcp_port, key['secret']) as session:
+                before = len(drafts.list_drafts(self.server.vault))
+                for invalid, message in (({'title': '长' * 17}, '标题共 17 字'),
+                                         ({'title': '合法', 'description_md': '。' * 121}, '说明共 121 字')):
+                    error = await session.call_tool('create_question_workflow', {
+                        **payload, 'problem': {'new_problem': invalid}})
+                    self.assertTrue(error.isError)
+                    self.assertIn(message, error.content[0].text)
+                self.assertEqual(len(drafts.list_drafts(self.server.vault)), before)
                 first = _json_result(await session.call_tool('create_question_workflow', payload))
                 retry = _json_result(await session.call_tool('create_question_workflow', payload))
                 self.assertEqual(first['status'], 'pending_review')

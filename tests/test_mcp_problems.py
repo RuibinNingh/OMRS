@@ -26,6 +26,71 @@ class ProblemReviewTests(unittest.TestCase):
         self.assertEqual(self.propose('create_problem',{'title':'模型假设','basis':'user_confirmed'})['operation_id'],op['operation_id'])
         self.assertIsNotNone(ai_review._auto_receipt(self.v,row))
 
+    def test_ai_limits_unicode_and_correction_before_review(self):
+        title = '错' * 13 + ' 🙂。'
+        detail = '注' * 114 + ' $x^2$'
+        for data, error in [
+                ({'title': title + '！'}, '标题共 17 字，最多 16 字'),
+                ({'title': '上下\n两行'}, '只能写一行'),
+                ({'title': '上下\u2028两行'}, '只能写一行'),
+                ({'title': '   '}, '标题不能为空'),
+                ({'title': title, 'description_md': detail + '。'}, '说明共 121 字，最多 120 字')]:
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                self.propose('create_problem', data)
+        self.assertEqual(ai_review.counts(self.v)['pending'], 0)
+        original = {'title': ' ' * 200 + title + ' ', 'description_md': '  ' + detail + '  '}
+        op = self.propose('create_problem', original)
+        self.assertEqual(self.propose('create_problem', original)['operation_id'], op['operation_id'])
+        with self.assertRaises(problems.ProblemConflict):
+            self.propose('create_problem', {'title': title + '！'})
+        issue = ai_review.decide(self.v, op['operation_id'], 1, 'approve')['result']['problem']
+        self.assertEqual((issue['title'], issue['description_md']), (title, detail))
+        target = {'id': issue['id'], 'expected_revision': 1}
+        for data in ({'title': title + '！'}, {'description_md': detail + '。'}):
+            with self.assertRaisesRegex(ValueError, '最多'):
+                self.propose('update_problem', {**target, **data}, 'rewrite')
+        op = self.propose('update_problem', {**target, 'description_md': ''}, 'rewrite')
+        issue = ai_review.decide(self.v, op['operation_id'], 1, 'approve')['result']['problem']
+        self.assertEqual((issue['title'], issue['description_md']), (title, ''))
+
+    def test_only_managed_attachments_are_excluded_from_ai_length(self):
+        import base64
+        from tests.test_schedule_banner import SVG
+        data = {'request_id': 'asset', 'data_base64': base64.b64encode(SVG.encode()).decode()}
+        ref = problems.execute(self.v, 'add_problem_asset', data)['asset']['markdown']
+        content = '文' * 120
+        for extra in (ref + '！', ref.replace('PA-', 'PA-' + 'a'), ref.replace('[]', '[图]'),
+                      '![](PA-' + 'a' * 64 + '.png)', '![](https://example.org/image.png)'):
+            with self.assertRaisesRegex(ValueError, '最多 120 字'):
+                self.propose('create_problem', {'title': '含图问题', 'description_md': content + extra})
+        description = content + '\n\n' + ref
+        op = self.propose('create_problem', {'title': '含图问题', 'description_md': description})
+        issue = ai_review.decide(self.v, op['operation_id'], 1, 'approve')['result']['problem']
+        self.assertEqual(issue['description_md'], description)
+
+    def test_human_review_historical_replay_and_partial_update(self):
+        from unittest.mock import patch
+        long_text = {'title': '旧' * 56, 'description_md': '人' * 320}
+        issue = problems.execute(self.v, 'create_problem', {**long_text, 'request_id': 'web'})['problem']
+        change = self.propose('update_problem', {'id': issue['id'], 'expected_revision': 1,
+                              'status': 'working', 'reason': '用户明确要求'}, 'explicit')
+        changed = ai_review.decide(self.v, change['operation_id'], 1, 'approve')['result']['problem']
+        self.assertEqual(changed['title'], long_text['title'])
+        update = self.propose('update_problem', {'id': issue['id'], 'expected_revision': 2,
+                              'description_md': '只改说明'}, 'note')
+        changed = ai_review.decide(self.v, update['operation_id'], 1, 'approve')['result']['problem']
+        self.assertEqual(changed['title'], long_text['title'])
+        op = self.propose('create_problem', {'title': '改前', 'description_md': '短说明'}, 'manual')
+        edited = ai_review.update(self.v, op['operation_id'], 1, long_text)
+        applied = ai_review.decide(self.v, op['operation_id'], edited['revision'], 'approve')
+        self.assertEqual(applied['result']['problem']['description_md'], long_text['description_md'])
+        with patch('omrs.problem_writing.prepare', side_effect=lambda vault, tool, data: data):
+            old = self.propose('create_problem', long_text, 'legacy')
+        self.assertEqual(self.propose('create_problem', long_text, 'legacy')['operation_id'], old['operation_id'])
+        applied = ai_review.decide(self.v, old['operation_id'], 1, 'approve')
+        self.assertEqual(applied['result']['problem']['title'], long_text['title'])
+        self.assertEqual(self.propose('create_problem', long_text, 'legacy')['status'], 'applied')
+
     def test_scope_revocation_and_manual_conflict(self):
         old = create_key(self.v)
         with self.assertRaises(PermissionError):
@@ -89,6 +154,15 @@ class ProblemReviewTests(unittest.TestCase):
         hooks=runtime.Hooks(rt,run,build_registry())
         tool=build_registry().get('create_problem')
         synthetic={'id':'problem_synthetic_call','name':tool.name,'args':{'title':'助手真实审核链','request_id':'agent-sdk'}}
+        for name, args, message in (
+            ('create_problem', {'title': '错' * 17}, '标题共 17 字'),
+            ('update_problem', {'id': pid, 'expected_revision': 2, 'description_md': '文' * 121}, '说明共 121 字')
+        ):
+            bad = {**synthetic, 'name': name, 'args': {**args, 'request_id': 'agent-sdk'}}
+            error = hooks.before_tool_call(bad, build_registry().get(name))
+            self.assertEqual(error['status'], 'error')
+            self.assertIn(message, error['error'])
+            self.assertIsNone(ai_review.by_identity(self.v, runtime._review_identity(run.id, bad['id'])))
         verdict=hooks.before_tool_call(synthetic,tool)
         self.assertEqual(verdict['status'],'deferred')
         proposed=ai_review.by_identity(self.v,runtime._review_identity(run.id,synthetic['id']))
@@ -130,6 +204,9 @@ class ProblemTransportTests(unittest.TestCase):
                         result=await client.call_tool(name,args)
                         self.assertFalse(result.isError,result)
                         return _json_result(result)
+                    bad = await client.call_tool('create_problem', {'title': '题' * 17, 'request_id': 'create-http'})
+                    self.assertTrue(bad.isError)
+                    self.assertIn('问题标题共 17 字，最多 16 字', bad.content[0].text)
                     asset=approve(await call('add_problem_asset',data_base64=base64.b64encode(_png()).decode(),request_id='asset-http'))['asset']
                     p=approve(await call('create_problem',title='MCP问题全链路',description_md='## 合成观察\n'+asset['markdown'],request_id='create-http'))['problem']
                     self.assertEqual(p['basis'],'ai_hypothesis')
@@ -139,6 +216,10 @@ class ProblemTransportTests(unittest.TestCase):
                     self.assertEqual((detail['progress']['killed'],detail['progress']['total'],detail['progress']['suspected_resolved']),(0,2,False))
                     self.assertEqual([q['killed'] for q in detail['questions']],[False,False])
                     p=approve(await call('update_problem',id=p['id'],expected_revision=p['revision'],status='working',reason='人工批准合成分析',description_md='更新后的观察\n'+asset['markdown'],request_id='update-http'))['problem']
+                    bad = await client.call_tool('update_problem', {'id': p['id'], 'expected_revision': p['revision'],
+                                                 'description_md': '文' * 121, 'request_id': 'too-long'})
+                    self.assertTrue(bad.isError)
+                    self.assertIn('问题说明共 121 字，最多 120 字', bad.content[0].text)
                     e=approve(await call('add_reflection_entry',question_id=qids[0],content_md='模型推测，待用户确认',problem_ids=[p['id']],request_id='entry-http'))['entry']
                     e=approve(await call('revise_reflection_entry',id=e['id'],expected_revision=1,content_md='修订后仍是模型推测',reason='补充假设',request_id='revise-http'))['entry']
                     self.assertEqual(e['basis'],'ai_hypothesis')

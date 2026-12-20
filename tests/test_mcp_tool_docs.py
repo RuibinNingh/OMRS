@@ -26,6 +26,29 @@ def validation_schema(value):
 
 @unittest.skipIf(build_server is None, '缺少可选 MCP 依赖')
 class MCPToolDocsTests(unittest.TestCase):
+    def test_problem_guidance_is_shared_by_assistant_and_mcp(self):
+        from omrs import problem_writing
+        from omrs.agent.tools import build_registry, groups
+        from omrs.mcp import tool_docs
+        with tempfile.TemporaryDirectory() as vault:
+            tools = {t.name: t for t in build_server(vault)._tool_manager.list_tools()}
+        registry = build_registry()
+        self.assertIn(problem_writing.RULES, tool_docs.SERVER_INSTRUCTIONS)
+        for group in ('问题与错因', '录题'):
+            self.assertIn(problem_writing.RULES, groups.for_prompt([group]))
+        for name in ('create_problem', 'update_problem', 'create_question_workflow'):
+            self.assertIn(problem_writing.RULES, tools[name].description)
+            for schema in (tools[name].parameters, registry.get(name).schema):
+                props = schema['properties']
+                if name == 'create_question_workflow':
+                    self.assertIn('最多 16 字', props['problem']['description'])
+                    self.assertIn('最多 120 字', props['problem']['description'])
+                else:
+                    self.assertIn('最多 16 字', props['title']['description'])
+                    self.assertIn('最多 120 字', props['description_md']['description'])
+        self.assertNotIn('manage_problem_links', tools)
+        self.assertIsNone(registry.get('manage_problem_links'))
+
     def test_descriptions_preserve_validation_contracts(self):
         with tempfile.TemporaryDirectory(prefix='omrs-mcp-tool-docs-') as vault:
             with patch('omrs.mcp.server.apply_parameter_docs'):

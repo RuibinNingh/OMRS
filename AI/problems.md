@@ -2,14 +2,24 @@
 
 > **速查**
 > - 职责：独立问题、题目材料关联、Markdown 多次错因、修订审计与原生回执
-> - 入口：`omrs/problems.py`、`omrs/problem_progress.py`、`omrs/problem_graph.py`、`omrs/problem_search.py`、`omrs/reflection_markdown.py`、`omrs/reflection_journal.py`、`omrs/problem_store.py`、`omrs/problem_review.py`
+> - 入口：`omrs/problems.py`、`omrs/problem_progress.py`、`omrs/problem_graph.py`、`omrs/problem_search.py`、`omrs/reflection_markdown.py`、`omrs/reflection_journal.py`、`omrs/problem_store.py`、`omrs/problem_review.py`、`omrs/problem_writing.py`
 > - 不变量：稳定question_id；不改变熟练度、Attempts、EF、到期或Session进度；普通读不建库
-> - 必跑测试：`tests/test_problems.py`、`tests/test_problem_progress.py`、`tests/test_problem_graph.py`、`tests/test_reflection_markdown.py`、`tests/test_mcp_problems.py`、`tests/test_schedule_banner.py`、`tests/e2e/problems.py`
+> - 必跑测试：`tests/test_problems.py`、`tests/test_problem_progress.py`、`tests/test_problem_graph.py`、`tests/test_reflection_markdown.py`、`tests/test_mcp_problems.py`、`tests/test_question_workflow.py`、`tests/test_schedule_banner.py`、`tests/e2e/problems.py`
 > - 相关：`AI/frontend/problems.md`、`AI/data.md`、`AI/ai-review.md`、`AI/backup.md`
 
 ## 领域与身份
 
 问题允许无关联题，题目与问题多对多。状态为analyzing（待分析）、working（处理中）、verifying（待验证）、resolved（已解决）、parked（搁置）。状态切换必须提供理由，允许跳转和重新开启，不推导任何学习成绩。
+
+## AI 问题写作
+
+`omrs/problem_writing.py` 统一提供 MCP 和助手的写作规则、参数说明与 `prepare`。创建前先搜索，已有问题优先关联。标题只概括一个可复用的具体错误模式，建议 6–12 字，单行必填，上限 16 字。说明可空，建议 1–2 句交代表现和纠正动作，上限 120 字。AI 不主动分配处理状态，不重复题干、答案或长篇学习建议。
+
+按去掉首尾空白后的 Unicode 码位计数，标点、内部空白和公式源码照计。说明只扣除已保存的受管附件 `![](PA-…扩展名)`，附带替代文字的 Markdown、外部链接和不存在的文件按普通文本处理。联合录题后加的附件独立处理。超过限制时提示实际字数、上限和改写方向，不截断或自动拆分。
+
+只在新建提案或联合录题草稿之前调用。`update_problem` 按本次提供的文本字段校验。幂等重试先匹配原请求，审核批准、人工修订、部分完成后续办和旧记录读取不套用 AI 上限。网页人工标题和说明存储上限为 160 和 20000 字，错因正文、题目正文及原话不受 AI 问题字数约束。
+
+## 错因正文
 
 错因以题目 Markdown 的 `# 备注` / `## 错因` 为唯一正文来源，以REF身份追加，可关联多个问题、可引用同题记录表示再次发生。旧裸文本作为日期未知的历史记录读取，不因查看而改写。日期记录使用三级日期标题，正文以引用块保存，隐藏 JSON 注释保留身份、来源、关联、版本与完整修订；代码围栏内的标题不作为系统分节。格式见 `AI/data.md`。
 

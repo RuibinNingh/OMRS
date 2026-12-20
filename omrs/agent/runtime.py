@@ -392,9 +392,17 @@ class Hooks:
                                              call['args'], 'deferred', decision='defer', result=result)
             return {'status': 'deferred', 'result': result}
         with lease(self.rt.vault), write_lock():
-            row = ai_review.create(self.rt.vault, 'agent', tool.name, _review_identity(self.run.id, call['id']),
-                call['args'], actor={'conversation_id': self.run.conv_id, 'run_id': self.run.id,
-                                      'tool_call_id': call['id']})
+            identity = _review_identity(self.run.id, call['id'])
+            args = call['args']
+            if tool.name in ('create_problem', 'update_problem') and not ai_review.by_identity(self.rt.vault, identity):
+                from .. import problem_writing
+                try:
+                    args = problem_writing.prepare(self.rt.vault, tool.name, args)
+                except ValueError as exc:
+                    return {'status': 'error', 'error': f'工具出错：{exc}'}
+            row = ai_review.create(self.rt.vault, 'agent', tool.name, identity, args,
+                digest=ai_review.fingerprint(call['args']),
+                actor={'conversation_id': self.run.conv_id, 'run_id': self.run.id, 'tool_call_id': call['id']})
             self._review_ids[call['id']] = row['operation_id']
             if row['status'] != 'running':
                 return {'status': 'denied', 'error': '这次调用已处理或已过期，不能再次执行'}
@@ -415,7 +423,7 @@ class Hooks:
                     payload, preview, snapshot = (prepared[key] for key in ('payload', 'preview', 'snapshot'))
                     editable_fields = prepared['editable_fields']
                 else:
-                    payload = call['args']
+                    payload = args
                     if tool.name == 'add_problem_asset':
                         from .tools.problems import prepare_asset
                         payload = prepare_asset(self.ctx, payload)

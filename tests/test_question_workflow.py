@@ -18,6 +18,43 @@ class QuestionWorkflowTests(unittest.TestCase):
             value["problem"] = problem
         return value
 
+    def test_ai_rejection_precedes_draft_and_existing_workflow_can_resume(self):
+        ctx = {"conversation_id": "conv", "run_id": "run", "tool_call_id": "call"}
+        with tempfile.TemporaryDirectory() as vault:
+            def create_draft(data):
+                return {"draft_id": drafts.create_draft(vault, data)["id"]}
+
+            for title, description, error in (
+                ("一" * 17, "", "标题共 17 字"), ("单行", "。"*121, "说明共 121 字"),
+                ("漏查\n端点", "两行标题", "只能写一行"), ("", "", "标题不能为空")
+            ):
+                problem = {"new_problem": {"title": title, "description_md": description}}
+                with self.assertRaisesRegex(ValueError, error):
+                    question_workflow.create_agent(vault, self._agent_args(problem), ctx)
+                with self.assertRaisesRegex(ValueError, error):
+                    question_workflow.create_mcp(vault, "test-key", "draft", self._agent_args(), problem, create_draft)
+            self.assertFalse(drafts.list_drafts(vault))
+            self.assertEqual(ai_review.counts(vault)["pending"], 0)
+            valid = {"new_problem": {"title": "界" * 16, "description_md": "文" * 120}}
+            first = question_workflow.create_agent(vault, self._agent_args(valid), ctx)
+            self.assertTrue(question_workflow.create_agent(vault, self._agent_args(valid), ctx)["reused"])
+            manual = {"problem_title": "人" * 40, "problem_description_md": "文" * 300}
+            revised = ai_review.update(vault, first["operation_id"], 1, manual)
+            self.assertEqual(revised["payload"]["problem"]["new_problem"]["title"], manual["problem_title"])
+            old = {"new_problem": {"title": "旧" * 48, "description_md": "文" * 250}}
+            with patch("omrs.problem_writing.prepare", side_effect=lambda vault, tool, data: data):
+                pending = question_workflow.create_mcp(vault, "test-key", "draft", self._agent_args(), old, create_draft)
+            replay = question_workflow.create_mcp(vault, "test-key", "draft", self._agent_args(), old, create_draft)
+            self.assertEqual(replay["draft_id"], pending["draft_id"])
+            self.assertEqual(len(drafts.list_drafts(vault)), 2)
+            row = ai_review.set_state(vault, pending["operation_id"], "applying")
+            drafts.commit_draft(vault, row["payload"]["draft_id"], row["payload"]["draft_revision"])
+            ai_review.initialize(vault)
+            partial = ai_review.get(vault, pending["operation_id"])
+            final = ai_review.decide(vault, pending["operation_id"], partial["revision"], "approve")
+            self.assertEqual(final["status"], "applied")
+            self.assertEqual(final["result"]["problem"]["problem"]["title"], old["new_problem"]["title"])
+
     def test_new_question_and_problem_are_applied_once(self):
         with tempfile.TemporaryDirectory() as vault:
             row = question_workflow.create_agent(

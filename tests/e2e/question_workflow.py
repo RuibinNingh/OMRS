@@ -29,8 +29,15 @@ def main():
     faux.write_text(json.dumps({'scenarios': [{
         'match': '请把这道题录入并关联移项错误',
         'rounds': [
-            {'tool_calls': [{'name': 'load_tools', 'arguments': {'groups': ['录题']}}]},
-            {'tool_calls': [{'name': 'create_question_workflow', 'arguments': {
+            {'tool_calls': [{'name': 'load_tools', 'arguments': {'groups': ['录题', '问题与错因']}}]},
+            {'tool_calls': [{'name': 'search_problems', 'arguments': {'query': '移项错误'}}]},
+            {'tool_calls': [{'name': 'create_problem', 'arguments': {
+                'title': '长' * 17, 'request_id': 'too-long'}}]},
+            {'tps': 300, 'text': '重写标题。{{r:create_problem.error}}', 'tool_calls': [{'name': 'create_question_workflow',
+                'arguments': {'subject': '数学', 'category': '函数', 'blocks': [
+                    {'section': '题目', 'kind': 'text', 'text': '求 x+1=2。'}],
+                    'problem': {'new_problem': {'title': '移项时符号错误', 'description_md': '文' * 121}}}}]},
+            {'tps': 300, 'text': '重写说明。{{r:create_question_workflow.error}}', 'tool_calls': [{'name': 'create_question_workflow', 'arguments': {
                 'subject': '数学', 'category': '函数', 'images': ['IMG-1'],
                 'blocks': [
                     {'section': '题目', 'kind': 'text', 'text': '求 x+1=2。'},
@@ -74,6 +81,11 @@ def main():
             page.click('[data-action="assistant.send"]')
             page.locator('.ast-op.is-waiting').wait_for(timeout=15000)
 
+            text = page.locator('body').inner_text()
+            check('超长标题和说明的纠正提示交还模型，重试仅建一份草稿',
+                  '重写标题。工具出错：问题标题共 17 字' in text
+                  and '重写说明。工具出错：问题说明共 121 字' in text
+                  and len(drafts.list_drafts(vault, readonly=True)) == 1)
             deadline = time.monotonic() + 10
             operation = None
             while time.monotonic() < deadline:
@@ -103,12 +115,12 @@ def main():
                   and '移项时漏改符号' in card.inner_text() and '问题附件预览' in card.inner_text()
                   and page.locator('[data-action="ai-review.approve"]').inner_text() == '同意录入题目并处理问题关联')
             page.locator('[data-action="ai-review.edit"]').click()
-            page.locator('[data-input="ai-review.editField"][data-arg="problem_title"]').fill('修订后的移项问题')
+            page.locator('[data-input="ai-review.editField"][data-arg="problem_title"]').fill('修订后的移项问题保留用户原话与具体上下文')
             page.locator('[data-input="ai-review.editField"][data-arg="reflection_content_md"]').fill('修订后的错因记录')
             page.locator('[data-action="ai-review.save"]').click()
             page.wait_for_function("() => document.querySelector('.arv-operation')?.textContent.includes('第 2 版')")
             check('整项修订后问题和错因仍在联合预览',
-                  '修订后的移项问题' in card.inner_text() and '修订后的错因记录' in card.inner_text())
+                  '修订后的移项问题保留用户原话与具体上下文' in card.inner_text() and '修订后的错因记录' in card.inner_text())
             review_choice = card.get_by_role('checkbox', name='创建复习计划')
             check('后续动作默认不勾选', not review_choice.is_checked())
             for width in (390, 1365):
@@ -134,7 +146,8 @@ def main():
             issue = problems.get(vault, result['problem']['problem']['id'])
             check('问题详情引用刚入库题目的正式身份',
                   [item['question_id'] for item in issue['questions']] == [question_id]
-                  and result['asset']['asset']['id'] in issue['description_md'])
+                  and result['asset']['asset']['id'] in issue['description_md']
+                  and issue['title'] == '修订后的移项问题保留用户原话与具体上下文')
             check('后续动作建立正式复习计划',
                   final['result']['post_actions']['review']['count'] == 1
                   and 'board' not in final['result']['post_actions'])

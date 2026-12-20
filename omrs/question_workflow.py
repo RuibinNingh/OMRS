@@ -9,7 +9,7 @@ import base64
 import copy
 import json
 
-from . import ai_review, drafts, problems, problem_store
+from . import ai_review, drafts, problems, problem_store, problem_writing
 from .mcp.common import RequestError, fingerprint, request_identity
 
 
@@ -23,7 +23,7 @@ class WorkflowError(ValueError):
         self.result = result or {}
 
 
-def _problem_payload(vault, value):
+def _problem_payload(vault, value, *, ai_input=False):
     if value in (None, {}):
         return None
     if not isinstance(value, dict):
@@ -43,6 +43,8 @@ def _problem_payload(vault, value):
     fresh = value.get("new_problem")
     if not isinstance(fresh, dict) or set(fresh) - {"title", "description_md", "subject", "status"}:
         raise ValueError("new_problem 字段不正确")
+    if ai_input:
+        fresh = problem_writing.prepare(vault, "create_problem", fresh)
     title = str(fresh.get("title") or "").strip()
     if not title:
         raise ValueError("new_problem.title 不能为空")
@@ -575,7 +577,7 @@ def create_agent(vault, args, ctx, web_url=""):
                 "pending_review": existing["status"] in ai_review.ACTIVE,
                 "executed": existing["status"] in ("applied", "unchanged")}
     # 先校验整个组合请求，再建立草稿。字段错误不能遗留一份脱离工作流的待审草稿。
-    problem = _problem_payload(vault, args.get("problem"))
+    problem = _problem_payload(vault, args.get("problem"), ai_input=True)
     reflection = _reflection_payload(args.get("reflection"), args.get("cause"), args.get("cause_statement"))
     raw_asset = args.get("problem_asset")
     if isinstance(raw_asset, dict) and raw_asset.get("image"):
@@ -634,7 +636,7 @@ def create_mcp(vault, key_id, request_id, draft_payload, problem, create_draft, 
         return {**_public(existing, web_url), "reused": True,
                 "pending_review": existing["status"] in ai_review.ACTIVE,
                 "executed": existing["status"] in ("applied", "unchanged")}
-    normalized_problem = _problem_payload(vault, problem)
+    normalized_problem = _problem_payload(vault, problem, ai_input=True)
     post_actions = _post_actions(raw_actions)
     if asset and not normalized_problem:
         raise ValueError("问题附件需要选择关联的问题")

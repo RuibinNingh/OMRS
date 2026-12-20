@@ -37,7 +37,7 @@
 | `list_schedule_reminders` | 读取提醒素材元信息，不含SVG字节 | `omrs:read` |
 | `create_schedule_reminder` | 幂等新增提醒素材，网页用户选用 | `reminder:create` |
 | `create_draft` | 原图或文字创建待审核草稿，可指定难度和已有标记 | `draft:create` |
-| `create_question_workflow` | 同时创建题目草稿、问题提案和可选错因/后续整理动作，返回统一工作流状态，批准后自动建立正式题目关系 | `draft:create`，指定问题时还需 `omrs:read` + `problem:read` + `problem:write` |
+| `create_question_workflow` | 先校验 new_problem 的标题和说明，再创建题目草稿、问题提案和可选错因/后续整理动作，返回统一工作流状态，批准后自动建立正式题目关系 | `draft:create`，指定问题时还需 `omrs:read` + `problem:read` + `problem:write` |
 | `update_draft` | 受人工保护的字段/块修订 | `omrs:read` + `draft:update` |
 | `create_report` | 幂等新建报告，不覆盖旧报告 | `report:create` |
 | `propose_question_update` | 白名单正式题目修改提案；可替换、裁剪或移除已有位图配图，待人工批准 | `omrs:read` + `question:propose` |
@@ -45,7 +45,7 @@
 | `propose_label_plan` | 提交整批标记整理审核，由网页一次批准 | `omrs:read` + `label:write`；含合并/删除另需 `label:delete` |
 | `create_review_session` | 按稳定身份幂等创建正式复习计划 | `omrs:read` + `session:create` |
 | `search_problems`、`get_problem`、`get_reflections` | 搜索问题、读取问题或错因记录；问题带击杀进度、疑似解决与重要程度，`get_problem`的关联题带 `killed` | `omrs:read` + `problem:read` |
-| `create_problem`、`update_problem` | 提交创建或修改问题审核 | `omrs:read` + `problem:read` + `problem:write` |
+| `create_problem`、`update_problem` | 先搜索再提交创建或修改问题审核，AI 标题上限 16 字、说明上限 120 字 | `omrs:read` + `problem:read` + `problem:write` |
 | `link_problem_questions`、`unlink_problem_questions` | 提交问题与题目的关联或解除关联审核 | `omrs:read` + `problem:read` + `problem:write` |
 | `add_reflection_entry`、`revise_reflection_entry` | 提交新增或修订错因记录审核 | `omrs:read` + `problem:read` + `problem:write` |
 | `add_problem_asset` | 提交受管问题附件审核 | `omrs:read` + `problem:read` + `problem:write` |

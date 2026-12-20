@@ -1,4 +1,5 @@
 """模型工具目录与按组下发的操作规则。"""
+from ... import problem_writing
 
 CORE = ("load_tools", "list_taxonomy", "search_questions", "get_question")
 
@@ -48,8 +49,9 @@ RULES = {
         "insert、delete、move、set_box、replace_kind、add_source、remove_source；insert 用 section 或 before/after 定位。"
         "人工编辑目标整批保留，只给建议；冲突后先重读核对。只有用户明确要求独立建永久分类才申请 create_category。",
         "需要同时录入新题并建立问题关联时，使用 create_question_workflow，把问题写成 existing_problem_id 或 new_problem；"
-        "新问题还可填写 description_md、subject、status。reflection.content_md 可省略并复用草稿 cause 或 cause_statement。"
+        "先加载「问题与错因」组并调用 search_problems。reflection.content_md 可省略并复用草稿 cause 或 cause_statement。"
         "post_actions 可填已有标记名称数组 labels、复习选项 review（true 或 source 对象），由用户勾选。",
+        problem_writing.RULES,
         "任务会送到审核中心一次核对，不能把它拆成先入库再猜题号的连续调用。"
         "只有已提供 commit_draft 且用户要求时，才读取当前草稿 revision 并按聊天权限请求入库。"
         "拒绝、失效或版本变化时重新核对，旧许可不得沿用。自动录入任务的草稿在审核中心确认。",
@@ -78,7 +80,8 @@ RULES = {
         "人工修订优先，撤销由用户在结果详情确认。",
     ),
     "问题与错因": (
-        "创建前先查重。AI 判断标为假设，保留用户原话和明确发生日期；撤回错因条目需先读当前 revision。"
+        problem_writing.RULES,
+        "AI 判断标为假设，保留用户原话和明确发生日期；撤回错因条目需先读当前 revision。"
         "保存附件时用本对话 IMG-n 或静态 SVG 源码，二选一，由用户审核后保存。",
     ),
     "提醒": ("提醒素材经调度页选择后才使用。SVG 按 197.3mm 宽、最多 28mm 高设计，文字至少 8.5pt、线宽至少 0.5pt。须有 title、viewBox、铺满画布的白底 rect；只接受静态本地绘制元素。",),
