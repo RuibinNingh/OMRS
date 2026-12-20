@@ -69,6 +69,10 @@ MCP 草稿正文和正式改题提案兼容成对 LaTeX 反斜杠定界符，自
 
 HTML、普通 JSON 与 CSS / JavaScript / SVG 等文本在客户端接受 gzip、正文至少 1KiB 且压缩有收益时返回 `Content-Encoding: gzip`，`Content-Length` 为压缩字节数，协商响应带 `Vary: Accept-Encoding`。登录和 MCP 密钥等 `/api/auth/`、`/api/mcp/` JSON 回执不压缩，图片、字体、视频及下载附件保持原字节。压缩不新增第三方运行依赖；静态缓存和首屏加载见 `AI/frontend/architecture.md` §7 与 `AI/api/queries.md` 的 `/assets/` 条目。
 
+普通 Web 的 `_json` 使用紧凑 UTF-8。仅成功的 GET / HEAD 在下列路径启用浏览器私有重验证，响应带 `Cache-Control: private, no-cache, must-revalidate`。路径为 `/api/stats`、`/api/sessions`、`/api/labels`、`/api/taxonomy`、`/api/analytics`、`/api/tree`、`/api/history`、`/api/ai-review/items`、`/api/ai-review/detail`、`/api/drafts/list` 和 `/api/drafts/item`。其余经 `_json` 发送的回执含写入与错误均为 `no-store`。
+
+每次按当前授权和请求参数生成结果，对压缩前的实际正文计算 SHA-256 弱 ETag。`If-None-Match` 命中时返回 304，跳过压缩和正文发送，服务端仍执行查询。为使 Chromium 使用 ETag，支持重验证的响应对 HTTP/1.1 请求使用 HTTP/1.1，并显式发送 `Connection: close`。每条连接仍处理一个请求。
+
 ## 2. 并发与写锁
 
 每个连接一个守护线程。POST 通过task捕获开始世代，先检查凭据与来源、授权，再完整限时接收至临时文件并解析 JSON；网络读取和解析不持业务写锁。普通持久化磁盘段先取得生命周期共享租约，再取得可重入写锁，然后模块锁和 SQLite 事务。写锁等待60秒后返回503。生成的响应先放临时文件；磁盘段及写锁结束后分块发送，慢下载不能阻塞其它写入。
@@ -106,9 +110,11 @@ MIME主类型按大小写无关识别，multipart boundary保持原文。普通�
 
 ## 4. 分块上传
 
-1. `POST /api/uploads/start`：JSON `{filename,mime,total_bytes,purpose}`。purpose 为 image/create/draft/assistant/backup/zuoyebang；返回 `{upload_id,chunk_bytes:16777216,expires_at}`。
+1. `POST /api/uploads/start` 接收 JSON `{filename,mime,total_bytes,purpose,reuse_ref?,sha256?}`。purpose 为 image/create/draft/assistant/backup/zuoyebang。新上传返回 `{upload_id,chunk_bytes:16777216,expires_at}`。
 2. `POST /api/uploads/chunk?upload_id=...&index=N`：原始二进制，顺序从0开始，每块1字节至16MiB。同块同内容重试返回 `reused:true`；冲突内容拒绝。
 3. `POST /api/uploads/complete`：JSON `{upload_id,sha256?}`；核对完整长度及可选 SHA-256，返回 `{upload_ref,bytes,mime,sha256,filename,expires_at}`。
+
+图片可将上次完成的 `upload_ref` 作为 `reuse_ref` 与摘要一同传入 start。只有原上传已完成、剩余有效期超过 60 秒、归属与世代有效、用途和文件名及长度匹配、暂存原件复算 SHA-256 一致时，才直接返回 complete 回执和 `reused:true`，跳过后两步且不续期。其它情况按新上传处理。备份不参与复用。
 
 暂存放在系统临时目录、权限为目录0700/文件0600，有效期1小时；引用绑定 Web 会话（直连免 PIN 时按客户端 IP）、Vault 世代和用途。恢复后旧引用失效。图片完成时识别 PNG/JPEG/GIF；create用途额外接受通过静态配图规范的SVG，完成响应增加svg检查元数据，具体见 `AI/question-svg.md`。备份用途仅供 ZIP 导入，不得用于图片。文件是普通非链接原件，完成核对分块累计长度、读取校验哈希；启动和每块空间准入均保留64MiB。引用不会写入学习 Ledger，原业务入库才产生事实。
 

@@ -119,7 +119,8 @@ class AssetCacheTests(unittest.TestCase):
         self.assertEqual(module_headers["Cache-Control"], "private, max-age=31536000, immutable")
         self.assertEqual(module, self.get("/assets/app/main.js")[2])
         prefix = main.removesuffix("app/main.js")
-        status, _, stylesheet = self.get(prefix + "app/styles/index.css")
+        css_url = re.search(r'href="(/assets/_v/[a-f0-9]+/app/styles/index.css)"', page).group(1)
+        status, _, stylesheet = self.get(css_url)
         self.assertEqual(status, 200)
         self.assertNotIn(b"@import", stylesheet)
         self.assertIn(b"@layer vendor {", stylesheet)
@@ -128,6 +129,16 @@ class AssetCacheTests(unittest.TestCase):
         self.assertEqual(self.get(font)[0], 200)
         self.assertEqual(self.get(prefix + "../../omrs/server.py")[0], 404)
         self.assertEqual(self.get(main.replace("/_v/", "/_v/0", 1))[0], 404)
+
+    def test_public_pwa_files_revalidate_without_body(self):
+        for path in ("/sw.js", "/manifest.webmanifest", "/offline", "/pwa/icon-192.png"):
+            status, headers, data = self.get(path)
+            self.assertEqual(status, 200)
+            self.assertTrue(data)
+            status, validated, data = self.get(path, {"If-None-Match": headers["ETag"]})
+            self.assertEqual((status, data), (304, b""))
+            self.assertEqual(validated["Cache-Control"], headers["Cache-Control"])
+            self.assertEqual(validated["ETag"], headers["ETag"])
 
     def test_versioned_assets_still_require_remote_authorization(self):
         page = self.get("/?unlocked=1")[2].decode("utf-8-sig")

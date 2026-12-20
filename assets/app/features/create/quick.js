@@ -187,10 +187,9 @@ export function createQuick(root, ctx) {
     const manual = { ...state.manual };
     let question, answer;
     try {
-      question = questionImage ? await uploadImage(questionImage.file || questionImage.dataUrl,
-        questionImage.svg ? { purpose: 'create' } : {}) : undefined;
-      answer = answerImage ? await uploadImage(answerImage.file || answerImage.dataUrl,
-        answerImage.svg ? { purpose: 'create' } : {}) : undefined;
+      const stage = image => uploadImage(image.file || image.dataUrl, { purpose: 'create' });
+      if (questionImage && (mode === 'classify' || kind === 'q')) question = await stage(questionImage);
+      if (answerImage && (mode === 'classify' || kind === 'a')) answer = await stage(answerImage);
     } catch (error) { aiBusy[kind] = false; paintImages(kind); status(kind, error.message, true); return; }
     if (!alive || state !== requestState || sourceKey(state) !== requestSource) { aiBusy[kind] = false; paintImages(kind); return; }
     const payload = mode === 'classify'

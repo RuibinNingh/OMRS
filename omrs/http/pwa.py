@@ -3,6 +3,7 @@
 这些地址无需登录，内容是固定文件，不含任何 Vault 信息；题库数据与 /assets/ 仍走正常授权。
 """
 
+import hashlib
 import os
 
 PUBLIC = {
@@ -27,11 +28,21 @@ class PwaRoutes:
         except OSError:
             self.send_error(404)
             return
+        etag = f'W/"{hashlib.sha256(data).hexdigest()}"'
+        if self._asset_not_modified(etag):
+            self._cache_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", cache)
+            if not content_type.startswith("image/"):
+                self._encoding_headers(None)
+            self.end_headers()
+            return
         text = not content_type.startswith("image/")
         encoding = None
         if text:
             data, encoding = self._encode_text(data, content_type)
-        self.send_response(200)
+        self._cache_response(200)
+        self.send_header("ETag", etag)
         self.send_header("Content-Type", f"{content_type}; charset=utf-8" if text else content_type)
         self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")

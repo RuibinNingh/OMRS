@@ -3,6 +3,7 @@ import datetime
 import email.utils
 import http.server
 import gzip
+import hashlib
 import json
 import mmap
 import sqlite3
@@ -415,25 +416,54 @@ class OMRSHandler(ProblemsRoutes, QuestionsRoutes, LearningRoutes, CoreRoutes, D
             return
         path, asset = media
         try:
-            stat = os.stat(path)
-            etag = f'W/"{asset["id"]}-{stat.st_size:x}-{stat.st_mtime_ns:x}"'
-            if self._asset_not_modified(etag, int(stat.st_mtime)):
-                self.send_response(304)
+            stream = open(path, "rb")
+        except OSError:
+            self.send_error(404)
+            return
+        with stream:
+            stat = os.fstat(stream.fileno())
+            size = stat.st_size
+            # 每次上传都分配全新 ID，范围只对当前选中的同一份原件有效。
+            etag = f'"{asset["id"]}-{size:x}-{stat.st_mtime_ns:x}"'
+            cache = "private, no-cache, must-revalidate"
+            if self._asset_not_modified(etag):
+                self._cache_response(304)
                 self.send_header("ETag", etag)
-                self.send_header("Cache-Control", "no-store")
+                self.send_header("Cache-Control", cache)
                 self.end_headers()
                 return
-            self.send_response(200)
+            interval = None
+            if self.command == "GET" and self.headers.get("If-Range", etag) == etag:
+                try:
+                    interval = http_io.byte_range(self.headers.get("Range", ""), size)
+                except http_io.BodyError:
+                    self._cache_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    return
+            start, end = interval or (0, size - 1)
+            remaining = end - start + 1
+            self._cache_response(206 if interval else 200)
+            if interval:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            self.send_header("Accept-Ranges", "bytes")
             self.send_header("Content-Type", asset["mime"])
-            self.send_header("Content-Length", str(stat.st_size))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(remaining))
+            self.send_header("Cache-Control", cache)
             self.send_header("ETag", etag)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
-            with open(path, "rb") as stream:
-                shutil.copyfileobj(stream, self.wfile, length=1024 * 1024)
-        except (OSError, ValueError):
-            self.send_error(404)
+            if self.command == "HEAD":
+                return
+            stream.seek(start)
+            while remaining:
+                block = stream.read(min(remaining, 1024 * 1024))
+                if not block:
+                    raise OSError("入口媒体读取不完整")
+                self.wfile.write(block)
+                remaining -= len(block)
 
     def _authorize(self, path, params):
         remote, _, _ = self._security_context()
@@ -576,21 +606,48 @@ if(window.isSecureContext&&"serviceWorker" in navigator)navigator.serviceWorker.
         self._download_headers(len(payload), filename, content_type, headers)
         self.wfile.write(payload)
 
-    def _json(self, data, code=200):
-        body = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
-        path = urllib.parse.urlparse(self.path).path
-        # 登录与密钥回执保持原样，凭据不参与压缩。
-        compressible = not path.startswith(("/api/auth/", "/api/mcp/"))
-        body, encoding = self._encode_text(body, "application/json") if compressible else (body, None)
+    def _cache_response(self, code):
+        # Chromium 忽略 HTTP/1.0 的 ETag。仅调整可校验响应，仍保持一连接一请求。
+        if self.request_version == "HTTP/1.1":
+            self.protocol_version = "HTTP/1.1"
         self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        if urllib.parse.urlparse(self.path).path.startswith(("/api/mcp/", "/api/runtime/", "/api/logs")):
+        self.send_header("Connection", "close")
+
+    # 仅供浏览器私有缓存，每次访问先按当前权限读最新数据再比较，不缓存写回执。
+    _REVALIDATE_JSON = frozenset({
+        "/api/stats", "/api/sessions", "/api/labels", "/api/taxonomy", "/api/analytics",
+        "/api/tree", "/api/history", "/api/ai-review/items", "/api/ai-review/detail",
+        "/api/drafts/list", "/api/drafts/item",
+    })
+
+    def _json(self, data, code=200):
+        body = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        path = urllib.parse.urlparse(self.path).path
+        etag = None
+        if code == 200 and path in self._REVALIDATE_JSON and self.command in ("GET", "HEAD"):
+            etag = f'W/"{hashlib.sha256(body).hexdigest()}"'
+            if self._asset_not_modified(etag):
+                code = 304
+        # 登录与密钥回执不压缩；条件命中时跳过压缩和正文。
+        compressible = not path.startswith(("/api/auth/", "/api/mcp/"))
+        encoding = None
+        if code != 304 and compressible:
+            body, encoding = self._encode_text(body, "application/json")
+        if etag:
+            self._cache_response(code)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "private, no-cache, must-revalidate")
+        else:
+            self.send_response(code)
             self.send_header("Cache-Control", "no-store")
+        if code != 304:
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
         if compressible:
             self._encoding_headers(encoding)
         self.end_headers()
-        self.wfile.write(body)
+        if code != 304:
+            self.wfile.write(body)
 
     def _encode_text(self, body, content_type, *, cache=False):
         """协商 gzip，小正文或压缩后反而更大的正文保持原样。"""
@@ -599,6 +656,8 @@ if(window.isSecureContext&&"serviceWorker" in navigator)navigator.serviceWorker.
             return body, None
         if cache and len(body) <= 256 * 1024:
             packed = web_assets.compressed(body)
+        elif cache and len(body) <= 1024 * 1024:
+            packed = web_assets.compressed_large(body)
         else:
             packed = gzip.compress(body, compresslevel=6, mtime=0)
         return (packed, "gzip") if len(packed) < len(body) else (body, None)
@@ -650,40 +709,35 @@ if(window.isSecureContext&&"serviceWorker" in navigator)navigator.serviceWorker.
 
     def _serve_asset(self, path):
         """原地址条件校验；内容版本地址可复用私有缓存，文本协商 gzip。"""
-        resource = web_assets.ASSETS.resolve(path)
+        try:
+            resource = web_assets.ASSETS.read(path)
+        except FileNotFoundError:
+            resource = None
         if resource is None:
             self.send_error(404)
             return
-        target, name, versioned = resource
+        target, data, digest = resource
+        versioned = digest is not None
         ext = os.path.splitext(target)[1].lower()
         ctype = self._ASSET_TYPES.get(ext, "application/octet-stream")
         stat = os.stat(target)
-        etag = f'W/"{stat.st_mtime_ns:x}-{stat.st_size:x}"'
-        bundled = versioned and name == "assets/app/styles/index.css"
-        if bundled:
-            etag = f'W/"{web_assets.ASSETS.version}-css"'
+        etag = (f'W/"{digest.hex()}"' if versioned
+                else f'W/"{stat.st_mtime_ns:x}-{stat.st_size:x}"')
         last_modified = email.utils.formatdate(stat.st_mtime, usegmt=True)
         cache_control = "private, max-age=31536000, immutable" if versioned else "no-cache"
-        # 合并样式的更新由完整内容版本判断，不能只看入口文件的 mtime。
-        if self._asset_not_modified(etag, int(stat.st_mtime)) and (not bundled or self.headers.get("If-None-Match") is not None):
-            self.send_response(304)
+        # 合并样式不能只看入口文件的 mtime。跨组版本复用也必须由正文标签确认。
+        if self._asset_not_modified(etag, None if versioned else int(stat.st_mtime)):
+            self._cache_response(304)
             self.send_header("ETag", etag)
             self.send_header("Last-Modified", last_modified)
             self.send_header("Cache-Control", cache_control)
             self._encoding_headers(None)
             self.end_headers()
             return
-        if bundled:
-            try:
-                data = web_assets.ASSETS.stylesheet(name)
-            except FileNotFoundError:
-                self.send_error(404)
-                return
-        else:
-            with open(target, "rb") as file:
-                data = file.read()
+        if data is None:
+            data = target.read_bytes()
         data, encoding = self._encode_text(data, ctype, cache=True)
-        self.send_response(200)
+        self._cache_response(200)
         self.send_header("Content-Type", f"{ctype}; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("ETag", etag)
@@ -693,7 +747,7 @@ if(window.isSecureContext&&"serviceWorker" in navigator)navigator.serviceWorker.
         self.end_headers()
         self.wfile.write(data)
 
-    def _asset_not_modified(self, etag, mtime):
+    def _asset_not_modified(self, etag, mtime=None):
         """If-None-Match 优先（弱比较，支持逗号列表与 *）；没有它时才看 If-Modified-Since（秒级）。"""
         if_none_match = self.headers.get("If-None-Match")
         if if_none_match is not None:
@@ -701,7 +755,7 @@ if(window.isSecureContext&&"serviceWorker" in navigator)navigator.serviceWorker.
             bare = etag[2:] if etag.startswith("W/") else etag
             return "*" in tags or any((tag[2:] if tag.startswith("W/") else tag) == bare for tag in tags)
         since = self.headers.get("If-Modified-Since")
-        if not since:
+        if mtime is None or not since:
             return False
         try:
             return mtime <= int(email.utils.parsedate_to_datetime(since).timestamp())

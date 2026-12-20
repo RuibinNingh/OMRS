@@ -132,7 +132,7 @@ export const page = {
       ctx.bus.on('history:changed', () => ctl?.loadRecent()),
     ];
     ctl.paint();
-    ctl.loadRecent();
+    if (ctx.store.get().data) ctl.loadRecent();
     return () => { offs.forEach(off => off()); ctl?.dispose(); ctl = null; };
   },
   actions: {

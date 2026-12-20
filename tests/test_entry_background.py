@@ -109,6 +109,29 @@ class EntryBackgroundHttpTests(unittest.TestCase):
         self.assertEqual(asset["kind"], "video")
         self.assertEqual(asset["mime"], "video/webm")
 
+    def test_media_revalidation_and_single_ranges_always_use_current_selection(self):
+        path = "/api/entry-background"
+        content = b"\x1a\x45\xdf\xa3webm" + bytes(range(64))
+        content_type, body = multipart({"mode": "custom"}, ("file", "loop.webm", "video/webm", content))
+        self.assertEqual(self.request("POST", path, {"Content-Type": content_type}, body)[0], 200)
+        status, headers, full = self.request("GET", path)
+        self.assertEqual((status, full), (200, content))
+        self.assertEqual(headers["Cache-Control"], "private, no-cache, must-revalidate")
+        etag = headers["ETag"]
+        self.assertEqual(self.request("GET", path, {"If-None-Match": etag})[::2], (304, b""))
+        self.assertEqual(self.request("HEAD", path)[1]["Content-Length"], str(len(content)))
+        for value, first, last in [("2-4", 2, 4), ("-5", 67, 71), ("69-", 69, 71), ("60-999", 60, 71)]:
+            status, headers, data = self.request("GET", path, {"Range": "bytes=" + value, "If-Range": etag})
+            self.assertEqual((status, data), (206, content[first:last + 1]))
+            self.assertEqual(headers["Content-Range"], f"bytes {first}-{last}/72")
+            self.assertEqual(int(headers["Content-Length"]), len(data))
+        self.assertEqual(self.request("GET", path, {"Range": "bytes=72-"})[::2], (416, b""))
+        self.assertEqual(self.request("GET", path, {"Range": "bytes=0-5,8-9"})[::2], (200, full))
+        self.assertEqual(self.request("GET", path, {"Range": "bytes=3-4", "If-Range": '"old"'})[::2], (200, full))
+        content_type, body = multipart({"mode": "black-hole"})
+        self.assertEqual(self.request("POST", path, {"Content-Type": content_type}, body)[0], 200)
+        self.assertEqual(self.request("GET", path, {"If-None-Match": etag})[0], 404)
+
     def test_corrupt_selected_file_falls_back_to_black_hole(self):
         media_dir = os.path.join(self.vault, "错题", ".omrs", "entry-background")
         os.makedirs(media_dir, exist_ok=True)

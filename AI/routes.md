@@ -28,7 +28,7 @@
 | GET | `/api/ai-review/detail` | `AI/api.md`、`AI/ai-review.md`、`AI/api/extensions.md`等 |
 | GET | `/api/ai-review/items` | `AI/api.md`、`AI/ai-review.md`、`AI/api/extensions.md` |
 | POST | `/api/ai-review/update` | `AI/api.md`、`AI/ai-review.md`、`AI/api/extensions.md` |
-| GET | `/api/analytics` | `AI/api/queries.md`、`AI/changelog.md`、`AI/data/storage.md`等 |
+| GET | `/api/analytics` | `AI/api.md`、`AI/api/queries.md`、`AI/changelog.md`等 |
 | POST | `/api/auth/activity` | `AI/api/mutations.md`、`AI/security.md` |
 | GET | `/api/auth/devices` | `AI/api/mutations.md`、`AI/frontend/settings.md`、`AI/security.md` |
 | POST | `/api/auth/devices/rename` | `AI/api/mutations.md`、`AI/security.md` |
@@ -53,9 +53,9 @@
 | POST | `/api/drafts/discard` | `AI/api/extensions.md`、`AI/drafts.md` |
 | POST | `/api/drafts/extract` | `AI/api/extensions.md`、`AI/drafts.md` |
 | GET | `/api/drafts/image` | `AI/agent.md`、`AI/api/extensions.md`、`AI/drafts.md`等 |
-| GET | `/api/drafts/item` | `AI/api/extensions.md`、`AI/drafts.md` |
+| GET | `/api/drafts/item` | `AI/api.md`、`AI/api/extensions.md`、`AI/drafts.md` |
 | GET | `/api/drafts/job` | `AI/api/extensions.md`、`AI/drafts.md` |
-| GET | `/api/drafts/list` | `AI/api/extensions.md`、`AI/drafts.md` |
+| GET | `/api/drafts/list` | `AI/api.md`、`AI/api/extensions.md`、`AI/drafts.md` |
 | POST | `/api/drafts/update` | `AI/api/extensions.md`、`AI/drafts.md` |
 | GET/POST | `/api/entry-background` | `AI/api/mutations.md`、`AI/api/queries.md` |
 | GET | `/api/entry/candidates` | `AI/api/extensions.md` |
@@ -67,7 +67,7 @@
 | POST | `/api/export` | `AI/api.md`、`AI/api/boards.md`、`AI/changelog.md`等 |
 | GET | `/api/export-review` | `AI/api.md`、`AI/api/queries.md`、`AI/frontend/records.md` |
 | POST | `/api/feedback` | `AI/api/mutations.md`、`AI/changelog.md`、`AI/frontend/instant.md`等 |
-| GET | `/api/history` | `AI/api/queries.md`、`AI/frontend/dashboard.md`、`AI/frontend/records.md` |
+| GET | `/api/history` | `AI/api.md`、`AI/api/queries.md`、`AI/frontend/dashboard.md`等 |
 | GET | `/api/history/detail` | `AI/api/queries.md`、`AI/frontend/records.md` |
 | POST | `/api/history/review/replace` | `AI/api/mutations.md`、`AI/ledger.md` |
 | POST | `/api/history/review/restore` | `AI/api/mutations.md`、`AI/ledger.md` |
@@ -81,7 +81,7 @@
 | POST | `/api/label/delete` | `AI/api/mutations.md`、`AI/labels.md` |
 | POST | `/api/label/merge` | `AI/api/mutations.md`、`AI/labels.md` |
 | POST | `/api/label/save` | `AI/api/mutations.md`、`AI/labels.md` |
-| GET | `/api/labels` | `AI/api/queries.md`、`AI/labels.md` |
+| GET | `/api/labels` | `AI/api.md`、`AI/api/queries.md`、`AI/labels.md` |
 | GET | `/api/ledger/verify` | `AI/api/queries.md`、`AI/ledger.md` |
 | GET | `/api/logs` | `AI/api/mutations.md`、`AI/api/queries.md`、`AI/frontend/settings.md`等 |
 | POST | `/api/logs/export` | `AI/api.md`、`AI/api/mutations.md`、`AI/frontend/settings.md`等 |
@@ -135,12 +135,12 @@
 | POST | `/api/session/entry-skip` | `AI/api.md`、`AI/api/mutations.md` |
 | POST | `/api/session/pause` | `AI/api.md`、`AI/api/boards.md`、`AI/ledger.md` |
 | POST | `/api/session/resume` | `AI/api.md`、`AI/api/boards.md`、`AI/ledger.md` |
-| GET | `/api/sessions` | `AI/api/queries.md`、`AI/changelog.md` |
+| GET | `/api/sessions` | `AI/api.md`、`AI/api/queries.md`、`AI/changelog.md` |
 | GET | `/api/source/export` | `AI/api/mutations.md`、`AI/api/queries.md`、`AI/changelog.md`等 |
 | GET | `/api/stats` | `AI/api.md`、`AI/api/queries.md`、`AI/changelog.md`等 |
 | GET | `/api/status` | `AI/api/queries.md`、`AI/frontend/settings.md`、`AI/frontend/shell.md`等 |
-| GET | `/api/taxonomy` | `AI/api/queries.md`、`AI/frontend/create.md` |
-| GET | `/api/tree` | `AI/api/queries.md`、`AI/changelog.md`、`AI/frontend/dashboard.md` |
+| GET | `/api/taxonomy` | `AI/api.md`、`AI/api/queries.md`、`AI/frontend/create.md` |
+| GET | `/api/tree` | `AI/api.md`、`AI/api/queries.md`、`AI/changelog.md`等 |
 | POST | `/api/uploads/chunk` | `AI/api.md` |
 | POST | `/api/uploads/complete` | `AI/api.md` |
 | POST | `/api/uploads/start` | `AI/api.md` |

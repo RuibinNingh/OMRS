@@ -293,6 +293,8 @@ Windows 路径分支以独立 `lstat` 的真实文件身份与打开后的 `fsta
 ### `GET /api/entry-background`
 只返回当前选中的自定义媒体文件，响应为二进制流并带保存时校验过的 `Content-Type`、`ETag` 和 `X-Content-Type-Options: nosniff`。未选择自定义背景、文件缺失或配置损坏时返回 404。该端点是入口页所需的公开资源，只能读取当前配置指向的单个文件，不能用查询参数访问历史媒体或 Vault 中的其他路径。
 
+该媒体带 `private, no-cache, must-revalidate` 和强 ETag。先确定当前配置及文件，再比较 `If-None-Match`，相同返回 304。支持 `Accept-Ranges: bytes`。GET 的单个字节区间（含后缀和开放末端）返回 206、实际长度和 `Content-Range`，越界返回 416 与 `bytes */总长度`。多段、无法解析或 `If-Range` 与当前标签不同则返回完整 200。HEAD 返回全长，不发送正文。
+
 ### `/api/question/content/history?uid=<uid>`（或 `question_id=`）
 列出一道题（含已删除的题）在 Ledger 里入账过的正文版本：`{question_id, uid, archived, current_hash, versions:[{seq, commit_id, created_at, source, commit_type, hash, available}]}`，按提交顺序，同一哈希只列一次。找不到返回 404。见 `AI/ledger.md` §10。
 
@@ -305,12 +307,14 @@ Windows 路径分支以独立 `lstat` 的真实文件身份与打开后的 `fsta
 ### `/assets/<file>`
 通用静态资源路由（`_serve_asset()`），提供 `assets/` 下的样式与脚本（css/js/图片等），拒绝路径穿越和指向资源树外的符号链接。content-type 按扩展名取自 `_ASSET_TYPES`：css、js 与 mjs（ES 模块要求 JavaScript 类型）、html（组件陈列页 `assets/app/gallery.html`）、svg、png、jpg、gif、ico、json、map、woff、woff2；表外扩展名按 `application/octet-stream` 返回。原 `/assets/<路径>` 带弱 `ETag`（文件 mtime 与大小）、`Last-Modified` 与 `Cache-Control: no-cache`；匹配的 `If-None-Match`（弱比较，支持逗号列表与 `*`）或不早于修改时间的 `If-Modified-Since` 返回无正文 304，两者都有时以前者为准。
 
-主工作台和独立页面的 HTML 由 `omrs/web_assets.py` 将资源引用改为 `/assets/_v/<内容指纹>/<路径>`，浏览器相对 import 与字体地址沿用同一版本目录。版本来自完整资源树内容与生成器源码的 SHA256；HTML 每次请求复核资源内容，同大小、同时间戳的改动也产生新版本。匹配当前快照的版本资源返回 `Cache-Control: private, max-age=31536000, immutable`；未知版本、文件改变或缺失返回 404，重新加载 HTML 即取得当前地址。版本路径仍经过普通 Web 鉴权，HTML 保持 `no-store`。版本化 `app/styles/index.css` 递归合并既有 CSS import 并保留 @layer；其 ETag 使用整个资源版本，仅按入口 Last-Modified 的请求不返回 304。文本 gzip 协商见 `AI/api.md`。
+主工作台和独立页面的 HTML 由 `omrs/web_assets.py` 将资源引用改为 `/assets/_v/<内容指纹>/<路径>`。指纹包括生成器源码及文件组内容。应用模块和字体目录分别保留组内相对引用，样式计入所依赖的其它资源，主题启动脚本等独立计算。分组细节见 `AI/frontend/architecture.md` §7。HTML 保持 `no-store`，每次请求复核真实内容，同大小、同时间戳的改动也能换版。
+
+版本路径经过普通 Web 鉴权，匹配当前快照的资源返回 `Cache-Control: private, max-age=31536000, immutable`。未知版本或请求文件改变、缺失返回 404，刷新 HTML 获取当前地址。版本化 `app/styles/index.css` 递归合并 import 并保留 @layer。每个版本化资源的弱 ETag 来自该文件实际发送前的未压缩正文，合并样式使用合并产物。只按 `If-None-Match` 判断 304，单凭入口修改时间无法确认依赖是否变化。文本 gzip 协商见 `AI/api.md`。
 
 服务端是白名单静态路由：除 `/`、`/index.html`、`/assets/` 和明确 API 端点外，其余路径返回 404，不透传仓库文件；API 响应不主动设置跨域读取头。
 
 ### `/manifest.webmanifest`、`/sw.js`、`/offline`、`/pwa/icon-*.png`、`POST /share-target`
-PWA 公开资源，未登录可读，内容取自 `assets/app/pwa/` 固定文件：manifest（`start_url /?source=pwa`、`display standalone`、`share_target` 以 multipart 把 `files` 发到 `/share-target`）、Service Worker（`no-cache`，`Service-Worker-Allowed: /`）、离线提示页与 192/512/maskable 512 图标。`POST /share-target` 正常由 SW 在浏览器内拦截；SW 未接管时服务端不读正文，303 到 `/?unlocked=1#/create?shared=unavailable`。缓存策略见 `AI/frontend/shell.md`。
+PWA 公开资源未登录可读，使用文件正文的弱 ETag 支持条件请求。图标可公开缓存一天，其余要求重验证。内容取自 `assets/app/pwa/` 固定文件：manifest（`start_url /?source=pwa`、`display standalone`、`share_target` 以 multipart 把 `files` 发到 `/share-target`）、Service Worker（`no-cache`，`Service-Worker-Allowed: /`）、离线提示页与 192/512/maskable 512 图标。`POST /share-target` 正常由 SW 在浏览器内拦截；SW 未接管时服务端不读正文，303 到 `/?unlocked=1#/create?shared=unavailable`。缓存策略见 `AI/frontend/shell.md`。
 
 ---
 

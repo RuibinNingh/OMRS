@@ -358,6 +358,54 @@ class HTTPBoundaryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             uploads.resolve(self.vault, complete)
 
+    def test_reuse_is_bound_to_current_owner_content_purpose_and_generation(self):
+        metadata = {"filename": "one.png", "mime": "image/png", "purpose": "create", "total_bytes": len(PNG)}
+        identity = self.post("/api/uploads/start", metadata)[1]["upload_id"]
+        self.request("POST", "/api/uploads/chunk?upload_id=" + identity + "&index=0", PNG)
+        receipt = self.post("/api/uploads/complete", {"upload_id": identity})[1]
+        reuse = dict(metadata, reuse_ref=identity, sha256=receipt["sha256"])
+        self.assertEqual(self.post("/api/uploads/start", reuse), (200, dict(receipt, reused=True)))
+        for change in ({"purpose": "assistant"}, {"purpose": "backup"}, {"total_bytes": len(PNG) + 1},
+                       {"filename": "two.png"}, {"sha256": "wrong"}, {"reuse_ref": "missing"}):
+            self.assertIn("upload_id", self.post("/api/uploads/start", {**reuse, **change})[1])
+        with uploads.request_owner("someone-else"):
+            self.assertIn("upload_id", uploads.start(self.vault, **reuse))
+        with patch.object(uploads.time, "time", return_value=receipt["expires_at"] - 10):
+            self.assertIn("upload_id", uploads.start(self.vault, **reuse))
+        target = uploads._directory(self.vault, identity) / "content"
+        target.write_bytes(PNG[:-1] + b"!")
+        self.assertIn("upload_id", self.post("/api/uploads/start", reuse)[1])
+        target.write_bytes(PNG)
+        with vault_lifecycle.exclusive(self.vault):
+            vault_lifecycle.advance_generation(self.vault)
+        self.assertIn("upload_id", self.post("/api/uploads/start", reuse)[1])
+
+    def test_private_snapshot_revalidation_checks_authorization_and_actual_body(self):
+        from omrs.creation import create_question
+        status, first, original = self.request("GET", "/api/stats")
+        self.assertEqual(status, 200)
+        self.assertEqual(first["Cache-Control"], "private, no-cache, must-revalidate")
+        conditional = {"If-None-Match": first["ETag"], "Accept-Encoding": "gzip"}
+        for method in ("GET", "HEAD"):
+            status, headers, body = self.request(method, "/api/stats", headers=conditional)
+            self.assertEqual((status, body), (304, b""))
+            self.assertEqual(headers["ETag"], first["ETag"])
+            self.assertEqual(headers["Vary"], "Accept-Encoding")
+            self.assertNotIn("Content-Length", headers)
+        remote = {**conditional, "X-Real-IP": "192.0.2.15", "X-Forwarded-Proto": "https"}
+        status, headers, _ = self.request("GET", "/api/stats", headers=remote)
+        self.assertEqual((status, headers["Cache-Control"]), (401, "no-store"))
+        self.assertNotIn("ETag", headers)
+        create_question(self.vault, "数学", "缓存", 5)
+        status, headers, changed = self.request("GET", "/api/stats", headers={"If-None-Match": first["ETag"]})
+        self.assertEqual(status, 200)
+        self.assertNotEqual(first["ETag"], headers["ETag"])
+        self.assertEqual(json.loads(changed)["total"], json.loads(original)["total"] + 1)
+        for path in ("/api/config", "/api/auth/session", "/api/logs"):
+            status, headers, _ = self.request("GET", path, headers={"If-None-Match": "*"})
+            self.assertEqual((status, headers["Cache-Control"]), (200, "no-store"))
+            self.assertNotIn("ETag", headers)
+
     def test_upload_rechecks_chunk_space_and_completion_length(self):
         with uploads.request_owner("space"):
             begin = uploads.start(self.vault, "one.png", "image/png", len(PNG), "create")

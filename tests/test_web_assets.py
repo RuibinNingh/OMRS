@@ -88,6 +88,37 @@ class WebAssetsTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             self.store.stylesheet("assets/app/styles/index.css")
 
+    def test_independent_asset_groups_and_same_timestamp_edit(self):
+        names = ["assets/app/main.js", "assets/app/child.js", "assets/app/styles/index.css",
+                 "assets/vendor/fonts/fonts.css", "assets/vendor/fonts/a.woff2", "assets/vendor/katex/katex.min.js"]
+        for name in names[2:]:
+            self.write(name, "one")
+
+        def snapshot():
+            self.store.refresh()
+            return [self.store.url(name) for name in names]
+
+        original = snapshot()
+        self.assertEqual(original[3].rsplit("/", 1)[0], original[4].rsplit("/", 1)[0])
+        path = self.root / names[1]
+        stat = path.stat()
+        path.write_text(path.read_text().replace("x = 1", "x = 2"))
+        os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        changed = snapshot()
+        self.assertNotEqual(original[0], changed[0])
+        self.assertEqual(original[2:], changed[2:])
+        self.assertIsNone(self.store.read(original[0]))
+        self.assertEqual(self.store.read(changed[1])[1], path.read_bytes())
+        self.write(names[2], "two")
+        restyled = snapshot()
+        self.assertEqual(changed[:2], restyled[:2])
+        self.assertNotEqual(changed[2], restyled[2])
+        self.assertEqual(changed[3:], restyled[3:])
+        self.write(names[4], "two")
+        fonts = snapshot()
+        self.assertNotEqual(restyled[3], fonts[3])
+        self.assertEqual(restyled[5], fonts[5])
+
     def test_gzip_quality(self):
         for value in ("gzip", "br, GZIP;q=0.5", "*;q=0.1"):
             self.assertTrue(accepts_gzip(value), value)

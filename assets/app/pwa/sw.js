@@ -1,7 +1,7 @@
 /**
  * OMRS Service Worker（作用域 /）。
  * - 导航只走网络，断网时回退到预缓存的 /offline；工作台 HTML 与任何 /api/ 都不进缓存。
- * - /assets/_v/<版本>/ 内容寻址地址缓存优先，只存同源 ok 响应；出现新版本时清掉旧版本条目。
+ * - /assets/_v/<版本>/ 内容寻址地址缓存优先，只存同源 ok 响应；按同名文件替换旧版本。
  * - 系统分享（POST /share-target）在这里拦截：图片暂存 Cache Storage，303 跳 /?unlocked=1#/create?shared=<id> 由页面附到 AI 侧栏。
  */
 const VERSION = '3.0.0-1';
@@ -53,23 +53,47 @@ async function receiveShare(request) {
   return Response.redirect(`/?unlocked=1#/create?shared=${id}`, 303);
 }
 
-const versionOf = url => url.pathname.slice(VERSIONED.length).split('/')[0];
-let seenVersion = '';
+// 字体、样式和脚本各有自己的版本。每次启动只在首次未命中时索引一次旧条目。
+const logicalName = url => new URL(url).pathname.slice(VERSIONED.length).replace(/^[^/]+\//, '');
+let index;
+async function cacheFirst(request, event) {
+  let cache, previous, entries;
+  const name = logicalName(request.url);
+  try {
+    cache = await caches.open(ASSETS);
+    const hit = await cache.match(request);
+    if (hit) return hit;
+    index ||= cache.keys().then(keys => new Map(keys.map(key => [logicalName(key.url), key.url])));
+    entries = await index;
+    previous = entries.get(name);
+  } catch { return fetch(request); }
 
-async function cacheFirst(request) {
-  const cache = await caches.open(ASSETS);
-  const hit = await cache.match(request);
-  if (hit) return hit;
-  const response = await fetch(request);
-  if (response.ok && response.type === 'basic') {
-    await cache.put(request, response.clone());
-    const version = versionOf(new URL(request.url));
-    if (version !== seenVersion) {
-      seenVersion = version;
-      cache.keys().then(keys => Promise.all(keys
-        .filter(key => versionOf(new URL(key.url)) !== version)
-        .map(key => cache.delete(key)))).catch(() => {});
+  // 组版本改变时，先请服务端比对单文件内容。304 只复用正文，模块相对地址必须以新 URL 为准。
+  const old = previous && previous !== request.url && request.mode !== 'no-cors'
+    ? await cache.match(previous).catch(() => null) : null;
+  const etag = old?.headers.get('ETag');
+  let response;
+  if (etag && /^W\/"[a-f0-9]{64}"$/.test(etag)) {
+    const headers = new Headers(request.headers);
+    headers.set('If-None-Match', etag);
+    response = await fetch(request, { headers, cache: 'no-store' });
+    if (response.status === 304 && response.headers.get('ETag') === etag) {
+      const fields = new Headers(old.headers);
+      fields.delete('Content-Encoding');
+      fields.delete('Content-Length');
+      response = new Response(old.body, { headers: fields });
+    } else if (response.status === 304) {
+      // 中间缓存移除了标签，不能把未确认的旧正文挂在新地址下。
+      response = await fetch(request, { cache: 'reload' });
     }
+  } else response = await fetch(request);
+  if (response.status === 200 && !response.redirected && ['basic', 'default'].includes(response.type)
+      && response.headers.get('Cache-Control')?.includes('immutable')) {
+    const copy = response.clone();
+    event.waitUntil(cache.put(request, copy).then(async () => {
+      entries.set(name, request.url);
+      if (previous && previous !== request.url) await cache.delete(previous);
+    }).catch(() => {}));
   }
   return response;
 }
@@ -87,5 +111,5 @@ self.addEventListener('fetch', event => {
     event.respondWith(fetch(request).catch(async () => (await caches.match(OFFLINE)) || Response.error()));
     return;
   }
-  if (url.pathname.startsWith(VERSIONED) && !request.headers.has('range')) event.respondWith(cacheFirst(request));
+  if (url.pathname.startsWith(VERSIONED) && !url.search && !request.headers.has('range')) event.respondWith(cacheFirst(request, event));
 });

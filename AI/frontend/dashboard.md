@@ -11,7 +11,7 @@
 
 首页从今天的动作延伸到进展与薄弱项，自上而下是：今天 → 行动推荐 → 概览 → 近 30 天活动 / 薄弱分类 → 未来 7 天负荷 / 最近成果与动态。两栏空间不足时自动单栏。详细分布图仍在「数据复盘」页（`features/data/`，见 `AI/frontend/records.md`）。
 
-- **数据**：统计快照读 `store.data`（`domain/data.js` 发布）；Session 列表经 `domain/sessions.js`。`store.data` 变化、bus 的 `sessions` 都重绘；每次数据刷新或收到 `history:changed` 后重拉最近动态；bus 的 `ledger:tz`（设置里改 Ledger 时区，由 `features/settings/appearance.js` 发）只重新投影时间。
+- **数据**：统计快照读 `store.data`（`domain/data.js` 发布）；Session 列表经 `domain/sessions.js`。`store.data` 变化、bus 的 `sessions` 都重绘；挂载时已有统计快照则立即读取最近动态，否则等首份统计到达后读取一次。后续数据刷新或收到 `history:changed` 后重拉最近动态；bus 的 `ledger:tz`（设置里改 Ledger 时区，由 `features/settings/appearance.js` 发）只重新投影时间。
 - **渲染**：`morph(root, view(env))`，每块带 `data-key`；根节点 `.dsh[data-dash-ready]` 是 E2E 的就绪标记。模板不写 `style=`：热力格用 `data-level`，进度与科目条用原生 `<progress>`（`ui/progress`）。
 - **字号**只用六档：display 40（今天的数字，全站唯一）、xl 20（概览与指标数字）、lg 16（卡片标题）、md 14（正文）、sm 13（按钮、说明）、xs 12（元信息、标签）。可点目标桌面 ≥28、手机 ≥40。
 
@@ -26,6 +26,8 @@
 | 最近成果与动态 | `/api/history?view=summary&limit=40` | 共用历史标题、撤销判定与时区，按seq倒序最多4条。展开显示未撤销反馈的提交时对错与题面摘要，缺失历史明确说明，不以当前题面补历史。刷新保留展开状态；超过300ms才出骨架，失败可重试，完整时间线跳历史页。 |
 
 `details.js` 的新增建议抽屉按需请求 `/api/recommend?due_count=0&prof_count=0`，读取 `today.items` 的真实 `kind`，仅在展示时合并两种新题。失败在原抽屉内重试；关闭、跳页或卸载后迟到响应失效。日期清单使用统计快照的稳定题目身份，清楚标记查看的是当前题面。抽屉、题目弹窗、键盘、Esc与焦点还原复用共享组件。
+
+`tests/e2e/web_cache.py` 核对首屏只请求一次历史及刷新时的重验证。`tests/e2e/dashboard.py` 的推荐下钻场景在临时题库写入上周日的练习，使周末也有可供估算的样本。
 
 ### 跳转
 

@@ -1,6 +1,7 @@
 """HTTP 请求读取：网络等待不持业务写锁，统一期限和错误语义。"""
 import io
 import json
+import re
 import socket
 import tempfile
 import time
@@ -40,6 +41,23 @@ def policy(path, content_type="", legacy_mib=128, json_mib=2):
             or path.startswith("/api/drafts/")):
         return legacy_mib * MIB, UPLOAD_DEADLINE
     return json_mib * MIB, READ_DEADLINE
+
+
+def byte_range(value, size):
+    """解析单个媒体字节区间（含两端）。忽略多段或未知格式，合法但越界的请求返回 416。"""
+    match = re.fullmatch(r"bytes=([0-9]{0,20})-([0-9]{0,20})", value.strip(), re.I)
+    if not match or not any(match.groups()):
+        return None
+    first, last = match.groups()
+    if first:
+        start = int(first)
+        end = min(size - 1, int(last)) if last else size - 1
+    else:
+        start = max(0, size - int(last))
+        end = size - 1
+    if start > end:
+        raise BodyError("请求范围超出媒体长度", 416)
+    return start, end
 
 
 def content_length(handler):

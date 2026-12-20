@@ -159,7 +159,10 @@ class MediaRoutes:
             else:
                 data = self.services.http_io.json_body(self)
                 if path == '/api/uploads/start':
-                    result = self.services.uploads.start(self.vault_path, data.get('filename', 'image'), data.get('mime', ''), data.get('total_bytes'), data.get('purpose', 'image'))
+                    result = self.services.uploads.start(
+                        self.vault_path, data.get('filename', 'image'), data.get('mime', ''),
+                        data.get('total_bytes'), data.get('purpose', 'image'),
+                        reuse_ref=data.get('reuse_ref'), sha256=data.get('sha256'))
                 elif path == '/api/uploads/complete':
                     result = self.services.uploads.complete(self.vault_path, data.get('upload_id', ''), data.get('sha256'))
                 else:

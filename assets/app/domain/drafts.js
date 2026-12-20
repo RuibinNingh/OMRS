@@ -67,7 +67,7 @@ export function createDraftNavigation({ bus, router, document: doc, window: win,
   function onVisibility() { onFocus(); schedule(); }
   if (bus) {
     stops.push(bus.on('drafts:changed', () => { void refresh(); }));
-    stops.push(bus.on('page:change', onFocus));
+    stops.push(bus.on('page:change', route => { if (route?.prev !== null) onFocus(); }));
   }
   win?.addEventListener('focus', onFocus);
   doc?.addEventListener('visibilitychange', onVisibility);

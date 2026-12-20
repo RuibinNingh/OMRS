@@ -48,6 +48,8 @@ assets/app/
 
 主页面入口是 HTML 的 `type="module"` 脚本 `main.js`，无需构建。先安装图标、提示、题目 DOM并启动活动跟踪，再 `startShell(window,pages)` 创建 bus/store/router、登记页面契约。
 
+问题、审核中心、数据复盘、历史记录、报告、设置、作业帮及录入题目在首次进入时动态 import。助手原位审核面板在首次打开时加载。仪表盘、调度、目录、题库、即时练习、反馈和助手同步登记并可直接挂载，切页后立即发送的筛选或练习事件能被目标页接收。
+
 外壳创建后连接审核中心、草稿、统计、Session、历史和标记领域服务，绑定标记选择器事件与全局 Esc。随后安装 AI 侧栏（`installAssistantDock`：Ctrl/⌘+J、`askAi` 唤起、同步 AI 入口状态）、命令面板（`installPalette`，Ctrl/⌘+K）与手机底栏动作（`installMobileNav`），再调用 `router.start()` 安装 hash 监听并稳定当前页面，最后并行加载初始标记 / 统计 / Session；设置变更通过 `agent:config` 再同步 AI 入口。三者都不在启动时请求对话或调模型。
 
 助手浏览器验收点击当前等待调用的聊天卡，并按持久 `tool.waiting.operation_id` 核对原位详情与聊天地址不变；自动写记录卡不参与待确认定位。中心使用服务器拥有的版本与状态，客户端卡片不能自行恢复批准权限。
@@ -58,12 +60,14 @@ assets/app/
 
 ## 3. 路由与页面契约
 
+`core/lazy-page.js` 同步登记 id、标题和工作台属性，路由切换后立即显示目标面板和加载提示。首次下载可由多次进入共享，模块到达时校验登记信息，只给仍在本页的实例挂载。加载失败提供刷新入口。成功后再次进入同步挂载。跨页传参应使用地址或领域状态，避免在模块到达前依赖瞬时事件。
+
 独立作业帮页由 `features/zuoyebang/index.js` 注册 `zuoyebang` 路由，状态、服务菜单、页头与结果菜单及抽屉、手机「原卷 / 识别结果」切换和摄像头在同一feature挂载／清理；页面不加载后端MathJax。原图画布复用 `domain/image-crop/`，菜单与抽屉复用 `ui/menu.js`、`ui/drawer.js`，禁止跨feature导入。真实浏览器验证左右工作台、手机默认识别结果与原卷切换、序号勾选、题框与画框交互、完整渲染、加入录入与恢复，流程见 `AI/frontend/zuoyebang.md`。浏览器用例 `tests/e2e/zuoyebang.py`、`tests/e2e/entry_jobs.py` 和 `tests/e2e/zuoyebang_service.py` 在测试进程内模拟官方服务，覆盖搜题、加入录入与 Key 配置。
 
 - 地址形如 `#/questions`，也支持 `#/instant?practice=<card_id>&attempt=<attempt_id>`。路由用问号前的页面 ID 匹配页面，并保留查询串供页面挂载时读取；同一页面的查询串改变先经过未保存守卫，再重新挂载。`replaceQuery(query)` 供页面已通过自身选择守卫后同步当前目标地址，不重新挂载编辑器。`router.go(id)` 无异步守卫时同步切页并 `pushState` 一条历史；未登记的 id 落到仪表盘；地址无效时改写成 `#/dashboard`。
 - 地址变成非路由 hash（例如 `href="#"` 的链接）时不切页，并把地址改回当前页，保证刷新仍停在原页。
 - 分组链接 `<a class="tab" data-tab="页面" href="#/页面">` 普通点击同步切页，修饰键打开新标签。顶栏录入同步当前页。
-- 新页面契约（`features/<页>/index.js` 导出 `page`）：`{ id, title, workbench, mount(root, ctx) → unmount, actions, keys }`。`root` 是 `#panel-<id>`，`ctx = { bus, store, router }`；离开页面时执行 `mount` 返回的卸载函数。`actions` 与 `keys` 由外壳在登记页面时一次性注册，动作命名空间与快捷键作用域都是页面 id；处理函数只在挂载期间生效。新增一页时在 `main.js` 把页面契约并进登记表（外壳只认 `mount`）。范例：`features/instant/`（见 `AI/frontend/instant.md`）；`features/feedback/`（见 `AI/frontend/feedback.md`）另示范了挂载期的 document 级监听（paste）要在卸载函数里移除。
+- 新页面契约（`features/<页>/index.js` 导出 `page`）：`{ id, title, workbench, mount(root, ctx) → unmount, actions, keys }`。`root` 是 `#panel-<id>`，`ctx = { bus, store, router }`；离开页面时执行 `mount` 返回的卸载函数。`actions` 与 `keys` 在同步页面登记时或按需页面首次加载成功时注册一次，动作命名空间与快捷键作用域都是页面 id；处理函数只在挂载期间生效。新增一页时在 `main.js` 把页面契约并进登记表（外壳只认 `mount`）。范例：`features/instant/`（见 `AI/frontend/instant.md`）；`features/feedback/`（见 `AI/frontend/feedback.md`）另示范了挂载期的 document 级监听（paste）要在卸载函数里移除。
 - 助手页 `features/assistant/` 的图片粘贴、聊天主面板文件拖入和文件选择都由页面挂载期监听或页面动作处理，卸载时移除监听；会话切换使附件读取 generation 失效。事件归约与视图由 `tests/app/assistant.test.mjs`、`tests/e2e/assistant.py`、`tests/e2e/assistant_p3.py` 和 `tests/e2e/question_workflow.py` 验证，含 JPEG 字节保持、拖放、预览、输入法、可见视口，以及助手联合录题到审核批准后的题目和问题关系。共享图片预览在 `tests/app/browser_tests.js` 验证焦点和模态行为；草稿来源图在 `tests/e2e/drafts.py` 验证。
 - 助手用量归约仍是页面自身的纯逻辑，`tests/app/assistant.test.mjs` 验证请求去重、重放与缺失字段；`tests/e2e/assistant_usage.py` 用隔离 Vault 和假模型验证圆环切换、持久偏好与检查器。
 - 停止端到端测试见 `tests/e2e/assistant_abort.py`。
@@ -100,6 +104,7 @@ assets/app/
 | `core/api.js` | `request(path, o)`、`get`、`post` → `{ ok, status, data, error }` | 永不抛出；错误取服务端 `msg` / `error`；网络失败 `network`、超时 `timeout`；远端 401 跳登录页；403 `reauth_required` 交 `setReauthHandler`（main 装 `domain/reauth.js` 的 PIN 框），通过后重放一次，取消为 `reauth_cancelled`；下载用 `fetchWithReauth` |
 | `core/pwa.js` | `initPwa`、`installState`、`promptInstall`、`onInstallChange` | 仅安全上下文注册 `/sw.js`；记住浏览器安装提示供设置页使用 |
 | `core/date.js` | `parseDay`、`daysBetween`、`businessToday`、`dayKey` | 严格日历日期；日序号天差；业务今天 Asia/Shanghai |
+| `core/lazy-page.js` | `lazyPage` | 共享首次加载，离页后忽略迟到的挂载 |
 | `core/uploads.js` | `uploadImage`、`uploadFiles`、`imageValue` | 原始字节以最多 16MiB 分块，失败不提交领域写入 |
 | `core/config-status.js` | `configSavedStatus` | 已发布但镜像待同步或第三方冲突显示警示回执，明确参数生效及冲突文件保留 |
 | `core/format.js` | `formatDate`、`relativeDays`、`formatPercent`、`formatNumber`、`formatDuration` | 空值与非法值显示「—」；`YYYY-MM-DD` 按本地日期解析 |
@@ -113,6 +118,8 @@ assets/app/
 
 `tests/e2e/mcp.py`在临时Vault同进程Web/MCP验证密钥创建、一次性明文、复制、关闭清理、吊销、到期分组及失败重试；只授予omrs:read/draft:create，密钥不进浏览器存储。SDK核对原生题图与字节后，浏览器验证来源原图和双主题桌面/手机窗口。草稿须等待入库控件就绪，截图保存到TMPDIR唯一目录。
 
+
+上传按发送函数分别在页面内存保留最近 32 份回执。相同 Blob、用途、文件名、类型和大小的无取消信号并发上传共用请求。带信号时独立发送。文件对象使用弱引用，重新选择相同元数据的文件且不超过 16MiB 时，有 Web Crypto 才计算 SHA-256 比对。命中后仍向服务端请求复核，失效自动走分块。回执不写入浏览器持久存储，备份不参与复用。协议见 `AI/api.md` §4，单测见 `tests/app/transfer.test.mjs`。
 
 ## 5. 跨页状态与总线
 
@@ -136,15 +143,21 @@ assets/app/
 
 源码仍是无构建的原生 ES Module。`omrs/web_assets.py` 在主工作台和独立页面 HTML 响应中将 `assets/` 的资源引用替换为 `/assets/_v/<内容指纹>/...`，相对 import 自然沿用同一目录，无需改写模块源码。HTML 保持 `no-store`，每次请求复核资源树；文件内容变化产生新指纹，当前版本的资源使用一年私有 immutable 缓存。直接访问原 `/assets/` 地址仍使用弱 ETag（文件 mtime + 大小）、`Last-Modified` 和 `no-cache` 条件校验。未知版本及版本内已改文件返回 404，刷新 HTML 取得新版本。
 
-服务端沿入口静态 import / re-export 依赖图注入 `modulepreload`，减少浏览器逐层发现模块的等待。版本化主样式 `app/styles/index.css` 在内存递归合并 import，保留原来的顺序、@layer 嵌套与字体 URL；独立样式和源码文件保持原样。HTML、静态文本和普通 JSON 按需协商 gzip；静态压缩缓存最多 128 份，每份原文最多 256KiB，用户接口正文不进入此缓存。资源版本、合并样式与模块图都随快照更新失效，入口文件未变而依赖变化也会换版本。
+应用模块共享一个版本以保留原生相对 import，主题启动脚本和 PWA 文件单独计算。`vendor/fonts/` 目录自成一组。其它 CSS 与 KaTeX 字体共用样式版本，计算时还计入其它组中的非脚本资源，覆盖合并产物内的 url()。其余文件各自计算。所有组都计入生成器源码。服务端沿入口的静态 import / re-export 依赖图注入 `modulepreload`，动态 import 留待首次使用。版本化主样式 `app/styles/index.css` 在内存递归合并 import，保留顺序、@layer 嵌套，并按所属组重写资源地址。
+
+HTML、静态文本和普通 JSON 按需协商 gzip。静态压缩缓存可容纳 256 份原文不超过 256KiB 的资源，另留 4 份给原文超过 256KiB 且不超过 1MiB 的资源。用户接口正文不进入压缩缓存。合并样式和模块图随快照变化失效。
 
 锁屏入口的 `assets/app/entry-background.js` 独立管理背景生命周期，纯分档与采样规则在 `core/entry-quality.js`，由设置页复用；不进入工作台启动链。会话检查、PIN和交接仍由入口HTML拥有，控制器只接收背景配置和会话检查Promise。静态优先，导入场景前后与媒体回调核对代次；切静态或离页释放已创建及初始化中途遗留的上下文，后台和闲置暂停。
 
 WebGL场景、公式atlas、原参考图与压缩静态图放在 `assets/vendor/entry-*`，按需加载；第三方Three.js代码不进入应用分层门禁。匿名仅允许四份确切vendor资源及上述两份入口JS，其他应用模块仍鉴权。锁屏HTML与文本可协商gzip。`tests/bench_web_load.py` 测工作台，`tests/bench_entry_load.py` 单独测入口；两者均用临时Vault和真实Chromium模拟网络，耗时不设固定门禁。入口专项同时记录真实PIN输入、浏览器进程CPU、实际绘制帧、像素和贴图预算；软件WebGL不能推导实体设备耗电。
 
-PWA 的 `assets/app/pwa/sw.js` 预缓存 `/offline` 与 192 像素图标，按需缓存 `/assets/_v/` 内容寻址资产，系统分享图片单独暂存至成功附图或过期清理，见新版本即清旧版本条目；导航只走网络，HTML 与 `/api/` 不进缓存。`tests/e2e/pwa_login.py` 验证缓存边界、离线页、可安装性、分享目标与长期登录，覆盖混合好图与坏图时保留分享暂存。
+PWA 的 `assets/app/pwa/sw.js` 预缓存 `/offline` 与 192 像素图标。导航只走网络，断网回退离线提示。工作台 HTML 和 API 不进 Cache Storage。系统分享图片单独暂存至成功附图或过期清理。静态缓存只处理同源、无查询且无 Range 的版本化 GET，仅写入未重定向的成功 immutable 正文。命中完整地址直接返回。组版本改变时，允许设置条件头的请求可携带同名旧文件的内容标签，304 且标签一致才复用正文，以新地址解析相对依赖。写入成功后只删除同名旧条目。
+
+`tests/e2e/web_cache.py` 在隔离资源副本中修改一个应用模块，核对真实 HTTP 请求、响应正文长度、304、更新后执行结果和切页。`tests/e2e/pwa_login.py` 验证缓存边界、离线页、可安装性、分享目标与长期登录，覆盖混合好图与坏图时保留分享暂存。
 
 ## 8. 审核中心、草稿与录入页状态
+
+审核与草稿服务连接时各自请求一次计数。首次 `page:change` 的 prev 为 null，跳过重复读取。后续切页、聚焦及变更通知仍触发刷新。
 
 `domain/ai-review.js`持有详情／修订／决定请求、导航、原位面板端口与去重计数，不保存表单。main.js装配面板，助手只调用domain端口。`ai-review:changed {ids}`通知刷新，成功读取发`ai-review:counts`；角标（所有带`data-review-count`的元素：侧栏「录入」与顶栏「审核中心」页签）每十秒及聚焦／切页重取，失败保留旧值。中心拥有筛选、分页、编辑与请求代次。`batch.js`冻结选择和预览，逐项调用现有接口；守卫保护批次与脏输入，卸载停止未送出操作。展开、等待与结果状态由控制器持有，详见`AI/frontend/ai-review.md`。
 

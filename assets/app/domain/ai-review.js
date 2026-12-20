@@ -58,7 +58,7 @@ export function createReviewNavigation({ bus, router, document: doc, window: win
   if (bus) {
     stops.push(bus.on('ai-review:changed', () => { void refresh(); }));
     stops.push(bus.on('drafts:changed', ids => { bus.emit('ai-review:changed', ids); }));
-    stops.push(bus.on('page:change', () => { void refresh(); }));
+    stops.push(bus.on('page:change', route => { if (route?.prev !== null) void refresh(); }));
   }
   win?.addEventListener('focus', focus); doc?.addEventListener('visibilitychange', focus);
   schedule();

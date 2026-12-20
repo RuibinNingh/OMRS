@@ -13,7 +13,6 @@ import { createStore } from './core/store.js';
 import { bindEvents, defineActions } from './core/events.js';
 import { bindKeys, registerKeys, setScope } from './core/keys.js';
 import { scanVault } from './domain/scan.js';
-import { get } from './core/api.js';
 import { syncMobileChrome } from './mobile-nav.js';
 
 /** 页面所属的一级分组（今天 / 录入 / 题库 / 回顾 / 设置），按顶栏二级导航里的链接判断；助手整页不属于任何分组。 */
@@ -121,7 +120,6 @@ export function startShell(win, pages) {
   defineAppActions(win, router, bus);
   doc.addEventListener('keydown', event => { if (event.key === 'Escape') doc.body.classList.remove('drawer-open'); });
   doc.addEventListener('click', event => { if (event.target.closest('.sidebar-nav a') && win.matchMedia('(max-width:860px)').matches) doc.body.classList.remove('drawer-open'); });
-  get('/api/status').then(res => { const foot = doc.getElementById('sidebar-foot'); if (foot && res.ok && res.data?.version) foot.textContent = `${res.data.version} · 本地服务`; });
   // 一级入口记住分组里上次停留的页面（href 同步更新，新标签页打开也去那里）
   const lastInGroup = new Map();
   bus.on('page:change', ({ id }) => {

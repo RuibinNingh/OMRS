@@ -1,21 +1,14 @@
-import { page as problemsPage } from './features/problems/index.js';
-import { page as reviewPage } from './features/ai-review/index.js';
+/** 工作台入口：装配共享服务并启动当前路由。 */
 import { connectReview, connectReviewPanel } from './domain/ai-review.js';
-import { createReviewPanel } from './features/ai-review/detail-panel.js';
-/** Browser entry: install shared services, load snapshots, then enter the hash route. */
+import { lazyPage } from './core/lazy-page.js';
+import { toast } from './ui/toast.js';
 import { startShell, applyChrome } from './shell.js';
 import { page as instantPage } from './features/instant/index.js';
 import { page as feedbackPage } from './features/feedback/index.js';
 import { page as questionsPage } from './features/questions/index.js';
 import { page as dashboardPage } from './features/dashboard/index.js';
-import { page as dataPage } from './features/data/index.js';
 import { page as schedulePage } from './features/schedule/index.js';
-import { page as historyPage } from './features/history/index.js';
 import { page as catalogPage } from './features/catalog/index.js';
-import { page as reportsPage } from './features/reports/index.js';
-import { page as settingsPage } from './features/settings/index.js';
-import { page as zuoyebangPage } from './features/zuoyebang/index.js';
-import { page as createPage } from './features/create/index.js';
 import { page as assistantPage, installAssistantDock } from './features/assistant/index.js';
 import { installPalette } from './features/palette/index.js';
 import { installMobileNav } from './mobile-nav.js';
@@ -38,12 +31,40 @@ bindQuestionDom(document);
 void startActivityTracking(document);
 initPwa(window);
 installReauth();
-const pages = [problemsPage, dashboardPage, dataPage, schedulePage, historyPage, catalogPage, reportsPage,
-  reviewPage, settingsPage, createPage, zuoyebangPage, questionsPage, instantPage, feedbackPage, assistantPage];
+// 跳页后立即接收筛选、会话或练习事件的页面同步挂载；独立页面首次打开时加载。
+const pages = [
+  dashboardPage, schedulePage, catalogPage, questionsPage, instantPage, feedbackPage, assistantPage,
+  lazyPage('problems', '问题', () => import('./features/problems/index.js'), true),
+  lazyPage('ai-review', '审核中心', () => import('./features/ai-review/index.js'), true),
+  lazyPage('data', '数据复盘', () => import('./features/data/index.js')),
+  lazyPage('history', '历史记录', () => import('./features/history/index.js')),
+  lazyPage('reports', '报告', () => import('./features/reports/index.js')),
+  lazyPage('settings', '设置', () => import('./features/settings/index.js')),
+  lazyPage('zuoyebang', '作业帮', () => import('./features/zuoyebang/index.js'), true),
+  lazyPage('create', '录入题目', () => import('./features/create/index.js')),
+];
 const { router, bus } = startShell(window, pages);
 connectDrafts({ bus, router, document, window });
 connectReview({ bus, router, document, window });
-connectReviewPanel(createReviewPanel);
+connectReviewPanel(ctx => {
+  let panel, disposed = false;
+  return {
+    async open(...args) {
+      if (!panel) {
+        try {
+          const module = await import('./features/ai-review/detail-panel.js');
+          if (disposed) return;
+          panel ||= module.createReviewPanel(ctx);
+        } catch {
+          if (!disposed) toast('审核详情加载失败，请检查网络后刷新页面。', { kind: 'error' });
+          return;
+        }
+      }
+      if (!disposed) return panel.open(...args);
+    },
+    dispose() { disposed = true; panel?.dispose(); },
+  };
+});
 connectData({ emit: (type, payload) => bus.emit(type, payload) });
 connectSessions({ emit: (type, payload) => bus.emit(type, payload) });
 connectHistory({ emit: (type, payload) => bus.emit(type, payload) });

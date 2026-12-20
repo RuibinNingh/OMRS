@@ -101,15 +101,48 @@ def _cleanup(vault):
             continue
 
 
+def _receipt(state):
+    return {"upload_ref": state["upload_id"], "bytes": state["bytes"], "mime": state["mime"],
+            **({"svg": state["svg"]} if state.get("svg") else {}),
+            "sha256": state["sha256"], "filename": state["filename"], "expires_at": state["expires_at"]}
+
+
+def _reuse(vault, identity, digest, filename, size, purpose, owner):
+    """只复核调用方持有的已完成图片；失效或即将到期时按新文件接收。"""
+    try:
+        directory, state = _load(vault, identity, owner)
+        if (not state["complete"] or state["purpose"] != purpose or state["bytes"] != size
+                or state["filename"] != filename or state["sha256"] != digest
+                or state["expires_at"] <= time.time() + 60):
+            return None
+        with _open_content(directory / "content") as source:
+            if os.fstat(source.fileno()).st_size != size:
+                return None
+            actual = hashlib.sha256()
+            while block := source.read(65536):
+                actual.update(block)
+            if actual.hexdigest() != digest:
+                return None
+        return {**_receipt(state), "reused": True}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 @storage
-def start(vault, filename="image", mime="", total_bytes=None, purpose="image", owner=None):
+def start(vault, filename="image", mime="", total_bytes=None, purpose="image", owner=None,
+          *, reuse_ref=None, sha256=None):
     if total_bytes is not None and (type(total_bytes) is not int or total_bytes < 0):
         raise ValueError("total_bytes 必须是非负整数")
     if purpose not in ("image", "create", "draft", "assistant", "backup", "zuoyebang"):
         raise ValueError("未知上传用途")
     if purpose == "zuoyebang" and total_bytes is not None and total_bytes > 8 * 1024 * 1024:
         raise ValueError("搜题图片不能超过8MB")
+    filename = os.path.basename(str(filename))[:200] or "image"
     with _LOCK:
+        if reuse_ref and sha256 and purpose != "backup":
+            receipt = _reuse(vault, reuse_ref, sha256, filename, total_bytes, purpose, owner)
+            if receipt:
+                return receipt
         _cleanup(vault)
         root = _root(vault)
         if total_bytes is not None and total_bytes > max(0, shutil.disk_usage(root).free - 64 * 1024 * 1024):
@@ -117,7 +150,7 @@ def start(vault, filename="image", mime="", total_bytes=None, purpose="image", o
         identity = "upl_" + secrets.token_hex(16)
         directory = root / identity
         directory.mkdir(mode=0o700)
-        state = {"upload_id": identity, "filename": os.path.basename(str(filename))[:200] or "image",
+        state = {"upload_id": identity, "filename": filename,
                  "mime": str(mime), "total_bytes": total_bytes, "purpose": purpose,
                  "generation": _generation(vault), "owner": owner if owner is not None else _OWNER.get(),
                  "expires_at": time.time() + TTL_SECONDS, "bytes": 0, "chunks": [], "complete": False}
@@ -196,9 +229,7 @@ def complete(vault, upload_id, sha256=None, owner=None):
             state["mime"] = actual_mime
         state.update(complete=True, sha256=actual)
         _save(directory, state)
-        return {"upload_ref": upload_id, "bytes": state["bytes"], "mime": state["mime"],
-                **({'svg': state['svg']} if state.get('svg') else {}),
-                "sha256": actual, "filename": state["filename"], "expires_at": state["expires_at"]}
+        return _receipt(state)
 
 
 @storage

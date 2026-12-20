@@ -3,6 +3,7 @@ import functools
 import gzip
 import hashlib
 import html
+import os
 import pathlib
 import posixpath
 import re
@@ -37,19 +38,47 @@ def accepts_gzip(value):
     return encodings.get("gzip", encodings.get("*", False))
 
 
-@functools.lru_cache(maxsize=128)
+@functools.lru_cache(maxsize=256)
 def compressed(body):
-    """仅供最多 128 份、每份不超过 256KiB 的静态文本使用。"""
+    """小型静态文本压缩缓存，不接收业务数据。"""
     return gzip.compress(body, compresslevel=6, mtime=0)
 
 
+@functools.lru_cache(maxsize=4)
+def compressed_large(body):
+    """为合并样式、KaTeX 等较大资源单独限量。"""
+    return gzip.compress(body, compresslevel=6, mtime=0)
+
+
+def _group(name):
+    # 同一组保留原生相对引用，组外资源（包括 KaTeX 脚本）按文件独立更新。
+    if name.startswith("assets/vendor/fonts/"):
+        return "fonts"
+    if name == "assets/app/theme-boot.js" or name.startswith("assets/app/pwa/"):
+        return name
+    if name.startswith("assets/app/") and name.endswith((".js", ".mjs")):
+        return "modules"
+    if name.endswith(".css") or name.startswith("assets/vendor/katex/fonts/"):
+        return "styles"
+    return name
+
+
+def _fingerprint(files):
+    digest = hashlib.sha256(b"omrs-web-assets-2\0" + _GENERATOR_HASH)
+    for name, value in files:
+        digest.update(name.encode() + b"\0")
+        digest.update(value)
+    return digest.hexdigest()[:24]
+
+
 class AssetStore:
-    """HTML 请求复核资源内容；同内容跨进程保持同版本。"""
+    """HTML 请求复核资源树；同内容跨进程保持同版本。"""
     def __init__(self, root=ROOT):
         self.root = pathlib.Path(root).resolve()
         self.lock = threading.RLock()
         self.signature = None
         self.version = ""
+        self.versions = {}
         self.files = {}
         self.styles = {}
         self.preloads = {}
@@ -57,26 +86,42 @@ class AssetStore:
     def refresh(self):
         with self.lock:
             files = {}
-            for path in sorted((self.root / "assets").rglob("*")):
-                if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(self.root / "assets"):
-                    files[path.relative_to(self.root).as_posix()] = hashlib.sha256(path.read_bytes()).digest()
-            signature = tuple(files.items())
+            base = self.root / "assets"
+            if base.is_symlink():
+                raise ValueError("静态资源目录不允许链接")
+            for folder, _, filenames in os.walk(base):
+                for filename in filenames:
+                    path = pathlib.Path(folder, filename)
+                    if path.is_symlink() or not path.is_file():
+                        continue
+                    name = path.relative_to(self.root).as_posix()
+                    # 同长度覆盖并恢复 mtime 时，部分文件系统连 ctime 也可能不变。
+                    files[name] = hashlib.sha256(path.read_bytes()).digest()
+            signature = tuple(sorted(files.items()))
             if signature != self.signature:
-                digest = hashlib.sha256(b"omrs-web-assets-1\0" + _GENERATOR_HASH)
-                for name in files:
-                    digest.update(name.encode() + b"\0")
-                    digest.update(files[name])
-                self.version = digest.hexdigest()[:24]
+                groups = {}
+                for name, value in signature:
+                    groups.setdefault(_group(name), []).append((name, value))
+                # 合并样式可能包含指向其他文件组的 url()，它们的版本同样属于产物。
+                if "styles" in groups:
+                    groups["styles"].extend((name, value) for name, value in signature
+                                            if _group(name) not in ("modules", "styles")
+                                            and not name.endswith((".js", ".mjs")))
+                self.versions = {group: _fingerprint(entries) for group, entries in groups.items()}
+                self.version = _fingerprint(signature)
                 self.files = files
                 self.signature = signature
                 self.styles.clear()
                 self.preloads.clear()
             return self.version
 
-    def url(self, name):
-        return PREFIX + self.version + "/" + name.removeprefix("assets/")
+    def version_for(self, name):
+        return self.versions.get(_group(name), self.version)
 
-    def resolve(self, path):
+    def url(self, name):
+        return PREFIX + self.version_for(name) + "/" + name.removeprefix("assets/")
+
+    def _locate(self, path):
         """保留旧 /assets/ 地址；版本地址必须匹配当前文件快照。"""
         decoded = urllib.parse.unquote(path)
         versioned = decoded.startswith(PREFIX)
@@ -84,16 +129,48 @@ class AssetStore:
             version, sep, rest = decoded[len(PREFIX):].partition("/")
             if not self.version:
                 self.refresh()
-            if not sep or version != self.version:
+            if not sep:
                 return None
             decoded = "/assets/" + rest
         name = posixpath.normpath(decoded.lstrip("/"))
         target = (self.root / name).resolve()
         if not target.is_relative_to(self.root / "assets") or not target.is_file():
             return None
-        if versioned and self.files.get(name) != hashlib.sha256(target.read_bytes()).digest():
+        if versioned and (name not in self.files or version != self.version_for(name)):
             return None
         return target, name, versioned
+
+    def _verified(self, target, name):
+        data = target.read_bytes()
+        if hashlib.sha256(data).digest() != self.files[name]:
+            raise FileNotFoundError("静态资源已变化，请刷新页面")
+        return data
+
+    def resolve(self, path):
+        with self.lock:
+            resolved = self._locate(path)
+            if resolved and resolved[2]:
+                try:
+                    self._verified(*resolved[:2])
+                except FileNotFoundError:
+                    return None
+            return resolved
+
+    def read(self, path):
+        """版本校验与取正文使用同一快照。生成的样式也不能串用下一版。"""
+        with self.lock:
+            resolved = self._locate(path)
+            if not resolved:
+                return None
+            target, name, versioned = resolved
+            if not versioned:
+                return target, None, None
+            data = self._verified(target, name)
+            digest = self.files[name]
+            if name == "assets/app/styles/index.css":
+                data = self.stylesheet(name)
+                digest = hashlib.sha256(data).digest()
+            return target, data, digest
 
     def document(self, body):
         with self.lock:
@@ -134,10 +211,10 @@ class AssetStore:
         if name in stack or name not in self.files:
             raise ValueError("样式依赖缺失或循环")
         stack = stack | {name}
-        resource = self.resolve(self.url(name))
+        resource = self._locate(self.url(name))
         if resource is None:
             raise FileNotFoundError("样式依赖已变化，请刷新页面")
-        text = resource[0].read_text(encoding="utf-8-sig")
+        text = self._verified(resource[0], name).decode("utf-8-sig")
         # 先改写本文件资源，再展开依赖，防止二次改写子文件的地址。
         def resource(match):
             value = match.group(2).strip()

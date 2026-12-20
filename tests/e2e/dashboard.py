@@ -358,6 +358,9 @@ def seed_review_actions(vault):
     for days in (300, 270, 240):
         with patch("omrs.feedback.business_today", return_value=today - timedelta(days=days)):
             process_feedback(vault, [{"uid": uid, "sub_score": 2, "is_correct": False} for uid in weak])
+    # 28 天窗口没有周末记录时，周末容量为零，无法验证下钻；补足真实周末练习样本。
+    with patch("omrs.feedback.business_today", return_value=today - timedelta(days=today.weekday() + 1)):
+        process_feedback(vault, [{"uid": uid, "sub_score": 9, "is_correct": True} for uid in strong])
     process_feedback(vault, [{"uid": uid, "sub_score": 9, "is_correct": True} for uid in strong])
 
 

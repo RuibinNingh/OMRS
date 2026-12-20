@@ -89,6 +89,9 @@ def main():
                                                            'buffer': diagram(size=6)})
                 page.locator('#cr-classify-status').filter(has_text='至少8.5pt').wait_for()
                 check('小字配图就地报错且未加入题卡', page.locator('#cr-q-images img').count() == 0)
+                chunks = []
+                page.on('response', lambda r: chunks.append(r)
+                        if '/api/uploads/chunk?' in r.url else None)
                 page.locator('#cr-q-file').set_input_files({'name': 'question.svg', 'mimeType': question_svg.MIME,
                                                            'buffer': diagram()})
                 page.wait_for_function("document.querySelector('#cr-q-images img')?.naturalWidth > 0")
@@ -117,6 +120,9 @@ def main():
                 created = response.value.json()
                 page.locator('#cr-result .is-success').wait_for()
                 check('网页提交实际保存题目和答案两张SVG', len(created['images']) == 2)
+                chunks = [r.json()['bytes'] for r in chunks]
+                check('两张图从检查、分类、转录到保存各只上传一次',
+                      chunks == [len(diagram()), len(diagram('答案图'))], chunks)
                 path = Path(vault)/created['file_path']
                 before = path.read_bytes()
                 image = context.request.get(base+'/api/image?name='+created['images'][0])

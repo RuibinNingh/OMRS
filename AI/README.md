@@ -13,6 +13,7 @@
 | 某个页面的交互或样式 | `frontend.md`（索引）→ `frontend/` 下对应分册 |
 | 颜色、字号、间距等设计 token，前端纪律门禁 | `frontend/design-system.md` |
 | HTTP 接口 | `routes.md`（路由 → 文档）→ `api.md` 索引及 `api/` 分册 |
+| 首屏速度、资源缓存与重复上传 | `frontend/architecture.md` §2、§4、§7 和 `api.md` §1、§4。用 `tests/bench_web_load.py` 测耗时，用 `tests/e2e/web_cache.py` 与 `tests/e2e/question_svg.py` 核对收发字节 |
 | AI 助手（Harness、工具、权限、对话存储、撤销） | `agent.md`，页面见 `frontend/assistant.md` |
 | 登录、PIN、访问控制、路径安全 | `security.md` |
 | 外部 MCP、独立 API Key、复习调度创建、完整原图草稿 | `mcp.md`，技术回执与恢复见 `mcp-storage.md`，并看 `drafts.md` 与 `security.md` |
@@ -102,7 +103,7 @@
 | 项 | 值 |
 |---|---|
 | 项目名 | OMRS（Obsidian Mistake Reconstruction System）|
-| 当前版本 | v3.3.0 |
+| 当前版本 | v3.4.0 |
 | 类型 | 个人错题本，Markdown + 本地 HTTP 服务 |
 | 后端入口 | `omrs_engine.py` |
 | 前端文件 | `omrs_dashboard.html`（结构）+ `assets/app/`（原生 ES Module：设计 token、UI 组件、domain 层及各页面 `features/`）+ `assets/vendor/`（本地字体与 KaTeX）|
