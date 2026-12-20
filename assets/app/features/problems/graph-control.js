@@ -1,132 +1,126 @@
-/** 问题图谱交互：拖节点（相邻节点弹性跟随）、拖背景平移、滚轮与按钮缩放、悬停／聚焦高亮相邻节点、键盘激活节点。 */
-import { transformOf, graphLayout } from './graph-view.js';
+/** 同一套 Pointer Events 处理鼠标、手写笔和触摸。第二指加入后不再触发点选。 */
 import { createMotion } from './graph-motion.js';
 
-export const ZOOM_MIN = 0.3, ZOOM_MAX = 4;
-export const FIT = Object.freeze({ x: 0, y: 0, k: 1 });
-
-/** 以视图坐标 (px, py) 为中心缩放，保持该点在屏幕上不动。 */
-export function zoomAt(z, factor, px, py) {
-  const k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z.k * factor));
-  const r = k / z.k;
-  return { x: px - (px - z.x) * r, y: py - (py - z.y) * r, k };
-}
-/** 相邻节点：问题→其关联题；题目→关联它的问题。 */
-export function neighbors(links, id) {
-  const near = new Set([id]);
-  for (const [p, q] of links) { if (p === id) near.add(q); if (q === id) near.add(p); }
-  return near;
-}
-export function stageCenter(root) {
-  const box = root.querySelector('.prb-graph-svg')?.viewBox?.baseVal;
-  return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : { x: 0, y: 0 };
-}
-
-/** 返回 {sync, dispose}：每次重绘后调用 sync() 让动效接上新的 DOM。 */
-export function attachGraph(root, s, { links }) {
-  let drag = null, suppress = false;
-  const motion = createMotion(root, () => (s.mode === 'graph' && s.graph ? graphLayout(s.graph) : null));
-  const svgOf = () => root.querySelector('.prb-graph-svg');
-  const apply = () => root.querySelector('[data-prb-viewport]')?.setAttribute('transform', transformOf(s.zoom));
-  const toView = (svg, clientX, clientY) => {
-    const m = svg.getScreenCTM();
-    if (!m) return null;
-    const pt = new DOMPoint(clientX, clientY).matrixTransform(m.inverse());
-    return { x: pt.x, y: pt.y, scale: m.a };
+function gestures(surface, motion, actions) {
+  const pointers = new Map();
+  let press, moving, hover, dragNode;
+  const point = e => {
+    const box = surface.getBoundingClientRect();
+    return { x: e.clientX - box.left, y: e.clientY - box.top };
   };
-  /** 屏幕坐标 → 图内坐标（含当前平移缩放）。 */
-  const toGraph = (clientX, clientY) => {
-    const m = root.querySelector('[data-prb-viewport]')?.getScreenCTM();
-    return m ? new DOMPoint(clientX, clientY).matrixTransform(m.inverse()) : null;
-  };
-  const lightUp = id => {
-    const svg = svgOf();
-    if (!svg) return;
-    const near = neighbors(links(), id);
-    svg.classList.add('is-focusing');
-    for (const el of svg.querySelectorAll('[data-node]')) el.classList.toggle('is-near', near.has(el.dataset.node));
-    for (const el of svg.querySelectorAll('line[data-a]')) el.classList.toggle('is-near', el.dataset.a === id || el.dataset.b === id);
-  };
-  const lightOff = () => {
-    const svg = svgOf();
-    if (!svg) return;
-    svg.classList.remove('is-focusing');
-    for (const el of svg.querySelectorAll('.is-near')) el.classList.remove('is-near');
-  };
-  const down = e => {
-    const svg = e.target.closest?.('.prb-graph-svg');
-    if (!svg || e.button !== 0) return;
-    const node = e.target.closest('[data-node]');
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, origin: { ...s.zoom }, moving: false, svg, node: node?.dataset.node || null, touch: e.pointerType !== 'mouse' };
-  };
-  const begin = e => {
-    drag.moving = true;
-    drag.svg.setPointerCapture?.(e.pointerId);
-    if (!drag.node) { drag.svg.classList.add('is-panning'); return; }
-    const at = motion.grab(drag.node), p = toGraph(drag.x, drag.y);
-    if (!at || !p) { drag.node = null; drag.svg.classList.add('is-panning'); return; }
-    drag.offset = { x: at.x - p.x, y: at.y - p.y };
-    lightUp(drag.node);
-  };
-  const move = e => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (!drag.moving && Math.hypot(dx, dy) < 5) return;
-    if (!drag.moving) begin(e);
-    if (drag.node) {
-      const p = toGraph(e.clientX, e.clientY);
-      if (p) motion.drag(p.x + drag.offset.x, p.y + drag.offset.y);
+  const hit = (p, e) => motion.hit(p.x, p.y, e.pointerType === 'touch');
+  function highlight(n, mouse) {
+    if (hover === n && mouse) return;
+    hover = n;
+    motion.hover(n?.id);
+    surface.classList.toggle('has-hit', !!n);
+    if (mouse) actions.hover?.(n?.id);
+  }
+  function down(e) {
+    if (e.button !== 0 || pointers.size === 2) return;
+    const p = point(e);
+    surface.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, p);
+    highlight(null, true);
+    actions.interact?.();
+    if (pointers.size === 2) {
+      motion.end(); press = null; moving = true; dragNode = null;
+    } else {
+      const node = hit(p, e);
+      press = { ...p, node, dx: (node?.sx ?? p.x) - p.x, dy: (node?.sy ?? p.y) - p.y };
+      moving = false;
+    }
+  }
+  function move(e) {
+    const p = point(e);
+    const prev = pointers.get(e.pointerId);
+    if (!prev) {
+      if (!pointers.size && e.pointerType === 'mouse') highlight(hit(p, e), true);
       return;
     }
-    const scale = drag.svg.getScreenCTM()?.a || 1;
-    s.zoom = { ...drag.origin, x: drag.origin.x + dx / scale, y: drag.origin.y + dy / scale };
-    apply();
-  };
-  const up = e => {
-    if (!drag || e.pointerId !== drag.id) return;
-    if (drag.moving) {
-      suppress = true; setTimeout(() => { suppress = false; }, 0);
-      drag.svg.classList.remove('is-panning');
-      if (drag.node) { motion.release(); if (drag.touch || e.type === 'pointercancel') lightOff(); }
+    if (pointers.size === 2) {
+      const other = [...pointers.values()].find(v => v !== prev);
+      const distance = a => Math.max(1, Math.hypot(a.x - other.x, a.y - other.y));
+      motion.scale(distance(p) / distance(prev), (prev.x + other.x) / 2, (prev.y + other.y) / 2, false);
+      motion.pan((p.x - prev.x) / 2, (p.y - prev.y) / 2);
+    } else {
+      if (!moving) {
+        if (Math.hypot(p.x - press.x, p.y - press.y) < (e.pointerType === 'touch' ? 7 : 4)) return;
+        moving = true; dragNode = press.node;
+        surface.classList.add('is-moving');
+        if (dragNode) motion.start(dragNode);
+      }
+      if (dragNode) motion.drag(p.x + press.dx, p.y + press.dy);
+      else motion.pan(p.x - prev.x, p.y - prev.y);
     }
-    drag = null;
-  };
-  const swallow = e => { if (suppress && e.target.closest?.('.prb-graph-svg')) { e.preventDefault(); e.stopPropagation(); suppress = false; } };
-  const wheel = e => {
-    const svg = e.target.closest?.('.prb-graph-svg');
-    if (!svg) return;
+    pointers.set(e.pointerId, p);
+  }
+  function end(e) {
+    if (!pointers.delete(e.pointerId) || pointers.size) return;
+    if (moving) motion.end();
+    else if (press && e.type === 'pointerup') {
+      if (press.node) actions.pick(press.node.id);
+      else actions.blank?.();
+    }
+    surface.classList.remove('is-moving');
+    press = dragNode = null; moving = false;
+  }
+  function wheel(e) {
     e.preventDefault();
-    const p = toView(svg, e.clientX, e.clientY);
-    if (!p) return;
-    s.zoom = zoomAt(s.zoom, Math.exp(-e.deltaY * 0.0015), p.x, p.y);
-    apply();
-  };
-  const light = e => {
-    const node = e.target.closest?.('[data-node]');
-    if (node && !drag?.moving) lightUp(node.dataset.node);
-  };
-  const dim = e => {
-    if (!e.target.closest?.('[data-node]') || drag?.moving) return;
-    if (svgOf()?.contains(e.relatedTarget?.closest?.('[data-node]') || null)) return;
-    lightOff();
-  };
-  const key = e => {
-    const el = e.target.closest?.('.prb-graph-svg [data-prb][role="button"]');
-    if (!el || (e.key !== 'Enter' && e.key !== ' ')) return;
+    if (pointers.size) return;
+    const p = point(e), unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? surface.clientHeight : 1;
+    highlight(null, true);
+    motion.scale(Math.exp(Math.max(-0.55, Math.min(0.55, -e.deltaY * unit * (e.ctrlKey ? 0.009 : 0.002)))), p.x, p.y);
+  }
+  function focus(e) {
+    const n = motion.node(e.target.dataset.node);
+    if (!n) return;
+    highlight(n, false); motion.reveal(n);
+    for (const item of motion.order) if (item.button?.tabIndex === 0 && item !== n) item.button.tabIndex = -1;
+    n.button.tabIndex = 0;
+  }
+  function key(e) {
+    const n = motion.node(e.target.dataset.node);
+    if (!n || !['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
     e.preventDefault();
-    el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const items = motion.order, len = items.length;
+    const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? len - 1 : (items.indexOf(n) + len + delta) % len;
+    motion.focus(items[next]);
+  }
+  const listeners = {
+    pointerdown: down, pointermove: move, pointerup: end, pointercancel: end, lostpointercapture: end,
+    pointerleave: () => { if (!pointers.size) highlight(null, true); },
+    focusin: focus, focusout: () => highlight(null, false), keydown: key, wheel,
+    click(e) { if (e.target.dataset.node && !e.detail) actions.pick(e.target.dataset.node); },
   };
-  const listeners = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up], ['pointerover', light], ['focusin', light], ['pointerout', dim], ['focusout', dim], ['keydown', key]];
-  for (const [name, fn] of listeners) root.addEventListener(name, fn);
-  root.addEventListener('click', swallow, true);
-  root.addEventListener('wheel', wheel, { passive: false });
+  for (const [key, fn] of Object.entries(listeners)) surface.addEventListener(key, fn, { passive: false });
+  return () => {
+    for (const [key, fn] of Object.entries(listeners)) surface.removeEventListener(key, fn);
+  };
+}
+
+export function attachGraph(root, s, actions) {
+  let surface, motion, detach;
+  function dispose() {
+    detach?.(); motion?.dispose();
+    detach = motion = surface = null;
+  }
+  function sync() {
+    const next = root.querySelector('.prb-surface');
+    if (surface !== next) {
+      dispose();
+      if (!next) return;
+      surface = next;
+      motion = createMotion(surface, s, actions.move);
+      detach = gestures(surface, motion, actions);
+    }
+    motion?.sync();
+  }
   return {
-    sync: () => motion.sync(),
-    dispose() {
-      motion.dispose();
-      for (const [name, fn] of listeners) root.removeEventListener(name, fn);
-      root.removeEventListener('click', swallow, true);
-      root.removeEventListener('wheel', wheel, { passive: false });
-    },
+    sync, dispose, scale: factor => motion?.scale(factor),
+    fit: () => motion?.fit(), reset: () => motion?.sync(true), paint: () => motion?.schedule(),
+    node: id => motion?.node(id), get nodes() { return motion?.order || []; },
+    reveal: id => motion?.reveal(motion.node(id)),
   };
 }

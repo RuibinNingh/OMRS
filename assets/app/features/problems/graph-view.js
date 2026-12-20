@@ -1,54 +1,58 @@
-/** 关系图中每条线只连接一个问题和一道题。 */
+/** 画布独立更新。控件、图例和错误可以单独刷新，不触发布局。 */
 import { html, raw } from '../../core/html.js';
 import { icon } from '../../ui/icon.js';
-import { layout } from './graph-layout.js';
-
-const at = v => Math.round(v * 10) / 10;
-const short = (text, n = 9) => [...(text || '未命名')].length > n ? `${[...text].slice(0, n).join('')}…` : (text || '未命名');
-const placements = new WeakMap();
-export function graphLayout(data) {
-  if (!placements.has(data)) placements.set(data, { ...data, ...layout(data.problems, data.questions, data.links) });
-  return placements.get(data);
-}
-export const transformOf = z => `translate(${z.x} ${z.y}) scale(${z.k})`;
+import { visibleGraph } from './graph-model.js';
 
 function counts(data) {
   return html`<div class="prb-counts">
     <span>问题 ${data.problems.length}</span><span>题目 ${data.questions.length}</span><span>共享题 ${data.questions.filter(q => q.problem_count > 1).length}</span>
     ${data.truncated ? html`<small>当前展示最近 ${data.problems.length} 个问题，共 ${data.total} 个</small>` : ''}</div>`;
 }
-function stage(s, g) {
-  const b = g.bounds;
-  return html`<div class="prb-graph-stage" data-prb-stage>
-    ${counts(g)}
-    <button class="ui-btn ui-btn--icon prb-graph-settings" data-prb="refresh" aria-label="刷新图谱">${icon('refresh')}</button>
-    <svg class="prb-graph-svg" viewBox="${b.x} ${b.y} ${b.w} ${b.h}" preserveAspectRatio="xMidYMid meet" role="group" aria-label="问题与关联题目关系图">
-      <g data-prb-viewport transform="${transformOf(s.zoom)}">
-        <g class="prb-edges">${g.links.map(([p, q]) => { const a = g.nodes.get(p), c = g.nodes.get(q); return html`<line data-key="e-${p}-${q}" data-a="${p}" data-b="${q}" x1="${at(a.x)}" y1="${at(a.y)}" x2="${at(c.x)}" y2="${at(c.y)}"></line>`; })}</g>
-        <g class="prb-qnodes">${g.questions.map(q => { const n = g.nodes.get(q.question_id), state = !q.available ? 'off' : q.problem_count > 1 ? 'shared' : 'solo'; return html`
-          <g class="prb-qn" data-key="q-${q.question_id}" data-node="${q.question_id}" data-state="${state}" ${raw(q.available ? `data-prb="graphQuestion" data-id="${q.question_id}" tabindex="0" role="button"` : '')} aria-label="题目 ${q.uid} · ${q.available ? q.problem_count > 1 ? '共享题' : '题目' : '已归档或不可用'}" transform="translate(${at(n.x)} ${at(n.y)})">
-            <circle class="prb-hit" r="${n.r + 8}"></circle><circle class="prb-qdot" r="${n.r}"></circle><text class="prb-qlabel" y="${-n.r - 4}" text-anchor="middle">${q.uid}</text><title>${q.uid}</title></g>`; })}</g>
-        <g class="prb-pnodes">${g.problems.map(p => { const n = g.nodes.get(p.id); return html`
-          <g class="prb-pn ${s.detail?.id === p.id ? 'is-selected' : ''}" data-key="p-${p.id}" data-node="${p.id}" data-prb="open" data-id="${p.id}" tabindex="0" role="button" aria-label="${p.title} · ${p.question_count} 道关联题" transform="translate(${at(n.x)} ${at(n.y)})">
-            <circle r="${n.r}"></circle>
-            <text class="prb-plabel" y="${n.r + 14}" text-anchor="middle">${short(p.title)}</text><title>${p.title}</title></g>`; })}</g>
-      </g>
-    </svg>
-    <div class="prb-zoom" role="group" aria-label="缩放图谱">
-      <button class="ui-btn ui-btn--icon" data-prb="zoomIn" aria-label="放大">${icon('plus')}</button>
-      <button class="ui-btn ui-btn--icon" data-prb="zoomOut" aria-label="缩小">${icon('minus')}</button>
-      <button class="ui-btn ui-btn--icon" data-prb="zoomFit" aria-label="复位视图">${icon('target')}</button>
-    </div></div>`;
+export function tool(action, glyph, label, text = '') {
+  return html`<button class="ui-btn ui-btn--ghost ${text ? '' : 'ui-btn--icon'}" data-prb="${action}" aria-label="${label}" title="${label}">${icon(glyph)}${text}</button>`;
+}
+function menu(s) {
+  const check = (key, label) => html`<label>${label}<input type="checkbox" data-graph-pref="${key}" ${raw(s.prefs[key] ? 'checked' : '')}></label>`;
+  const range = (key, label) => html`<label>${label}<input type="range" min="0.6" max="1.8" step="0.1" value="${s.prefs[key]}" data-graph-pref="${key}"></label>`;
+  if (s.menu === 'settings') return html`<section class="prb-graph-menu" data-key="settings" aria-label="图谱设置">
+    <header><strong>图谱设置</strong>${tool('settings', 'x', '关闭设置')}</header>
+    ${check('numbers', '显示题号')}${check('shared', '仅看共享题')}${check('pin', '拖后固定')}
+    ${range('size', '节点大小')}${range('line', '连线粗细')}
+    <footer>${tool('refresh', 'refresh', '刷新图谱', '刷新图谱')}</footer>
+  </section>`;
+  if (s.menu === 'help') return html`<section class="prb-graph-menu is-help" data-key="help" aria-label="操作说明">
+    <header><strong>操作说明</strong>${tool('help', 'x', '关闭说明')}</header>
+    <p>拖动空白处平移，滚轮或双指缩放。按住节点拖动，邻居会跟随。</p>
+    <p>空心圆表示共享题，虚线圆表示题目已归档或无法读取。</p>
+    <p>按 / 搜索，方向键切换节点，回车打开，Esc 关闭。</p>
+  </section>`;
+  return '';
+}
+function stage(s, data) {
+  return html`<div class="prb-graph-stage" data-key="stage" data-prb-stage>
+    <div class="prb-surface" data-key="surface" data-morph="skip" role="group" aria-label="问题与题目关联图">
+      <canvas aria-hidden="true"></canvas>
+      <div class="prb-labels" role="group" aria-label="图谱节点，使用方向键切换，回车打开"></div>
+      <span class="prb-placing" role="status">正在排列节点…</span>
+    </div>
+    ${counts(data)}
+    <div class="prb-graph-settings">
+      <button class="ui-btn" data-prb="local" aria-pressed="${data.center || s.choosing ? 'true' : 'false'}" title="${data.center || s.choosing ? '返回全图' : '查看局部图'}">${icon(data.center ? 'graph' : 'target')}${data.center || s.choosing ? '全图' : '局部'}</button>
+      <button class="ui-btn ui-btn--icon" data-prb="settings" aria-expanded="${s.menu === 'settings' ? 'true' : 'false'}" title="图谱设置" aria-label="图谱设置">${icon('sliders')}</button>
+    </div>
+    ${s.choosing ? html`<div class="prb-hint">选择一个节点查看局部图</div>` : ''}
+    <div data-key="zoom" class="prb-zoom" role="group" aria-label="缩放图谱">
+      ${tool('zoomOut', 'minus', '缩小')}<output data-key="scale" data-morph="skip" aria-label="缩放比例">100%</output>${tool('zoomIn', 'plus', '放大')}
+      ${tool('zoomFit', 'target', '适应画布')}
+    </div>
+    <div class="prb-bottom-tools">${tool('resetLayout', 'undo', '恢复自动布局')}${tool('help', 'help-circle', '操作说明')}</div>
+    ${menu(s)}
+  </div>`;
 }
 export function graphView(s, empty) {
   const data = s.graph;
-  const g = data ? graphLayout(data) : null;
-  let body;
-  if (!data) body = s.graphError ? '' : html`<div class="prb-empty" role="status">正在读取图谱…</div>`;
-  else if (!data.problems.length) body = empty(s);
-  else body = stage(s, g);
-  return html`<section class="prb-list prb-graph" aria-label="问题图谱" aria-busy="${s.graphLoading ? 'true' : 'false'}">
-    ${s.graphError ? html`<div class="prb-error" role="alert">${icon('alert-circle')}<span>图谱读取失败${data ? '，保留上次结果' : ''}：${s.graphError}</span><button class="ui-btn ui-btn--sm" data-prb="refresh">重试</button></div>` : ''}
-    ${body}
+  return html`<section class="prb-list prb-graph" data-key="graph" aria-label="问题图谱" aria-busy="${s.graphLoading ? 'true' : 'false'}">
+    ${s.graphError ? html`<div class="prb-error" role="alert">${icon('alert-circle')}<span>图谱读取失败${data ? '，保留上次结果' : ''}：${s.graphError}</span><button class="ui-btn ui-btn--sm" data-prb="retryGraph">重试</button></div>` : ''}
+    ${!data ? s.graphError ? '' : html`<div class="prb-empty" role="status">正在读取图谱…</div>` : data.problems.length ? stage(s, visibleGraph(data, s.prefs.shared)) : empty(s)}
   </section>`;
 }

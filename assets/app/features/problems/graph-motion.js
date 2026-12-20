@@ -1,95 +1,186 @@
-/** 问题图谱动效：新图谱由中心绽放、拖拽节点时相邻节点弹性跟随、松手后节点钉在放下处；逐帧只改节点 transform 与连线端点，不触发整页重绘。 */
-import { simulation, advance, focus, bloomStart, bloomAt, DRAG_ALPHA } from './graph-layout.js';
+/** 每个工作台拥有自己的布局任务、坐标和动画时钟。空闲时不持有帧回调。 */
+import { layoutSteps, simulation, focus, advance, bloomStart, bloomAt, boundsOf, DRAG_ALPHA } from './graph-layout.js';
+import { adjacent, FIT, visibleGraph, zoomAt } from './graph-model.js';
+import { createRenderer } from './graph-render.js';
 
-const BLOOM_MS = 900, BLOOM_LIMIT = 600;
-const round = v => Math.round(v * 10) / 10;
-const prefersStill = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+function arrange(data, done) {
+  const problems = data.problems.map(({ id }) => ({ id }));
+  const questions = data.questions.map(({ question_id }) => ({ question_id }));
+  const { links } = data;
+  let worker, frame, stopped = false;
+  function fallback() {
+    if (stopped || frame) return;
+    worker?.terminate();
+    const start = performance.now(), iterator = layoutSteps(problems, questions, links);
+    const slice = () => {
+      const until = performance.now() + 6;
+      do {
+        const part = iterator.next();
+        if (part.done) { done(part.value, performance.now() - start, 'frame'); return; }
+      } while (performance.now() < until);
+      frame = requestAnimationFrame(slice);
+    };
+    frame = requestAnimationFrame(slice);
+  }
+  try {
+    worker = new Worker(new URL('./graph-worker.js', import.meta.url), { type: 'module' });
+    worker.onmessage = e => {
+      worker.terminate();
+      if (!stopped && !frame) done(e.data.result, e.data.duration, 'worker');
+    };
+    worker.onerror = e => { e.preventDefault(); fallback(); };
+    worker.postMessage({ problems, questions, links });
+  } catch { fallback(); }
+  return () => { stopped = true; worker?.terminate(); cancelAnimationFrame(frame); };
+}
 
-/** current() 返回当前图谱布局（graphLayout 的缓存值）或 null；每次重绘后调用 sync()。 */
-export function createMotion(root, current) {
-  let g = null, sim = null, refs = null, raf = 0, bloom = 0, held = null;
-  const collect = () => {
-    const svg = root.querySelector('.prb-graph-svg');
-    if (!svg || !sim) return null;
-    const nodes = [], lines = [];
-    for (const el of svg.querySelectorAll('[data-node]')) { const n = sim.byId.get(el.dataset.node); if (n) nodes.push([el, n]); }
-    for (const el of svg.querySelectorAll('line[data-a]')) {
-      const a = sim.byId.get(el.dataset.a), b = sim.byId.get(el.dataset.b);
-      if (a && b) lines.push([el, a, b]);
+function scene(data, placed) {
+  const sim = simulation(placed.nodes, data.links);
+  sim.adjacency = adjacent(data.links);
+  for (const item of [...data.problems, ...data.questions]) {
+    const n = sim.byId.get(item.id || item.question_id);
+    n.text = item.title || item.uid || n.id;
+    n.degree = item.question_count ?? item.problem_count ?? 0;
+    n.off = item.question_id && !item.available;
+  }
+  return sim;
+}
+function unchanged(saved, data) {
+  if (!saved || saved.nodes.size !== data.problems.length + data.questions.length) return false;
+  return data.problems.every(p => saved.nodes.has(p.id)) && data.questions.every(q => saved.nodes.has(q.question_id));
+}
+
+export function createMotion(surface, s, onMove) {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const output = surface.parentElement.querySelector('.prb-zoom output');
+  let source, scope, shared, sim, painter, bounds, restore, cancel, frame, opening, held, hoverId, selection;
+  let zoom = { ...FIT }, target = null, transform = { sx: 1, sy: 1 }, disposed = false;
+  const schedule = () => { if (!frame && !disposed) frame = requestAnimationFrame(draw); };
+  function draw(now) {
+    frame = null;
+    if (!sim) return;
+    let moving = false;
+    if (opening) {
+      moving = bloomAt(sim, reduced.matches ? 1 : Math.min(1, (now - opening) / 530));
+      if (!moving) opening = null;
+    } else if (sim.alpha && !reduced.matches) {
+      moving = advance(sim);
+      if (!moving) sim.alpha = 0;
     }
-    return { svg, nodes, lines };
-  };
-  const draw = () => {
-    if (!refs) return;
-    for (const [el, n] of refs.nodes) el.setAttribute('transform', `translate(${round(n.x)} ${round(n.y)})`);
-    for (const [el, a, b] of refs.lines) {
-      el.setAttribute('x1', round(a.x)); el.setAttribute('y1', round(a.y));
-      el.setAttribute('x2', round(b.x)); el.setAttribute('y2', round(b.y));
+    if (target) {
+      const finish = reduced.matches || Math.abs(target.k - zoom.k) < 0.001;
+      for (const k of ['x', 'y', 'k']) zoom[k] += (target[k] - zoom[k]) * (finish ? 1 : 0.32);
+      if (finish) target = null;
+      else moving = true;
     }
-  };
-  const mark = () => {
-    if (!refs) return;
-    refs.svg.setAttribute('data-sim', raf ? 'running' : 'idle');
-    refs.svg.classList.toggle('is-dragging', Boolean(held));
-    for (const [el, n] of refs.nodes) el.classList.toggle('is-held', n === held);
-  };
-  const stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; };
-  const frame = now => {
-    raf = 0;
-    if (!sim || !refs?.svg.isConnected) return;
-    let more;
-    if (bloom) { more = bloomAt(sim, (now - bloom) / BLOOM_MS); if (!more) bloom = 0; } else more = advance(sim);
-    draw();
-    if (more) raf = requestAnimationFrame(frame);
-    else { sim.alpha = 0; focus(sim, held); }
-    mark();
-  };
-  const run = () => { if (!raf) raf = requestAnimationFrame(frame); mark(); };
-  const finishBloom = () => { if (bloom) { bloomAt(sim, 1); bloom = 0; } };
-
+    const current = held?.id || hoverId || (sim.byId.has(selection) ? selection : scope);
+    transform = painter.draw(bounds, zoom, s.prefs, current, moving);
+    const percent = Math.round(zoom.k * 100) + '%';
+    if (output.textContent !== percent) output.textContent = percent;
+    surface.dataset.sim = moving ? 'running' : 'idle';
+    onMove?.();
+    if (moving) schedule();
+  }
+  function finishOpening() {
+    if (opening) { bloomAt(sim, 1); opening = null; schedule(); }
+  }
+  function snapshot() {
+    if (!sim) return null;
+    finishOpening();
+    const nodes = new Map(sim.nodes.map(n => [n.id, { x: n.x, y: n.y, r: n.r, kind: n.kind, pinned: n.fx != null }]));
+    return { nodes, bounds, zoom: { ...zoom } };
+  }
+  function install(data, placed, animate) {
+    sim = scene(data, placed);
+    for (const n of sim.nodes) if (n.pinned) { n.fx = n.x; n.fy = n.y; }
+    bounds = placed.bounds;
+    painter = createRenderer(surface, sim);
+    if (animate && !reduced.matches && sim.nodes.length <= 600) {
+      bloomStart(sim, { x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h / 2 }, 0.68);
+      opening = performance.now();
+    }
+    schedule();
+  }
+  function sync(force = false) {
+    const selected = s.selection || s.detail?.id;
+    if (selection !== selected) { selection = selected; schedule(); }
+    if (!force && source === s.graph && shared === s.prefs.shared) return;
+    cancel?.();
+    const last = snapshot(), data = visibleGraph(s.graph, s.prefs.shared);
+    const nextScope = data.center || '';
+    if (!scope && nextScope) restore = last;
+    const saved = force ? null : scope === nextScope ? last : !nextScope ? restore : null;
+    shared = s.prefs.shared; source = s.graph; scope = nextScope;
+    if (!scope) restore = null;
+    sim = painter = opening = held = hoverId = target = null;
+    if (unchanged(saved, data)) {
+      zoom = saved.zoom;
+      install(data, saved, false);
+      return;
+    }
+    zoom = { ...FIT };
+    surface.dataset.sim = 'placing';
+    surface.querySelector('.prb-labels').replaceChildren();
+    cancel = arrange(data, (placed, duration, method) => {
+      surface.dataset.layout = method;
+      surface.dataset.duration = String(Math.round(duration));
+      install(data, placed, true);
+    });
+  }
+  function start(node) {
+    finishOpening(); target = null;
+    held = node;
+    focus(sim, held);
+    if (!reduced.matches) { sim.alphaTarget = DRAG_ALPHA; sim.alpha = DRAG_ALPHA; }
+    schedule();
+  }
+  function drag(x, y) {
+    if (!held) return;
+    held.x = held.fx = (x - transform.x) / transform.sx;
+    held.y = held.fy = (y - transform.y) / transform.sy;
+    schedule();
+  }
+  function end() {
+    if (!held) return;
+    if (!s.prefs.pin) held.fx = held.fy = null;
+    sim.alphaTarget = 0;
+    held = null; schedule();
+  }
+  function pan(x, y) {
+    target = null; zoom.x += x; zoom.y += y; schedule();
+  }
+  function scale(factor, x = surface.clientWidth / 2, y = surface.clientHeight / 2, smooth = true) {
+    const z = zoomAt(target || zoom, factor, x - surface.clientWidth / 2, y - surface.clientHeight / 2);
+    if (smooth && !reduced.matches && sim) target = z;
+    else { zoom = z; target = null; }
+    if (!sim) output.textContent = Math.round(zoom.k * 100) + '%';
+    schedule();
+  }
+  function fit() {
+    finishOpening();
+    if (sim) bounds = boundsOf(sim.nodes);
+    zoom = { ...FIT }; target = null; schedule();
+  }
+  function reveal(n) {
+    if (n && (n.sx < 26 || n.sy < 26 || n.sx > surface.clientWidth - 26 || n.sy > surface.clientHeight - 26)) {
+      pan(surface.clientWidth / 2 - n.sx, surface.clientHeight / 2 - n.sy);
+    }
+  }
+  const resize = new ResizeObserver(() => { painter?.resize(); schedule(); });
+  const theme = new MutationObserver(() => { painter?.theme(); schedule(); });
+  resize.observe(surface);
+  theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  const motionChange = () => { if (sim && reduced.matches) sim.alpha = 0; schedule(); };
+  reduced.addEventListener('change', motionChange);
   return {
-    /** 布局换了：节点集合不变就沿用当前位置与钉住状态（保住拖拽结果），否则从中心绽放。 */
-    sync() {
-      const next = current();
-      if (next !== g) {
-        const prev = sim;
-        stop(); held = null; bloom = 0; g = next;
-        sim = next ? simulation(next.nodes, next.links) : null;
-        const same = prev && sim && prev.nodes.length === sim.nodes.length && sim.nodes.every(n => prev.byId.has(n.id));
-        if (same) for (const n of sim.nodes) { const old = prev.byId.get(n.id); Object.assign(n, { x: old.x, y: old.y, fx: old.fx, fy: old.fy }); }
-        refs = collect();
-        if (sim && !same && sim.nodes.length && sim.nodes.length <= BLOOM_LIMIT && !prefersStill()) {
-          const b = next.bounds;
-          bloomStart(sim, { x: b.x + b.w / 2, y: b.y + b.h / 2 });
-          bloom = performance.now();
-          draw(); run();
-          return;
-        }
-      } else refs = collect();
-      draw(); mark();
+    sync, start, drag, end, pan, scale, fit, reveal, schedule,
+    hit: (x, y, touch) => painter?.hit(x, y, touch),
+    hover(id) { if (id !== hoverId) { hoverId = id; schedule(); } },
+    get order() { return painter?.order || []; },
+    node: id => sim?.byId.get(id), focus: n => painter?.focus(n),
+    dispose() {
+      disposed = true; cancel?.(); cancelAnimationFrame(frame); resize.disconnect(); theme.disconnect();
+      reduced.removeEventListener('change', motionChange);
     },
-    /** 拖拽开始：钉住节点并升温；减少动效时只移动被拖的节点。 */
-    grab(id) {
-      const n = sim?.byId.get(id);
-      if (!n) return null;
-      finishBloom();
-      held = n; n.fx = n.x; n.fy = n.y;
-      focus(sim, n);
-      if (!prefersStill()) { sim.alphaTarget = DRAG_ALPHA; sim.alpha = Math.max(sim.alpha, 0.1); run(); } else mark();
-      return { x: n.x, y: n.y };
-    },
-    drag(x, y) {
-      if (!held) return;
-      held.fx = x; held.fy = y;
-      if (prefersStill()) { held.x = x; held.y = y; draw(); } else run();
-    },
-    /** 松手：节点留在放下的位置（保持钉住，之后仍可再拖），相邻节点继续弹性收拢直到冷却。 */
-    release() {
-      if (!held) return;
-      held = null;
-      if (sim) { sim.alphaTarget = 0; if (!raf) focus(sim, null); }
-      mark();
-    },
-    dispose() { stop(); g = sim = refs = held = null; },
   };
 }

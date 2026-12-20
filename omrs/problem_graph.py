@@ -45,18 +45,39 @@ def _network(db, query):
     return values, by_problem, snapshots, degree
 
 
-def read(vault, limit, query=''):
+def _local(values, by_problem, center, depth):
+    if depth not in (1, 2):
+        raise ValueError('局部层数须为 1 或 2')
+    if any(v['id'] == center for v in values):
+        qids = set(by_problem[center])
+        problem_ids = {center}
+        if depth == 2:
+            problem_ids.update(pid for pid, links in by_problem.items() if qids.intersection(links))
+    else:
+        qids = {center}
+        problem_ids = {pid for pid, links in by_problem.items() if center in links}
+        if not problem_ids:
+            raise ValueError('该节点已不在图谱中，请刷新全图')
+        if depth == 2:
+            qids.update(q for pid in problem_ids for q in by_problem[pid])
+    return [v for v in values if v['id'] in problem_ids], qids
+
+
+def read(vault, limit, query='', center='', depth=2):
     with problem_store.connect(vault) as db:
-        values, by_problem, snapshots, degree = _network(db, query)
-    if query:
+        values, by_problem, snapshots, degree = _network(db, '' if center else query)
+    if query and not center:
         values = [v for v in values if query.casefold() in (v['title'] + ' ' + v['description_md']).casefold()]
-    total = len(values)
-    values = values[:limit]
+    total, selected = len(values), None
+    if center:
+        values, selected = _local(values, by_problem, center, depth)
+    else:
+        values = values[:limit]
     links = []
     for v in values:
         v.pop('description_md')
         v['question_count'] = len(by_problem[v['id']])
-        links.extend([v['id'], q] for q in by_problem[v['id']])
+        links.extend([v['id'], q] for q in by_problem[v['id']] if selected is None or q in selected)
     ids = list(dict.fromkeys(q for _, q in links))
     return {'problems': values, 'questions': _questions(vault, ids, snapshots, degree),
-            'links': links, 'total': total, 'truncated': total > len(values)}
+            'links': links, 'total': total, 'truncated': not center and total > len(values), 'center': center, 'depth': depth if center else 0}

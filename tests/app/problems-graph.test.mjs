@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { layout, simulation, advance, focus, bloomStart, bloomAt, DRAG_ALPHA } from '../../assets/app/features/problems/graph-layout.js';
-import { zoomAt, neighbors, ZOOM_MAX } from '../../assets/app/features/problems/graph-control.js';
+import { layout, layoutSteps, simulation, advance, focus, bloomStart, bloomAt, DRAG_ALPHA } from '../../assets/app/features/problems/graph-layout.js';
+import { zoomAt, adjacent, ZOOM_MAX, preferences, visibleGraph } from '../../assets/app/features/problems/graph-model.js';
+import { shorten } from '../../assets/app/features/problems/graph-labels.js';
 
 const { graphView } = await import('../../assets/app/features/problems/graph-view.js');
 const { createWorkspace } = await import('../../assets/app/features/problems/store.js');
@@ -66,7 +67,7 @@ test('绽放从中心收拢处出发，结束时精确落回布局位置', () =>
 });
 
 test('选中共享题时只高亮直接相邻的问题', () => {
-  assert.deepEqual([...neighbors([['A', 'q1'], ['A', 'q2'], ['B', 'q2']], 'q2')].sort(), ['A', 'B', 'q2']);
+  assert.deepEqual([...adjacent([['A', 'q1'], ['A', 'q2'], ['B', 'q2']]).get('q2')].sort(), ['A', 'B']);
 });
 
 test('缩放以给定点为中心并限制范围', () => {
@@ -75,15 +76,26 @@ test('缩放以给定点为中心并限制范围', () => {
   assert.equal(zoomAt({ x: 0, y: 0, k: 3 }, 10, 0, 0).k, ZOOM_MAX);
 });
 
-test('图谱视图只画问题—题目边，标明不可用的题目，不展示进度', () => {
-  const s = { ...sample(), graph: sample(), hidden: new Set(), zoom: { x: 0, y: 0, k: 1 }, query: '', busy: false, graphLoading: false, graphError: '', detail: null };
+test('画布独立于控件，标明显示范围，不展示进度', () => {
+  const s = { graph: { ...sample(), total: 600, truncated: true }, prefs: preferences(), busy: false, graphLoading: false };
   const out = String(graphView(s, () => ''));
-  const edges = [...out.matchAll(/<line data-key="e-([^"]+)-(OP-\d+)"/g)];
-  assert.equal(edges.length, s.graph.links.length);
-  assert.ok(edges.every(([, p]) => p.startsWith('PRB-')));
-  assert.match(out, /data-state="off"/);
+  assert.match(out, /<canvas/);
+  assert.match(out, /data-morph="skip"/);
+  assert.match(out, /共 600 个/);
   assert.match(out, /共享题/);
   assert.doesNotMatch(out, /击杀|处理中|重要程度|疑似解决|data-tone/);
+});
+
+test('局部图只看共享题时保留独立问题和普通中心', () => {
+  const data = { ...sample(), center: 'OP-100' };
+  data.questions[3].problem_count = 2;
+  const g = visibleGraph(data, true);
+  assert.deepEqual(g.questions.map(q => q.question_id), ['OP-100', 'OP-103']);
+  assert.equal(g.problems.length, 12);
+  assert.equal(g.links.length, 3);
+  assert.equal(preferences({ line: 20, preview: '<>', pin: 'y' }).line, 1.8);
+  assert.equal(preferences({ preview: '<>' }).preview, 'side');
+  assert.equal(shorten('题😀长标题', 4, t => [...t].length), '题😀长…');
 });
 
 test('图谱请求按代次接收，失败保留上次图谱', async () => {
@@ -103,4 +115,13 @@ test('图谱请求按代次接收，失败保留上次图谱', async () => {
   await third;
   assert.equal(m.s.graph.problems[0].id, 'new');
   assert.equal(m.s.graphError, '网络中断');
+});
+
+test('分帧回退和 Worker 的计算结果完全相同', () => {
+  const { problems, questions, links } = sample();
+  const iterator = layoutSteps(problems, questions, links);
+  let slices = 0, part;
+  do { slices++; part = iterator.next(); } while (!part.done);
+  assert.ok(slices > 200);
+  assert.deepEqual(part.value, layout(problems, questions, links));
 });

@@ -5,7 +5,8 @@ import { read, upload } from '../../domain/problems.js';
 import { viewQ } from '../../domain/question/modal.js';
 import { view } from './view.js';
 import { createWorkspace } from './store.js';
-import { attachGraph, zoomAt, stageCenter, FIT } from './graph-control.js';
+import { setPreference } from './graph-model.js';
+import { attachGraph } from './graph-control.js';
 import { confirm, prompt } from '../../ui/dialog.js';
 
 export const page = {
@@ -27,17 +28,31 @@ export const page = {
     }));
     const focus = () => root.querySelector('[data-prb-field="title"]')?.focus();
     const reload = () => { clearTimeout(timer); return s.mode === 'graph' ? model.loadGraph() : model.load(); };
-    const zoom = (factor) => { const c = stageCenter(root); s.zoom = factor ? zoomAt(s.zoom, factor, c.x, c.y) : { ...FIT }; model.emit(); };
+    const localDepth = () => matchMedia('(max-width:760px)').matches ? 1 : 2;
+    function toggleMenu(name) {
+      s.menu = s.menu === name ? '' : name;
+      model.emit();
+    }
+    async function pick(id) {
+      if (!await guard() || !alive) return;
+      s.menu = '';
+      if (s.choosing || s.graph.center) await model.loadGraph(id, localDepth());
+      const q = s.graph.questions.find(q => q.question_id === id);
+      s.selection = id;
+      if (!q) await model.open(id);
+      else if (q.available) viewQ(id, s.graph.questions.filter(item => item.available).map(item => item.question_id));
+      else model.notice('题目已归档或不可用。');
+    }
     async function setMode(mode) {
       if (mode === s.mode || !await guard() || !alive) return;
-      s.mode = mode; s.zoom = { ...FIT };
+      s.mode = mode; s.menu = ''; s.selection = ''; s.choosing = false;
       ctx?.router.replaceQuery?.(`view=${mode}`);
       model.close(); s.filter = ''; s.chosen.clear(); s.offset = 0;
       await reload();
     }
     const browse = async change => {
       if (!await guard() || !alive) return;
-      model.close(); change(); s.chosen.clear(); s.offset = 0; s.zoom = { ...FIT }; await reload();
+      model.close(); change(); s.chosen.clear(); s.offset = 0; await reload();
     };
     async function manage(operation, targets) {
       if (!targets.length || s.busy) return;
@@ -60,7 +75,7 @@ export const page = {
     const acts = {
       async new() { if (await guard() && alive) { model.create(); focus(); } },
       async open(el) { if (await guard() && alive) await model.open(el.dataset.id); },
-      async back() { if (await guard() && alive) { const id = s.detail?.id; model.close(); root.querySelector(`[data-prb="open"][data-id="${id}"]`)?.focus(); } },
+      async back() { if (await guard() && alive) { const id = s.detail?.id; s.selection = ''; model.close(); root.querySelector(`[data-prb="open"][data-id="${id}"]`)?.focus(); } },
       edit() { s.editing = !s.editing; model.emit(); if (s.editing) focus(); },
       async cancel() { if (await guard() && alive) { if (s.creating) model.close(); else { s.draft = { ...s.detail }; s.editing = false; model.emit(); } } },
       filter: el => browse(() => { s.filter = el.dataset.value; }),
@@ -106,10 +121,20 @@ export const page = {
         const res = await model.mutate('unlink_problem_questions', { id: p.id, expected_revision: p.revision, question_ids: [el.dataset.id] });
         if (res) { await model.open(p.id); await reload(); model.notice('已移除题目关联'); }
       },
-      zoomIn: () => zoom(1.25),
-      zoomOut: () => zoom(0.8),
-      zoomFit: () => zoom(0),
-      graphQuestion: el => viewQ(el.dataset.id, s.graph.questions.filter(q => q.available).map(q => q.question_id)),
+      zoomIn: () => graph.scale(1.25),
+      zoomOut: () => graph.scale(0.8),
+      zoomFit: () => graph.fit(),
+      settings: () => toggleMenu('settings'),
+      help: () => toggleMenu('help'),
+      resetLayout: () => graph.reset(),
+      retryGraph: () => model.loadGraph(s.retry?.center, s.retry?.depth),
+      local() {
+        s.menu = '';
+        if (s.graph.center) return model.loadGraph('');
+        const id = s.selection || s.detail?.id;
+        if (id && graph.node(id)) return model.loadGraph(id, localDepth());
+        s.choosing = !s.choosing; model.emit();
+      },
       question: el => viewQ(el.dataset.id, s.detail.questions.filter(q => q.available).map(q => q.question_id)),
     };
     const run = (fn, ...args) => Promise.resolve().then(() => fn(...args)).catch(message);
@@ -118,13 +143,15 @@ export const page = {
       if (el && !el.disabled && !s.busy && acts[el.dataset.prb]) run(acts[el.dataset.prb], el);
     };
     const input = e => {
+      const pref = e.target.dataset.graphPref;
+      if (pref && e.target.type === 'range') { setPreference(s, pref, Number(e.target.value)); graph.paint(); return; }
       const key = e.target.dataset.prbField;
       if (!key || e.isComposing) return;
       if (['title', 'description_md'].includes(key)) s.draft[key] = e.target.value;
       else s[key] = e.target.value;
       if (key === 'query') {
         clearTimeout(timer); s.offset = 0; s.chosen.clear(); if (s.mode === 'list') model.invalidateList();
-        timer = setTimeout(reload, 220);
+        timer = setTimeout(() => s.mode === 'graph' ? model.loadGraph('') : model.load(), 220);
       } else if (key === 'questionQuery') model.emit();
       else if (['title', 'description_md'].includes(key)) {
         const hint = root.querySelector('[data-prb-dirty]');
@@ -144,6 +171,10 @@ export const page = {
     }
     const change = async e => {
       const el = e.target;
+      if (el.dataset.graphPref) {
+        setPreference(s, el.dataset.graphPref, el.type === 'checkbox' ? el.checked : Number(el.value));
+        model.emit(); graph.paint(); return;
+      }
       if (el.name === 'prb-mode') { await setMode(el.value); return; }
       if (el.dataset.prbCheck) {
         const p = s.items.find(p => p.id === el.dataset.prbCheck);
@@ -174,11 +205,14 @@ export const page = {
     };
     const offKeys = registerKeys('problems', {
       '/': () => root.querySelector('[data-prb-field="query"]')?.focus(),
-      'escape': () => { if (!s.detail && !s.opening) return false; run(acts.back); },
+      'escape': () => { if (s.menu || s.choosing) { s.choosing = false; toggleMenu(''); return; } if (!s.detail && !s.opening) return false; run(acts.back); },
       'mod+enter': { inInput: true, handler: () => { if (!s.draft || s.detail?.deleted_at) return false; run(acts.save); } },
     });
     const offGuard = ctx?.router.setLeaveGuard(guard);
-    graph = attachGraph(root, s, { links: () => (s.graph ? s.graph.links : []) });
+    graph = attachGraph(root, s, {
+      pick: id => run(pick, id),
+      blank: () => { if (s.menu) toggleMenu(''); else run(acts.back); },
+    });
     const beforeUnload = e => { if (model.dirty()) { e.preventDefault(); e.returnValue = ''; } };
     const listeners = { click, input, change: e => run(change, e), paste: e => run(paste, e), dragover, drop: e => run(drop, e), compositionend: input };
     for (const [name, fn] of Object.entries(listeners)) root.addEventListener(name, fn);

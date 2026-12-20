@@ -1,13 +1,16 @@
 /** 问题工作台状态：分页、请求代次、编辑草稿与幂等写入。 */
 import { read, write, requestId } from '../../domain/problems.js';
 
+import { loadPreferences } from './graph-model.js';
+
 export function createWorkspace(paint, api = { read, write }) {
   const s = {
     items: [], total: 0, counts: {}, offset: 0, limit: 25, query: '', filter: '', sort: 'updated_desc',
     chosen: new Map(), detail: null, draft: null, creating: false, editing: false,
     loading: false, opening: false, busy: false, uploading: 0, listError: '', detailError: '', message: '', error: false,
     picker: false, questions: [], selected: new Set(), questionQuery: '',
-    mode: 'graph', graph: null, graphLoading: false, graphError: '', zoom: { x: 0, y: 0, k: 1 },
+    mode: 'graph', graph: null, graphLoading: false, graphError: '', prefs: loadPreferences(),
+    menu: '', choosing: false, selection: '', retry: null,
   };
   let alive = true, listId = 0, detailId = 0, graphId = 0, request = null;
   const emit = () => { if (alive) paint(s); };
@@ -34,16 +37,17 @@ export function createWorkspace(paint, api = { read, write }) {
       if (alive && mine === listId) { s.loading = false; emit(); }
     }
   }
-  async function loadGraph() {
+  async function loadGraph(center = s.graph?.center || '', depth = s.graph?.depth || 2) {
     const mine = ++graphId;
     s.graphLoading = true; s.graphError = ''; emit();
-    const params = new URLSearchParams({ query: s.query, light: 1 });
+    const params = new URLSearchParams({ light: 1, ...(center ? { center, depth } : { query: s.query }) });
     try {
       const data = await api.read(`/api/problems/graph?${params}`);
       if (!alive || mine !== graphId) return;
-      s.graph = data;
+      s.graph = data; s.retry = null; s.choosing = false;
+      return data;
     } catch (e) {
-      if (alive && mine === graphId) s.graphError = e.message;
+      if (alive && mine === graphId) { s.graphError = e.message; s.retry = { center, depth }; }
     } finally {
       if (alive && mine === graphId) { s.graphLoading = false; emit(); }
     }

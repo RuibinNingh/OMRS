@@ -114,7 +114,7 @@ html[data-density="compact"] .prb-row-open { min-height:56px; }
   .prb-col-date { display:none; }
 }
 @media (max-width:760px) {
-  .prb-page { height:calc(100dvh - 100px); gap:var(--sp-3); }
+  .prb-page { height:calc(100dvh - var(--bottom-safe) - 88px); min-height:320px; gap:var(--sp-3); }
   .prb-page-head { padding-block:0; }
   .prb-page-head { gap:var(--sp-2); }
   .prb-page-head > .prb-search { order:3; flex-basis:100%; max-width:none; }

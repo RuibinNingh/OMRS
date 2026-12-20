@@ -211,11 +211,11 @@ GRAPH_LIMIT = 500
 
 
 @storage
-def graph(vault, query='', status='', *, light=False):
+def graph(vault, query='', status='', *, light=False, center='', depth=2):
     """图谱读模型：未删除问题（最多500个，最近更新优先）、关联题与问题—题目边；不分页、不建库。"""
     if light:
         from . import problem_graph
-        return problem_graph.read(vault, GRAPH_LIMIT, query)
+        return problem_graph.read(vault, GRAPH_LIMIT, query, center, depth)
     if status and status not in STATUSES:
         raise ValueError('状态筛选无效')
     with store.connect(vault) as db:

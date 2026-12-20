@@ -55,7 +55,9 @@ POST `/api/problems/write`接收`{action,data}`，常规action为create_problem�
 
 回收站问题拒绝内容、状态和材料修改及全新错因关联。既有错因的修订和明确引用旧记录的再次发生可保留原问题关联，不重开问题、不增加材料或问题revision。旧对象缺少deleted_at时视为正常问题，无须schema迁移。manage_problems不加入AI工具与审核白名单，agent／mcp来源调用明确拒绝。
 
-工作台使用 `GET /api/problems/graph?light=1`，`omrs/problem_graph.py` 在同一只读快照按更新时间倒序和稳定 ID 取最近 500 个有效问题。返回标题、版本、时间、完整关联数量、题目的题号、学科、分类和边，无历史成绩读取。`problem_count` 计入范围外的有效问题，`available` 表示题目投影存在且尚未归档，包含停用题。没有问题库时返回空图。普通读模型保持以下兼容口径。
+工作台使用 `GET /api/problems/graph?light=1`，`omrs/problem_graph.py` 在同一只读快照按更新时间倒序和稳定 ID 取最近 500 个有效问题。返回标题、版本、时间、完整关联数量、题目的题号、学科、分类和边，无历史成绩读取。`problem_count` 计入范围外的有效问题，`available` 表示题目投影存在且尚未归档，包含停用题。没有问题库时返回空图。局部读传 `center` 稳定身份和 `depth`（1 或 2，默认 2）。中心和关联边不受最近 500 个的限制，临近节点的关联数始终按全部有效关系计算。局部图只返回两端都在范围内的边，包含中心时 `truncated` 为 false。不存在的中心和不支持的层数返回参数错误。
+
+普通读模型保持以下兼容口径。
 
 GET `/api/problems/graph?query=&status=`返回图谱读模型：未删除问题（最近更新优先，最多500个，超出时truncated为true并给出total）、其关联题`{question_id,uid,killed,available}`与`[problem_id,question_id]`边；不分页、不含问题之间的边，status须为五状态之一或空，没有problems.db时返回空图且不建库。available表示计入进度（未归档、未停用）。
 

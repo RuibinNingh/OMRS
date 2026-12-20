@@ -68,14 +68,14 @@ def main():
 
                 def ready():
                     page.wait_for_function("document.querySelector('.prb-graph')?.getAttribute('aria-busy') === 'false'")
-                    page.wait_for_function("!document.querySelector('.prb-graph-svg[data-sim=\"running\"]')")
+                    page.wait_for_function("document.querySelector('.prb-surface')?.dataset.sim === 'idle'")
+                    page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
 
                 def pos(nid):
-                    return page.evaluate("""id => { const t = document.querySelector(`[data-node="${id}"]`).getAttribute('transform').match(/translate\\(([-\\d.]+) ([-\\d.]+)\\)/); return [Number(t[1]), Number(t[2])]; }""", nid)
-
-                def center(nid):
-                    box = page.locator(f'[data-node="{nid}"] circle').first.bounding_box()
+                    box = page.locator(f'[data-node="{nid}"]').bounding_box()
                     return box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+
+                center = pos
 
                 def far(p0, p1):
                     return ((p0[0] - p1[0]) ** 2 + (p0[1] - p1[1]) ** 2) ** 0.5
@@ -84,13 +84,17 @@ def main():
                     return page.locator(f'.prb-pn[data-node="{pid}"]')
 
                 def refresh():
-                    page.locator('[data-prb="refresh"]').first.click(); ready()
+                    page.locator('.prb-graph-settings [data-prb="settings"]').click()
+                    page.locator('[data-prb="refresh"]').click()
+                    page.locator('.prb-graph-settings [data-prb="settings"]').click()
+                    ready()
 
                 ready()
-                check('绽放结束后模拟停在空闲', page.locator('.prb-graph-svg').get_attribute('data-sim') == 'idle')
-                check('默认进入图谱', page.locator('.prb-graph-svg').is_visible() and page.locator('input[name="prb-mode"][value="graph"]').is_checked())
+                check('绽放结束后模拟停在空闲', page.locator('.prb-surface').get_attribute('data-sim') == 'idle')
+                check('默认进入图谱', page.locator('.prb-surface').is_visible() and page.locator('input[name="prb-mode"][value="graph"]').is_checked())
                 check('四个问题都是节点', page.locator('.prb-pn').count() == 4)
-                lines = page.eval_on_selector_all('.prb-edges line', 'ls => ls.map(l => [l.dataset.a, l.dataset.b])')
+                check('使用 Worker 和独立画布', page.locator('.prb-surface').get_attribute('data-layout') == 'worker' and page.locator('.prb-surface canvas').is_visible())
+                lines = page.request.get(base + '/api/problems/graph?light=1').json()['links']
                 check('只有问题—题目边，共6条', len(lines) == 6 and all(y.startswith('OP-') and not x.startswith('OP-') for x, y in lines), lines)
                 check('共享题同时连到两个问题', sum(1 for _, y in lines if y == q[2]) == 2)
                 check('不按学习或问题状态着色', page.locator('.prb-graph [data-tone]').count() == 0)
@@ -116,7 +120,8 @@ def main():
                 page.locator('input[name="prb-mode"][value="graph"]').check(force=True); ready()
 
                 page.mouse.move(*center(b['id']))
-                check('悬停高亮相邻节点', page.locator('.prb-graph-svg.is-focusing').count() == 1 and page.locator(f'.prb-qn.is-near[data-node="{q[3]}"]').count() == 1 and page.locator(f'.prb-qn.is-near[data-node="{q[0]}"]').count() == 0)
+                page.wait_for_selector(f'.prb-qn[data-emphasis="near"][data-node="{q[3]}"]')
+                check('悬停高亮相邻节点', page.locator(f'.prb-qn[data-emphasis="dim"][data-node="{q[0]}"]').count() == 1)
                 page.mouse.click(*center(b['id']))
                 page.locator('.prb-detail .prb-title h1').wait_for()
                 check('点问题节点打开详情', page.locator('.prb-detail .prb-title h1').inner_text() == '端点条件没检查')
@@ -138,36 +143,51 @@ def main():
                 page.locator('[data-prb="back"]:visible').first.click()
 
                 ready()
+                page.locator('.prb-graph-settings [data-prb="settings"]').click()
+                page.locator('[data-graph-pref="pin"]').check()
+                page.locator('.prb-graph-settings [data-prb="settings"]').click()
                 p_a, p_q0, p_d = pos(a['id']), pos(q[0]), pos(d['id'])
                 x, y = center(a['id'])
                 page.mouse.move(x, y); page.mouse.down()
                 page.mouse.move(x + 60, y + 10, steps=4)
-                running = page.evaluate("document.querySelector('.prb-graph-svg').dataset.sim")
-                held = page.locator('.prb-graph-svg.is-dragging .prb-pn.is-held').count()
+                running = page.evaluate("document.querySelector('.prb-surface').dataset.sim")
+                held = page.locator('.prb-surface.is-moving .prb-pn[data-emphasis="selected"]').count()
                 page.mouse.move(x + 140, y + 30, steps=8)
                 page.wait_for_timeout(400)
                 page.mouse.up(); ready()
-                scale = page.evaluate("document.querySelector('[data-prb-viewport]').getScreenCTM().a")
-                want = far((140, 30), (0, 0)) / scale
+                want = far((140, 30), (0, 0))
                 moved_a, moved_q0, moved_d = far(pos(a['id']), p_a), far(pos(q[0]), p_q0), far(pos(d['id']), p_d)
                 check('拖动问题节点：模拟运行且节点被抓住', running == 'running' and held == 1, (running, held))
                 check('松手后节点钉在放下处、独占关联题跟随', abs(moved_a - want) < 2 and moved_q0 > want * 0.4, (moved_a, want, moved_q0, moved_d))
-                check('拖拽结束不打开详情、不平移视图', page.locator('.prb-detail').count() == 0 and page.locator('[data-prb-viewport]').get_attribute('transform') == 'translate(0 0) scale(1)')
-                edge = page.evaluate("""([p, qid]) => { const l = document.querySelector(`line[data-a="${p}"][data-b="${qid}"]`); return [Number(l.getAttribute('x1')), Number(l.getAttribute('y1')), Number(l.getAttribute('x2')), Number(l.getAttribute('y2'))]; }""", [a['id'], q[0]])
-                check('连线端点随节点更新', far(edge[:2], pos(a['id'])) < 0.2 and far(edge[2:], pos(q[0])) < 0.2, edge)
+                check('拖拽结束不打开详情', page.locator('.prb-detail').count() == 0)
                 dragged = pos(a['id'])
                 refresh()
                 check('刷新数据后保留拖拽后的位置', far(pos(a['id']), dragged) < 0.2, (pos(a['id']), dragged))
                 page.screenshot(path=str(out / 'graph-dragged.png'))
 
-                zoom = lambda: page.locator('[data-prb-viewport]').get_attribute('transform')
+                zoom = lambda: page.locator('.prb-zoom output').inner_text()
                 page.locator('[data-prb="zoomIn"]').click()
-                check('放大改变视图变换', 'scale(1.25)' in zoom(), zoom())
-                box = page.locator('.prb-graph-svg').bounding_box()
-                page.mouse.move(box['x'] + 40, box['y'] + 40); page.mouse.down(); page.mouse.move(box['x'] + 140, box['y'] + 90, steps=5); page.mouse.up()
-                check('拖动平移且不误开详情', not zoom().startswith('translate(0 0)') and page.locator('.prb-detail').count() == 0, zoom())
-                page.locator('[data-prb="zoomFit"]').click()
-                check('复位视图', zoom() == 'translate(0 0) scale(1)', zoom())
+                page.wait_for_function("document.querySelector('.prb-zoom output').value === '125%'")
+                ready()
+                check('放大改变视图变换', zoom() == '125%', zoom())
+                origin = pos(b['id'])
+                box = page.locator('.prb-surface').bounding_box()
+                page.mouse.move(box['x'] + 40, box['y'] + 70); page.mouse.down(); page.mouse.move(box['x'] + 140, box['y'] + 120, steps=5); page.mouse.up()
+                ready()
+                check('拖动平移且不误开详情', far(pos(b['id']), origin) > 100 and page.locator('.prb-detail').count() == 0)
+                origin = pos(b['id'])
+                page.locator('[data-prb="local"]').click()
+                page.mouse.click(*pos(b['id']))
+                page.locator('.prb-detail h1').wait_for()
+                page.locator('[data-prb="back"]:visible').first.click()
+                ready()
+                check('两层局部图显示另一个问题', page.locator('.prb-pn').count() == 2 and page.locator('.prb-qn').count() == 2)
+                page.locator('[data-prb="local"]').click()
+                page.wait_for_function("document.querySelectorAll('.prb-pn').length === 4")
+                ready()
+                check('离开局部图恢复缩放和平移', zoom() == '125%' and far(pos(b['id']), origin) < 1, (zoom(), origin, pos(b['id'])))
+                page.locator('[data-prb="zoomFit"]').click(); ready()
+                check('复位视图', zoom() == '100%', zoom())
 
                 page.locator('[data-prb-field="query"]').fill('端点')
                 page.wait_for_function("document.querySelectorAll('.prb-pn').length === 1"); ready()
@@ -175,11 +195,11 @@ def main():
                 page.locator('[data-prb-field="query"]').fill(''); page.wait_for_function("document.querySelectorAll('.prb-pn').length === 4")
 
                 page.reload(wait_until='networkidle'); ready()
-                check('刷新后仍停留在图谱', page.locator('.prb-graph-svg').is_visible())
+                check('刷新后仍停留在图谱', page.locator('.prb-surface').is_visible())
 
                 page.emulate_media(reduced_motion='reduce')
                 page.reload(wait_until='networkidle'); ready()
-                check('减少动效时不绽放', page.locator('.prb-graph-svg').get_attribute('data-sim') == 'idle')
+                check('减少动效时不绽放', page.locator('.prb-surface').get_attribute('data-sim') == 'idle')
                 p_a, p_q0 = pos(a['id']), pos(q[0])
                 x, y = center(a['id'])
                 page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + 80, y, steps=6); page.mouse.up(); ready()
@@ -195,7 +215,26 @@ def main():
                         stage = page.locator('.prb-graph-stage').bounding_box()
                         check(f'{theme}/{width}图谱布局', not audit['page_overflow_x'] and audit['small_targets'] == 0 and stage and stage['height'] >= 260, {**audit, 'stage': stage})
                         page.screenshot(path=str(out / f'graph-{theme}-{width}.png'))
-                check('图谱操作不改变学习状态以外的问题事实', problems.get(vault, c['id'])['revision'] == 2)
+                page.add_init_script("window.Worker = undefined")
+                page.reload(wait_until='networkidle'); ready()
+                check('无 Worker 时分帧布局', page.locator('.prb-surface').get_attribute('data-layout') == 'frame')
+                page.locator('.prb-graph-settings [data-prb="settings"]').click()
+                check('重新打开保留拖后固定', page.locator('[data-graph-pref="pin"]').is_checked())
+                page.locator('[data-graph-pref="shared"]').check()
+                page.wait_for_function("document.querySelectorAll('.prb-qn').length === 1")
+                ready()
+                check('只看共享题不隐藏孤立问题', page.locator('.prb-pn').count() == 4)
+                page.locator('[data-graph-pref="shared"]').uncheck()
+                page.locator('.prb-graph-settings [data-prb="settings"]').click()
+                page.locator('[data-prb="resetLayout"]').click(); ready()
+                page.evaluate('''() => {
+                  const ctx = document.querySelector('.prb-surface canvas').getContext('2d'), original = ctx.clearRect;
+                  window.paints = 0;
+                  ctx.clearRect = function(...args) { window.paints++; original.apply(ctx, args); };
+                }''')
+                page.wait_for_timeout(180)
+                check('稳定后停止重绘', page.evaluate("window.paints") == 0)
+                check('图谱操作保留历史问题事实', problems.get(vault, c['id'])['revision'] == 2)
                 check('无浏览器脚本错误', not errors, errors)
                 context.close()
                 if not os.environ.get('OMRS_TEST_CDP_URL'): browser.close()

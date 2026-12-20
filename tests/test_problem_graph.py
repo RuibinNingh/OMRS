@@ -66,3 +66,22 @@ class ProblemGraphTests(unittest.TestCase):
         data = problems.graph(self.vault, light=True)
         self.assertEqual((data['total'], len(data['problems']), data['truncated']), (501, 500, True))
         self.assertEqual([p['id'] for p in data['problems']], [f'PRB-{i}' for i in range(500, 0, -1)])
+
+    def test_local_keeps_complete_counts_and_induced_edges(self):
+        q = self.questions()
+        a = self.write(title='甲', question_ids=q[:2])['problem']['id']
+        b = self.write(title='乙', question_ids=q[1:])['problem']['id']
+        isolated = self.write(title='孤立')['problem']['id']
+        local = problems.graph(self.vault, light=True, center=a)
+        self.assertEqual({p['id']: p['question_count'] for p in local['problems']}, {a: 2, b: 2})
+        self.assertEqual({tuple(e) for e in local['links']}, {(a, q[0]), (a, q[1]), (b, q[1])})
+        for center, depth, problems_count, question_count in (
+            (a, 1, 1, 2), (q[1], 1, 2, 1), (q[1], 2, 2, 3), (isolated, 2, 1, 0)
+        ):
+            data = problems.graph(self.vault, light=True, center=center, depth=depth)
+            self.assertEqual((len(data['problems']), len(data['questions'])), (problems_count, question_count))
+            self.assertFalse(data['truncated'])
+        with self.assertRaises(ValueError):
+            problems.graph(self.vault, light=True, center='missing')
+        with self.assertRaises(ValueError):
+            problems.graph(self.vault, light=True, center=a, depth=3)
