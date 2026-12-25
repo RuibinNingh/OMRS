@@ -1,5 +1,6 @@
 /** 工作台入口：装配共享服务并启动当前路由。 */
 import { connectReview, connectReviewPanel } from './domain/ai-review.js';
+import { installReviewNotice } from './domain/review-notice.js';
 import { lazyPage } from './core/lazy-page.js';
 import { toast } from './ui/toast.js';
 import { startShell, applyChrome } from './shell.js';
@@ -45,6 +46,7 @@ const pages = [
 ];
 const { router, bus } = startShell(window, pages);
 connectDrafts({ bus, router, document, window });
+installReviewNotice({ bus, router });
 connectReview({ bus, router, document, window });
 connectReviewPanel(ctx => {
   let panel, disposed = false;

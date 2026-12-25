@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
 sys.path.insert(0, str(ROOT / 'tests/e2e'))
+from e2e_navigation import edit_draft, select_review_item
 from browser_runtime import launch_chromium, open_app
 import drafts as support
 
@@ -42,6 +43,7 @@ def verify_columns(page, base, first, second, shots, check):
 
     page.set_viewport_size({'width': 1440, 'height': 1000})
     open_app(page, base, 'ai-review?draft=' + second['id'])
+    edit_draft(page, second['id'])
     page.locator('.drf-review-question .drf-md').wait_for()
     content_width(999)
     check('正文999px时题答上下排列', stacked())
@@ -105,7 +107,7 @@ def verify_columns(page, base, first, second, shots, check):
     open_app(page, base, 'ai-review?draft=' + first['id'])
     page.locator('canvas[data-draft-crop]').first.wait_for()
     check('保留原图后按剩余正文空间上下排列', stacked() and page.locator('.drf-entry-source').is_visible())
-    page.set_viewport_size({'width': 2560, 'height': 1440})
+    page.set_viewport_size({'width': 3000, 'height': 1440})
     check('带原图的超宽正文仍按自身空间并排', side_by_side() and page.locator('.drf-entry-source').is_visible())
     check('已入库只读配图不超栏宽且没有编辑操作', page.locator('canvas[data-draft-crop]').evaluate_all("nodes => nodes.length === 2 && nodes.every(el => el.getBoundingClientRect().right <= el.closest('.drf-section').getBoundingClientRect().right + 1)")
           and page.locator('[data-action="ai-review.draftEditBlock"]').count() == 0)
@@ -120,6 +122,7 @@ def verify_columns(page, base, first, second, shots, check):
     }"""
     page.evaluate(await_panel, second['id'])
     drawer = page.locator('.ast-review-panel[open]')
+    edit_draft(page, second['id'], drawer)
     drawer.locator('.drf-review-answer .katex-display').wait_for()
     drawer.evaluate("el => Promise.all(el.getAnimations({subtree: true}).map(animation => animation.finished))")
     check('超宽屏中的窄抽屉仍使用上下排列', stacked(drawer)
@@ -173,6 +176,7 @@ def main():
                         return support.api(base, '/api/drafts/item?id=' + first['id'])['draft']
 
                     def ready():
+                        edit_draft(page, first['id'])
                         page.wait_for_function("""() => {
                           const image = document.querySelector('#drf-stage-src');
                           return image?.complete && image.naturalWidth && document.querySelector('.drf-review-question');
@@ -196,19 +200,21 @@ def main():
                         content = page.locator('.drf-review-content').bounding_box()
                         source = page.locator('.drf-entry-source').bounding_box()
                         check('桌面正文与原图同时可见且左右排列', content['x'] + content['width'] <= source['x'])
-                        check('桌面草稿默认显示分组队列侧栏', page.locator('.arv-queue').is_visible()
-                              and page.locator('.arv-row').count() == 4 and not page.locator('#arv-entry-select').is_visible())
-                        page.locator('[data-action="ai-review.toggleRail"][data-arg="closed"]').click()
-                        check('收起侧栏后队列收进顶部选择器', page.locator('#arv-entry-select').is_visible()
-                              and not page.locator('.arv-queue').is_visible())
+                        check('页面没有常驻列表，右上角给出当前位置', not page.locator('.arv-queue').is_visible()
+                              and page.locator('[data-action="ai-review.toggleQueue"]').inner_text().strip().endswith('/ 4'))
+                        page.locator('[data-action="ai-review.toggleQueue"]').click()
+                        check('展开后列出全部四份草稿并标出当前项', page.locator('.arv-row:visible').count() == 4
+                              and page.locator('.arv-row[aria-current="true"]').get_attribute('data-arg') == first['id'])
+                        page.keyboard.press('Escape')
+                        check('Esc 收起全部请求', not page.locator('.arv-queue').is_visible())
                         check('未框图片显示明确占位并阻止入库', page.locator('.drf-image-pending').is_visible()
                               and page.locator('[data-action="ai-review.draftCommit"]').is_disabled())
                         page.locator('[data-action="ai-review.draftEditFields"]').click()
                         note = page.locator('[data-input="ai-review.draftField"][data-arg="note"]')
                         note.fill('并排工作台未保存保护')
-                        page.locator('#arv-entry-select').select_option(second['id'])
+                        select_review_item(page, second['id'])
                         page.get_by_role('button', name='留在当前', exact=True).click()
-                        page.wait_for_function("id => document.querySelector('#arv-entry-select')?.value === id", arg=first['id'])
+                        page.wait_for_function("id => document.querySelector('.drf-detail')?.dataset.draftId === id", arg=first['id'])
                         check('取消队列切换保留原目标与未保存输入', note.input_value() == '并排工作台未保存保护')
                         page.locator('[data-action="ai-review.draftEditFields"]').click()
                         page.locator(f'[data-action="ai-review.draftCanvasImage"][data-arg="{images[1]["sha256"]}"]').click()
@@ -255,7 +261,7 @@ def main():
                         page.evaluate("document.documentElement.dataset.theme = 'light'")
                         with page.expect_response('**/api/drafts/commit') as response:
                             page.locator('[data-action="ai-review.draftCommit"]').click()
-                        page.wait_for_function("id => { const label = document.querySelector('.drf-id'); return label && !label.textContent.includes(id); }", arg=first['id'])
+                        page.wait_for_function("id => { const now = document.querySelector('.drf-detail')?.dataset.draftId; return now && now !== id; }", arg=first['id'])
                         check('核对后实际入库并推进下一份', response.value.ok and current()['status'] == 'done')
                         open_app(page, base, 'ai-review?draft=' + first['id'])
                         ready()

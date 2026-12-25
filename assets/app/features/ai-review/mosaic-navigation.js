@@ -2,7 +2,7 @@
 import { createMosaicLoader, mosaicRows, pageSize } from './mosaic.js';
 import { batchBusy } from './batch.js';
 
-export function mosaicNavigation({ root, state: s, batch, guard, paint, alive, closeDetail, select, load, syncTarget }) {
+export function mosaicNavigation({ root, state: s, batch, guard, paint, alive, closeDetail, select, load, syncTarget, openNext = () => {} }) {
   const b = s.batch, sync = createMosaicLoader({ state: s, paint, alive });
   const scroll = () => root.querySelector('.arv-mosaic-scroll');
   const top = () => { if (matchMedia('(max-width: 1160px)').matches) window.scrollTo({ top: 0, behavior: 'instant' }); };
@@ -31,7 +31,10 @@ export function mosaicNavigation({ root, state: s, batch, guard, paint, alive, c
     b.explicit = false; b.focus = ''; b.previous = ''; b.labelPages.clear();
     batch.cancel(); syncTarget(); top();
     if (target) await select(target);
-    else root.querySelector('[data-action="ai-review.batchShow"]')?.focus({ preventScroll: true });
+    else {
+      paint(); await openNext();
+      root.querySelector('[data-action="ai-review.batchShow"]')?.focus({ preventScroll: true });
+    }
   }
   function focus(id) {
     if (!b.explicit || b.stage !== 'idle') return;

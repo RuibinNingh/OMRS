@@ -152,13 +152,13 @@ def main():
                         page = review_context.new_page()
                         page.on('pageerror', lambda error: errors.append(str(error)))
                         open_app(page, base, 'ai-review?operation='+proposed['operation_id'])
-                        page.wait_for_function("document.querySelectorAll('.arv-diagrams img').length === 2 && "
-                                               "[...document.querySelectorAll('.arv-diagrams img')].every(img => img.naturalWidth > 0)")
+                        page.wait_for_function("document.querySelectorAll('.arv-figure img').length === 2 && "
+                                               "[...document.querySelectorAll('.arv-figure img')].every(img => img.naturalWidth > 0)")
                         check(f'配图审核当前图与新图 {theme}/{width}px', path.read_bytes() == before
                               and not page.evaluate('document.documentElement.scrollWidth > innerWidth + 1'))
                         page.screenshot(path=str(shots/f'review-{theme}-{width}.png'), full_page=True)
                 page.locator('[data-action="ai-review.approve"]').click()
-                page.wait_for_function("document.querySelector('.arv-operation')?.textContent.includes('当前状态：已执行')")
+                page.wait_for_function("() => document.querySelector('#panel-ai-review')?.textContent.includes('都处理完了')")
                 check('实际批准后换引用并保留原附件', path.read_bytes() != before
                       and (Path(vault)/'错题'/'附件'/created['images'][0]).read_bytes() == diagram())
                 review_context.close()

@@ -24,7 +24,8 @@ import { reviewFilters, pendingDraftQueue } from './queue.js';
 import { createBatchReview, newBatchState, batchBusy } from './batch.js';
 import { mosaicActions, mosaicNavigation } from './mosaic-navigation.js';
 import { visualOrder } from './queue-groups.js';
-import { bindReviewKeys, savedRail, saveRail } from './keyboard.js';
+import { bindReviewKeys } from './keyboard.js';
+import { loadQuestions } from './focus-context.js';
 import { suggestion } from './change-view.js';
 import { STATUS_LABELS } from './state.js';
 
@@ -35,14 +36,13 @@ export function createReviewController(root, ctx, options = {}) {
     range: ['1', '7', '30'].includes(query.get('range')) ? query.get('range') : '', items: [], loaded: false,
     listError: '', hasMore: false, nextOffset: 0, loadingMore: false, selectedId: null, item: null,
     detailLoading: false, detailError: '', counts: currentReviewCounts(), original: {}, edited: {},
-    labelPage: 0, revertPreview: null, revertRequest: null, editing: false, dirty: false, busy: false, error: '', note: '', mobileDetail: false, queueOpen: false, embedded: !!options.embedded, batch: newBatchState(), rail: savedRail(), fieldEditing: null, position: null };
-  let alive = true, listRequest = 0, detailRequest = 0, poll = null, draft = null;
+    labelPage: 0, revertPreview: null, revertRequest: null, editing: false, dirty: false, busy: false, error: '', note: '', mobileDetail: false, queueOpen: false, filtersOpen: false, questions: new Map(), embedded: !!options.embedded, batch: newBatchState(), fieldEditing: null };
+  let alive = true, ready = false, listRequest = 0, detailRequest = 0, poll = null, draft = null;
+  const settled = new Set();   // 刚处理完的编号；迟到的旧列表不能把它重新打开
   const order = () => visualOrder(s.items, s.view);
   const paint = () => {
     if (!alive) return;
     mosaic.sync();
-    const rows = order(), index = rows.findIndex(item => item.id === s.selectedId);
-    s.position = index >= 0 ? { index, total: rows.length } : null;
     morph(root, reviewView(s));
     const selectAll = root.querySelector('[data-change="ai-review.batchVisible"]');
     if (selectAll) selectAll.indeterminate = selectAll.dataset.partial === 'true';
@@ -63,15 +63,20 @@ export function createReviewController(root, ctx, options = {}) {
       if (draft && !draft.state.dirty) await draft.reload();
       else if (s.selectedId && !s.dirty) await readDetail(s.selectedId, { refresh: true });
     } });
-  const mosaic = mosaicNavigation({ root, state: s, batch, guard, paint, alive: () => alive, select, load, syncTarget,
+  const mosaic = mosaicNavigation({ root, state: s, batch, guard, paint, alive: () => alive, select, load, syncTarget, openNext,
     closeDetail() {
       detailRequest++; stopDraft(); s.selectedId = null; s.item = null; s.detailLoading = false; s.detailError = '';
       s.mobileDetail = false; s.editing = false; s.queueOpen = false; s.fieldEditing = null;
     } });
   function setItem(item) {
+    const fresh = s.item?.id !== item.id || s.item.revision !== item.revision;
     if (s.item?.id !== item.id) { s.labelPage = 0; s.revertPreview = null; s.revertRequest = null; s.fieldEditing = null; }
     s.item = item; s.original = editableValues(item); s.edited = structuredClone(s.original);
     s.dirty = false; s.error = ''; s.note = ''; s.detailError = ''; s.detailLoading = false; paint();
+    if (fresh && isPending(item)) {
+      const into = s.questions = new Map();
+      void loadQuestions(item, { into, paint, alive: () => alive && s.questions === into });
+    }
   }
   function stopDraft() { draft?.dispose(); draft = null; }
   function schedule() {
@@ -128,7 +133,19 @@ export function createReviewController(root, ctx, options = {}) {
     s.loaded = true; s.loadingMore = false;
     if (out.ok) { s.items = more ? mergePage(s.items, rows) : rows; s.total = out.total; s.hasMore = Boolean(out.has_more); s.nextOffset = out.next_offset || 0; s.listError = ''; }
     else s.listError = out.error;
-    paint(); return out.ok;
+    paint(); void openNext(); return out.ok;
+  }
+  /** 没有正在看的请求时，直接打开排在最前的一项；正在看的内容不会被新请求换掉。 */
+  async function openNext() {
+    // 处理完一项后草稿列表曾读取失败；恢复后接着打开下一项。
+    if (draft && s.item?.id === null && !draft.state.listError && !draft.state.busy) { stopDraft(); s.item = null; }
+    if (!alive || !ready || options.embedded || s.view !== 'pending' || s.batch.explicit || s.selectedId || s.item || s.busy || draft) return;
+    const next = order().find(row => !settled.has(row.id));
+    if (next) await select(next.id);
+  }
+  function release() {
+    settled.add(s.selectedId); detailRequest++;
+    s.selectedId = null; s.item = null; s.editing = false; s.error = ''; s.note = ''; syncTarget(); paint();
   }
   async function readDetail(id, { refresh = false } = {}) {
     const mine = ++detailRequest;
@@ -152,7 +169,7 @@ export function createReviewController(root, ctx, options = {}) {
         onQueueError() { s.selectedId = null; s.item = { kind: 'draft', id: null }; syncTarget(); paint(); },
         onSelection(value) {
           if (!alive) return;
-          if (!value) { s.selectedId = null; s.item = null; s.mobileDetail = false; stopDraft(); syncTarget(); paint(); return; }
+          if (!value) { s.mobileDetail = false; stopDraft(); release(); void openNext(); return; }
           s.selectedId = value.id; s.item = { ...(s.items.find(row => row.id === value.id) || {}), id: value.id, kind: 'draft', draft: value, status: value.status }; syncTarget(); paint();
         } });
       await draft.enter(id);
@@ -161,23 +178,28 @@ export function createReviewController(root, ctx, options = {}) {
   }
   async function select(id) {
     if (!id || s.batch.explicit) return;
+    s.queueOpen = false;
     if (id === s.selectedId) {
       s.mobileDetail = true; paint();
-      if (!options.embedded && matchMedia('(max-width: 760px)').matches) root.querySelector('.arv-mobile-back button')?.focus({ preventScroll: true });
+      if (s.view === 'records' && matchMedia('(max-width: 760px)').matches) root.querySelector('.arv-mobile-back button')?.focus({ preventScroll: true });
       return;
     }
     if (!await guard()) { paint(); return; }
     stopDraft(); s.selectedId = id; s.item = null; s.editing = false; s.mobileDetail = true;
     await readDetail(id);
+    if (!alive) return;
     syncTarget();
-    if (!options.embedded && matchMedia('(max-width: 760px)').matches) root.querySelector('.arv-mobile-back button')?.focus({ preventScroll: true });
+    if (options.embedded || !matchMedia('(max-width: 1160px)').matches) return;
+    if (s.view === 'pending') window.scrollTo({ top: 0, behavior: 'instant' });
+    else if (matchMedia('(max-width: 760px)').matches) root.querySelector('.arv-mobile-back button')?.focus({ preventScroll: true });
   }
   async function maintenance(anchor) {
-    if (draft) return draft.queueMenu(anchor);
-    if (s.busy) return;
-    const action = await openMenu(anchor, [{ value: 'reload', label: '刷新列表' }, { value: 'cleanup', label: '清理过期草稿' }], { label: '草稿队列操作' });
+    if (s.busy || draft?.state.busy) return;
+    const action = await openMenu(anchor, [...(s.view === 'pending' ? [{ value: 'filter', label: s.filtersOpen ? '收起筛选' : '筛选' }] : []),
+      { value: 'reload', label: '刷新' }, { value: 'cleanup', label: '清理过期草稿' }], { label: '更多操作' });
     if (!alive) return;
-    if (action === 'reload') { await load(); return; }
+    if (action === 'filter') { s.filtersOpen = !s.filtersOpen; paint(); return; }
+    if (action === 'reload') { await refresh(); return; }
     if (action !== 'cleanup' || !await confirmDraftCleanup()) return;
     s.busy = true; paint();
     try {
@@ -188,8 +210,14 @@ export function createReviewController(root, ctx, options = {}) {
   async function filter(key, value) {
     if (s[key] === value || !await guard()) { paint(); return; }
     batch.reset(); stopDraft(); detailRequest++; s[key] = value; s.selectedId = null; s.item = null;
-    s.editing = false; s.mobileDetail = false; s.loaded = false; s.items = []; syncTarget(); paint();
+    s.editing = false; s.mobileDetail = false; s.queueOpen = false; s.loaded = false; s.items = []; syncTarget(); paint();
     await load();
+  }
+  async function clearFilters() { for (const key of ['source', 'type', 'range']) await filter(key, ''); }
+  async function refresh() {
+    if (batchBusy(s.batch)) return;
+    await load(); await refreshReviewCounts();
+    if (draft) await draft.reload(); else if (s.selectedId && !s.dirty) await readDetail(s.selectedId, { refresh: true });
   }
   function field(key, value) {
     if (!isPending(s.item) || s.busy || batchBusy(s.batch) || !Object.hasOwn(s.original, key)) return;
@@ -205,7 +233,7 @@ export function createReviewController(root, ctx, options = {}) {
   async function labelCross(id, enabled) {
     if (s.dirty || s.busy) return;
     labelField('definition', id, 'enabled', enabled);
-    await save();
+    if (await save()) { s.editing = true; paint(); }   // 还在「改一下」里，继续勾选其余项
   }
   async function labelRevert() {
     if (s.busy || !isLabelPlan(s.item)) return;
@@ -259,11 +287,12 @@ export function createReviewController(root, ctx, options = {}) {
       await Promise.all([load(), refreshReviewCounts(), reloadData(), refreshSessions()]);
       invalidateQuestions(); notifyHistoryChanged('ai-review'); ctx.bus.emit('catalog:refresh');
       // 正常结束才自动打开下一项；失败、部分成功等留在当前详情供核对。
-      const settled = ['applied', 'success', 'approved', 'unchanged', 'rejected'].includes(out.item?.status);
+      const finished = ['applied', 'success', 'approved', 'unchanged', 'rejected'].includes(out.item?.status);
       const next = following.find(value => s.items.some(row => row.id === value));
-      if (settled && next && !options.embedded && alive && s.selectedId === id) {
-        toast(`${out.item.label || '写操作'}：${STATUS_LABELS[out.item.status] || out.item.status}`, { kind: decision === 'approve' ? 'success' : 'info' });
-        await select(next); return;
+      if (finished && !options.embedded && alive && s.selectedId === id) {
+        toast(`${out.item.label || '写操作'}：${STATUS_LABELS[out.item.status] || out.item.status}`, { kind: decision === 'approve' ? 'ok' : 'info' });
+        if (next) { settled.add(id); await select(next); } else { release(); await openNext(); }
+        return;
       }
     } else s.error = `未执行：${out.error}。请刷新详情后核对，原提案保留。`;
     paint();
@@ -306,17 +335,18 @@ export function createReviewController(root, ctx, options = {}) {
     ctx.bus.on('drafts:counts', counts => { if (draft) { draft.state.counts = counts; draft.paint(); } })];
   function focus() { if (!document.hidden) { void load(); schedule(); } else if (poll) clearTimeout(poll); }
   window.addEventListener('focus', focus); document.addEventListener('visibilitychange', focus); window.addEventListener('beforeunload', beforeUnload);
-  root.addEventListener('toggle', disclosure, true);
+  function outside(event) { if (s.queueOpen && !event.target.closest?.('.arv-focus-nav')) { s.queueOpen = false; paint(); } }
+  root.addEventListener('toggle', disclosure, true); document.addEventListener('pointerdown', outside);
   const offKeys = options.embedded ? () => {} : bindReviewKeys({ step, decide, editor: () => draft, item: () => s.item, busy: () => s.busy || s.batch.explicit || batchBusy(s.batch),
-    back: () => { if (!s.batch.explicit || !s.batch.focus || s.batch.stage !== 'idle') return false; mosaic.focus(''); return true; } });
+    back: () => { if (s.queueOpen) { s.queueOpen = false; paint(); return true; } if (!s.batch.explicit || !s.batch.focus || s.batch.stage !== 'idle') return false; mosaic.focus(''); return true; } });
   if (query.get('batch') === '1' && !query.has('operation') && !query.has('draft')) s.batch.explicit = true;
   paint();
-  void load().then(() => { if (!alive || s.batch.explicit) return; const id = options.id || query.get('draft') || query.get('operation'); if (id) void select(id); else if (s.type === 'draft' && s.items.length) void select(s.items.find(row => row.id === selectedDraftId())?.id || s.items[0].id); });
+  void load().then(() => { if (!alive || s.batch.explicit) return; ready = true; const id = options.id || query.get('draft') || query.get('operation'); if (id) void select(id); else if (s.type === 'draft' && s.items.length) void select(s.items.find(row => row.id === selectedDraftId())?.id || s.items[0].id); else void openNext(); });
   schedule();
   return { state: s, toggleQueue() { s.queueOpen = !s.queueOpen; paint(); }, openPage: route => ctx.router.go(route), openDraft: id => options.embedded ? select(id) : openReview(id, { kind: 'draft' }), editor: () => draft, guard, select, filter, field, save, decide, maintenance, workflowRefresh,
     batch, mosaic,
     labelField, labelCross, labelRevert, labelRevertConfirm, labelPage(page) { s.labelPage = Math.max(0, Number(page) || 0); paint(); },
-    refresh: async () => { if (batchBusy(s.batch)) return; await load(); await refreshReviewCounts(); if (draft) await draft.reload(); else if (s.selectedId && !s.dirty) await readDetail(s.selectedId, { refresh: true }); },
+    refresh, clearFilters, next: async () => { if (s.busy || !await guard()) return; release(); await openNext(); },
     retry: () => { if (!s.dirty) void readDetail(s.selectedId, { refresh: Boolean(s.item) }); }, more: () => load(true),
     async entryTask(kind, id) {
       const out = await post(`/api/entry/${kind}`, { id });
@@ -329,10 +359,9 @@ export function createReviewController(root, ctx, options = {}) {
     step, fieldEdit(key) { s.fieldEditing = s.fieldEditing === key ? null : key; paint(); root.querySelector(`.arv-change[data-field="${CSS.escape(key)}"] .arv-change-edit :is(textarea, input, select)`)?.focus(); },
     fieldReject(key) { const change = changesOf(s.item).find(row => row.field === key); if (change) fieldSet(key, change.before); },
     fieldRestore(key) { const value = suggestion(s.item, key); if (value !== undefined) fieldSet(key, value); },
-    discardEdits() { s.edited = structuredClone(s.original); s.dirty = false; s.fieldEditing = null; s.error = ''; paint(); },
-    toggleRail(value) { s.rail = value === 'closed' || value === 'open' ? value : s.rail === 'closed' ? 'open' : 'closed'; s.queueOpen = false; saveRail(s.rail); paint(); },
+    discardEdits() { s.edited = structuredClone(s.original); s.dirty = false; s.editing = false; s.fieldEditing = null; s.error = ''; paint(); },
     dispose() { alive = false; offKeys(); batch.dispose(); listRequest++; detailRequest++; clearTimeout(poll); stopDraft(); stops.forEach(stop => stop());
-      root.removeEventListener('toggle', disclosure, true); window.removeEventListener('focus', focus); document.removeEventListener('visibilitychange', focus); window.removeEventListener('beforeunload', beforeUnload); },
+      root.removeEventListener('toggle', disclosure, true); document.removeEventListener('pointerdown', outside); window.removeEventListener('focus', focus); document.removeEventListener('visibilitychange', focus); window.removeEventListener('beforeunload', beforeUnload); },
   };
 }
 export function reviewActions(current) {
@@ -343,13 +372,12 @@ export function reviewActions(current) {
     draftQueueMenu: ({ el }) => current()?.maintenance(el),
     refresh: () => current()?.refresh(), retry: () => current()?.retry(), open: ({ arg }) => current()?.select(arg),
     entryRetry: ({ arg }) => current()?.entryTask('retry', arg), entryDismiss: ({ arg }) => current()?.entryTask('dismiss', arg),
-    choose: async ({ el }) => { await current()?.select(el.value); if (current()) el.value = current().state.selectedId || ''; }, toggleQueue: () => current()?.toggleQueue(),
+    next: () => current()?.next(), clearFilters: () => current()?.clearFilters(), toggleQueue: () => current()?.toggleQueue(),
     view: ({ arg }) => current()?.filter('view', arg), source: ({ value }) => current()?.filter('source', value),
     type: ({ value }) => current()?.filter('type', value), status: ({ value }) => current()?.filter('status', value), range: ({ value }) => current()?.filter('range', value),
     more: () => current()?.more(), back: () => current()?.back(), edit: () => current()?.edit(),
     step: ({ arg }) => current()?.step(arg), fieldEdit: ({ arg }) => current()?.fieldEdit(arg), fieldReject: ({ arg }) => current()?.fieldReject(arg),
     fieldRestore: ({ arg }) => current()?.fieldRestore(arg), discardEdits: () => current()?.discardEdits(),
-    toggleRail: ({ arg }) => current()?.toggleRail(arg),
     editField: ({ arg, value }) => current()?.field(arg, value), save: () => current()?.save(),
     workflowAction: ({ arg, el }) => current()?.field(arg, el.checked),
     workflowRefresh: () => current()?.workflowRefresh(),
@@ -357,7 +385,7 @@ export function reviewActions(current) {
     labelChoice: ({ arg, el }) => { const [id, field, ref] = JSON.parse(arg); current()?.labelField('question', id, field, [ref, el.checked]); },
     labelCross: ({ arg, el }) => current()?.labelCross(arg, el.checked),
     labelPage: ({ arg }) => current()?.labelPage(arg), labelRevert: () => current()?.labelRevert(), labelRevertConfirm: () => current()?.labelRevertConfirm(),
-    approve: () => current()?.decide('approve'), reject: () => current()?.decide('reject'),
+    approve: ({ event } = {}) => { if (!(event?.detail > 1)) return current()?.decide('approve'); }, reject: () => current()?.decide('reject'),
     openDraft: ({ arg }) => current()?.openDraft(arg),
     openQuestion: ({ arg }) => viewQ(arg, [arg]),
     openProblem: ({ arg }) => current()?.openPage(`problems?problem=${encodeURIComponent(arg)}`),

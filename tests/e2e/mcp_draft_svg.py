@@ -14,7 +14,7 @@ if sys.path and Path(sys.path[0]).resolve() == Path(__file__).resolve().parent:
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
 from browser_runtime import launch_chromium, open_app
-from e2e_navigation import select_review_item
+from e2e_navigation import edit_draft, select_review_item
 from omrs import drafts, exporting
 from omrs.draft_svg import bytes_of
 from tests.test_mcp_protocol import MCPServerProcess, _session, _json_result, _png
@@ -64,7 +64,7 @@ def main():
         def open_draft(page, item):
             open_app(page, base, 'ai-review?type=draft&operation=' + item['draft_id'])
             select_review_item(page, item['draft_id'])
-            page.wait_for_function('id => document.querySelector(".drf-id")?.textContent.includes(id)', arg=item['draft_id'])
+            edit_draft(page, item['draft_id'])
             page.wait_for_function('''() => [...document.querySelectorAll('.drf-review-content img[src^="data:image/svg+xml"]')]
                 .filter(img => img.complete && img.naturalWidth > 0).length === 2''')
         with sync_playwright() as playwright:
@@ -96,6 +96,7 @@ def main():
                 page.locator('[data-action="ai-review.draftSave"]').click()
             check('真实HTTP暂存成功', saved.value.json()['status'] == 'ok')
             page.reload(wait_until='networkidle')
+            edit_draft(page)
             page.wait_for_function("() => document.querySelector('.drf-review-content')?.textContent.includes('人工核对图意与标注')")
             fresh = read(only['draft_id'])
             check('刷新保留SVG原始字节、说明与顺序', bytes_of(fresh['blocks'][1]) == diagram('文件原件') + b'\n'

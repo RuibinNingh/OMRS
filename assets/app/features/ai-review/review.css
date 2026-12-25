@@ -1,6 +1,5 @@
 /* 审核中心沿用题库与草稿的工作台尺度。 */
 .arv { display: flex; flex-direction: column; min-height: 0; min-width: 0; height: 100%; gap: var(--sp-3); }
-.arv-tabs, .arv-detail-head, .arv-decision > div { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 .arv-detail-head { justify-content: space-between; flex-shrink: 0; }
 .arv-detail-head h2, .arv-detail-head p { margin: 0; }
 .arv-detail-head h2 { font-size: var(--text-xl); }
@@ -38,15 +37,10 @@
 .arv-draft-image { display: block; width: 100%; max-height: 60vh; }
 .arv-field { display: grid; gap: var(--sp-2); min-width: 0; font-size: var(--text-sm); }
 .arv-field .ui-textarea { resize: vertical; }
-.arv-decision { position: sticky; bottom: var(--bottom-safe); z-index: var(--z-sticky); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--border-1); border-radius: var(--r-md); background: var(--surface-1); }
-.arv-decision p { margin: 0; }
 .arv-mobile-back { display: none; }
 .arv #ib-stage-drafts .drf-detail { border: 0; padding: 0; background: transparent; }
 .arv #ib-stage-drafts .drf-review-nav { display: none; }
 .arv[data-entry="true"] #ib-stage-drafts .drf-review-nav { display: flex; }
-.arv-entry-nav { display: none; align-items: center; flex-wrap: wrap; gap: var(--sp-3); flex-shrink: 0; padding: var(--sp-3); border: 1px solid var(--border-1); border-radius: var(--r-md); background: var(--surface-1); }
-.arv-entry-nav > label { color: var(--fg-2); font-size: var(--text-sm); }
-.arv-entry-nav > .ui-select { min-width: 0; flex: 1 1 200px; width: 0; }
 @media (max-width: 1160px) { .arv-workspace { grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .arv { height: auto; }
@@ -55,9 +49,6 @@
   .arv[data-mobile-detail="false"] .arv-detail, .arv[data-mobile-detail="true"] .arv-queue { display: none; }
   .arv-mobile-back { display: block; margin-bottom: var(--sp-4); }
   .arv-diff { grid-template-columns: minmax(0, 1fr); }
-  .arv-decision { position: static; }
-  .arv-decision > div { width: 100%; }
-  .arv-decision > div .ui-btn { flex: 1; }
 }
 /* 整批方案沿用审核页的文本、边界与控件 token。 */
 .arv-label-plan { display: grid; gap: var(--sp-4); min-width: 0; }
@@ -86,18 +77,11 @@
 .arv-batch-result { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding-block: var(--sp-2); border-bottom: 1px solid var(--border-1); min-width: 0; overflow-wrap: anywhere; }
 .arv-batch-result strong { font-weight: var(--weight-medium); }
 .arv-batch-result p { color: var(--fg-2); font-size: var(--text-sm); }
-.arv-row-wrap { display: flex; align-items: flex-start; min-width: 0; }
-.arv-row-check { display: flex; align-items: center; justify-content: center; min-width: var(--ctl-sm); min-height: var(--ctl-lg); cursor: pointer; }
-.arv-row-wrap .arv-row { flex: 1; min-width: 0; }
-.arv-review-guide { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--text-sm); color: var(--fg-2); }
-.arv-review-guide strong { color: var(--fg-1); }
-.arv-review-guide p { margin: 0; }
 .arv-trace { padding: 0; border: 0; color: var(--fg-2); font-size: var(--text-sm); }
 .arv-trace summary { cursor: pointer; }
 .arv-trace .arv-facts { margin-top: var(--sp-3); }
 @media (max-width: 760px) {
   .arv-bulk-actions > span { font-size: var(--text-xs); white-space: nowrap; }
   .arv-bulk-actions .ui-btn { --btn-px: var(--sp-1_5); }
-  .arv-row-check { min-width: var(--ctl-md); }
   .arv-batch-result { align-items: flex-start; flex-wrap: wrap; }
 }

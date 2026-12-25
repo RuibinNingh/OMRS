@@ -16,6 +16,7 @@ if sys.path and Path(sys.path[0]).resolve() == Path(__file__).resolve().parent:
     sys.path.pop(0)
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
+from e2e_navigation import review_filter
 from browser_runtime import launch_chromium, open_app
 from omrs import ai_review, creation, drafts
 from omrs.mcp.keys import create_key
@@ -79,12 +80,13 @@ def main():
                 page = ctx.new_page(); errors = []
                 page.on('pageerror', lambda error: errors.append(str(error)))
                 open_app(page, base, 'ai-review?operation=' + first['id'])
-                page.locator('[data-change="ai-review.batchLoaded"]').wait_for()
+                page.locator('[data-action="ai-review.approve"]').wait_for()
                 check('单项按钮按正式改题动作命名', page.locator('[data-action="ai-review.approve"]').inner_text() == '同意修改')
                 check('队列摘要包含真实题号', questions[0]['uid'] in page.locator(f'.arv-row[data-arg="{first["id"]}"]').inner_text())
-                page.locator('[data-change="ai-review.batchLoaded"]').check()
-                check('全选跳过待框选草稿', page.locator(f'[data-change="ai-review.batchToggle"][data-arg="{crop["id"]}"]').is_disabled())
-                page.locator('[data-action="ai-review.batchClear"]').click()
+                check('单项页面不出现批量勾选框', page.locator('.arv input[type="checkbox"]').count() == 0)
+                page.locator('[data-action="ai-review.batchShow"]').click()
+                page.locator('.arv-piece').first.wait_for()
+                check('待框选草稿只能单独审核', page.locator(f'[data-change="ai-review.batchToggle"][data-arg="{crop["id"]}"]').count() == 0)
                 for item in (first, ready, same, stale):
                     page.locator(f'[data-change="ai-review.batchToggle"][data-arg="{item["id"]}"]').check()
                 page.locator('[data-action="ai-review.batchPrepare"]').click()
@@ -137,7 +139,7 @@ def main():
                     drafts.create_draft(vault, {'subject': '数学', 'category': '跨页', 'blocks': [{'section': '题目', 'kind': 'text', 'text': f'跨页草稿 {n}'}]},
                                         {'conversation_id': 'batch-pages', 'run_id': 'pages', 'tool_call_id': f'page-{n}'})
                 page.reload(wait_until='networkidle')
-                page.locator('[data-change="ai-review.type"]').select_option('draft')
+                review_filter(page, 'type', 'draft')
                 page.locator('[data-action="ai-review.batchShow"]').click()
                 page.locator('[data-action="ai-review.batchAll"]').wait_for()
                 def visible_pieces(count):

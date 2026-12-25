@@ -33,28 +33,28 @@
 .arv-batch-selection strong { color: var(--fg-1); }
 .arv-batch-footer [data-action="ai-review.batchClear"] { margin-inline-start: calc(0px - var(--sp-2)); }
 /* 勾选符号保持 16px，实际命中区按控件档位，手机不小于 40px。 */
-:is(.arv-mosaic, .arv-row-check, .arv-queue-head) input[type="checkbox"] {
+.arv-mosaic input[type="checkbox"] {
   appearance: none; display: inline-grid; place-items: center; cursor: pointer;
   width: var(--ctl-sm); height: var(--ctl-sm); flex: none; border: 0; padding: 0;
   margin: 0 calc((var(--sp-4) - var(--ctl-sm)) / 2); background: transparent;
 }
-:is(.arv-mosaic, .arv-row-check, .arv-queue-head) input[type="checkbox"]::before {
+.arv-mosaic input[type="checkbox"]::before {
   content: ""; grid-area: 1 / 1; box-sizing: border-box; width: 16px; height: 16px;
   border: 1px solid var(--accent-muted); border-radius: var(--r-xs); background: var(--surface-1);
 }
-:is(.arv-mosaic, .arv-row-check, .arv-queue-head) input[type="checkbox"]:is(:checked, :indeterminate)::before {
+.arv-mosaic input[type="checkbox"]:is(:checked, :indeterminate)::before {
   border-color: var(--info-fg); background: var(--info-fg);
 }
-:is(.arv-mosaic, .arv-row-check, .arv-queue-head) input[type="checkbox"]:checked::after {
+.arv-mosaic input[type="checkbox"]:checked::after {
   content: ""; grid-area: 1 / 1; width: 5px; height: 9px; border: solid var(--surface-1); border-width: 0 1.5px 1.5px 0;
   transform: translateY(-1px) rotate(45deg);
 }
 .arv-mosaic input[type="checkbox"]:indeterminate::after { content: ""; grid-area: 1 / 1; background: var(--surface-1); width: 8px; height: 2px; border: 0; transform: none; }
-:is(.arv-mosaic, .arv-row-check, .arv-queue-head) input[type="checkbox"]:disabled::before { cursor: default; background: var(--surface-2); }
+.arv-mosaic input[type="checkbox"]:disabled::before { cursor: default; background: var(--surface-2); }
 @media (forced-colors: active) {
-  :is(.arv-mosaic, .arv-row-check, .arv-queue-head) input[type="checkbox"] { appearance: auto; margin-inline: 0; }
-  :is(.arv-mosaic, .arv-row-check, .arv-queue-head) input[type="checkbox"]::before,
-  :is(.arv-mosaic, .arv-row-check, .arv-queue-head) input[type="checkbox"]::after { display: none; }
+  .arv-mosaic input[type="checkbox"] { appearance: auto; margin-inline: 0; }
+  .arv-mosaic input[type="checkbox"]::before,
+  .arv-mosaic input[type="checkbox"]::after { display: none; }
 }
 .arv-mosaic .arv-bulk-check { flex-wrap: nowrap; }
 .arv-mosaic :is([data-tone="good"], ins) { color: var(--success-fg); text-decoration: none; }

@@ -15,6 +15,7 @@ if sys.path and Path(sys.path[0]).resolve() == Path(__file__).resolve().parent:
     sys.path.pop(0)
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
+from e2e_navigation import edit_draft
 from browser_runtime import launch_chromium, open_app
 from omrs import ai_review, drafts, label_plan_prepare, label_plan_review, problem_review, question_workflow
 from omrs.agent import runtime
@@ -184,6 +185,7 @@ def browser_checks(base, vault, ids, out):
         open_app(page, base, 'ai-review?draft=' + ids['draft'])
         page.locator('.drf-detail').wait_for()
         shot('single')
+        edit_draft(page, ids['draft'])
         action('draftEditFields').click()
         note = page.locator('[data-input="ai-review.draftField"][data-arg="note"]')
         note.fill('尚未保存的个人备注')
@@ -255,7 +257,7 @@ def browser_checks(base, vault, ids, out):
         action('batchMode').first.click()
         piece('workflow').locator('[data-action="ai-review.batchSingle"]').click()
         page.locator('.arv-operation').wait_for()
-        check('联合录入进入真实单项审核，其他勾选仍在', action('workflowRefresh').is_visible() and '3 项' in action('batchPrepare').inner_text())
+        check('联合录入进入真实单项审核，其他勾选仍在', action('approve').is_visible() and '3 项' in action('batchPrepare').inner_text())
         shot('workflow')
         action('batchShow').click()
         ready()

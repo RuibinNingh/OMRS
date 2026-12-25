@@ -50,6 +50,11 @@ def preview(tool,data,vault=None):
                 before['question_ids']=[r[0] for r in db.execute('SELECT question_id FROM links WHERE problem_id=?',(data['id'],))]
     safe={k:v for k,v in data.items() if k not in ('data_base64','request_id')}
     result={'message':'问题域操作；AI内容保留假设标记，不改变学习状态。','changes':[{'field':k,'label':{'title':'标题','description_md':'描述','status':'状态','content_md':'错因内容','question_ids':'关联题目','reason':'变更依据'}.get(k,k),'before':before.get(k,''),'after':v} for k,v in safe.items()], 'problem_action':tool}
+    # 审核画面需要指明是哪个问题、哪道题；字段对照里只有编号。
+    if tool=='revise_reflection_entry':
+        result['target_question_id']=before.get('question_id','')
+    elif before.get('title'):
+        result['problem_title']=before['title']
     if tool=='add_problem_asset':
         from .problem_assets import inspect
         raw=base64.b64decode(data.get('data_base64',''),validate=True)

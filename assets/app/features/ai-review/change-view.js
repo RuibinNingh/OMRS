@@ -4,7 +4,8 @@ import { button } from '../../ui/button.js';
 import { renderMd } from '../../domain/question/index.js';
 import { problemMarkdown } from '../../domain/problem-markdown.js';
 import { statuses as problemStatuses } from '../../domain/problems.js';
-import { changesOf, FIELD_LABELS, editInput, isPending, previewValue } from './state.js';
+import { changesOf, editInput, isPending, previewValue } from './state.js';
+import { fieldLabel, visibleChanges } from './focus-spec.js';
 import { diffText, diffUseful, diffList } from './diff.js';
 
 const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
@@ -49,7 +50,7 @@ function body(change, after, problem) {
 function editor(s, field, value, change) {
   const disabled = s.busy ? html` disabled` : '';
   if (field === 'status' && s.item.preview?.problem_action) {
-    return html`<select class="ui-select" aria-label="${change.label || FIELD_LABELS[field] || field}" data-change="ai-review.editField" data-arg="${field}"${disabled}>${Object.entries(problemStatuses).map(([key, name]) => html`<option value="${key}"${value === key ? html` selected` : ''}>${name}</option>`)}</select>`;
+    return html`<select class="ui-select" aria-label="${fieldLabel(change)}" data-change="ai-review.editField" data-arg="${field}"${disabled}>${Object.entries(problemStatuses).map(([key, name]) => html`<option value="${key}"${value === key ? html` selected` : ''}>${name}</option>`)}</select>`;
   }
   if (typeof value === 'number' || change.kind === 'number') return html`<input class="ui-input" type="number" aria-label="${change.label || field}" value="${value}" data-input="ai-review.editField" data-arg="${field}"${disabled}>`;
   return html`<textarea class="ui-textarea" rows="${Array.isArray(value) ? 2 : Math.min(14, Math.max(4, String(value).split('\n').length + 1))}" aria-label="${change.label || field}" data-input="ai-review.editField" data-arg="${field}"${disabled}>${editInput(value)}</textarea>
@@ -66,7 +67,7 @@ function card(s, change, count) {
   const state = kept ? '不采纳 · 保持原值' : local ? '已人工修改 · 未保存' : item.revision > 1 && ai !== undefined && !same(ai, change.after) ? '已人工修订' : 'AI 建议';
   const editing = editable && (s.editing || s.fieldEditing === field);
   return html`<section class="arv-change" data-field="${field}" data-state="${kept ? 'kept' : local ? 'local' : 'proposed'}">
-    <header class="arv-change-head"><h3>${change.label || FIELD_LABELS[field] || field}</h3><span class="arv-change-state">${state}</span>
+    <header class="arv-change-head"><h3>${fieldLabel(change)}</h3><span class="arv-change-state">${state}</span>
       ${editable ? html`<div class="arv-change-actions">
         ${s.editing ? '' : button({ label: editing ? '完成' : '修改', size: 'sm', variant: 'ghost', action: 'ai-review.fieldEdit', arg: field, pressed: editing, disabled: s.busy })}
         ${!kept && count > 1 ? button({ label: '不采纳', size: 'sm', variant: 'ghost', action: 'ai-review.fieldReject', arg: field, disabled: s.busy }) : ''}
@@ -76,12 +77,13 @@ function card(s, change, count) {
 }
 
 export function changeCards(s) {
-  const changes = changesOf(s.item);
+  // 目标编号等内部字段不进编辑区；空字段仍可由用户补写。
+  const visible = visibleChanges(s.item), changes = changesOf(s.item).filter(change => visible.includes(change) || Object.hasOwn(s.original || {}, change.field));
   return html`<section class="arv-changes" aria-label="修改前后对照">${changes.map(change => card(s, change, changes.length))}</section>`;
 }
 
 /** 只读场景（批量预览、历史记录）沿用简单前后对照。 */
 export function operationChanges(item) {
-  return html`${changesOf(item).map(change => html`<section class="arv-change"><h3>${FIELD_LABELS[change.field] || change.label || change.field}</h3>
+  return html`${changesOf(item).map(change => html`<section class="arv-change"><h3>${fieldLabel(change)}</h3>
     ${body(change, previewValue(item, change.after), !!item.preview?.problem_action)}</section>`)}`;
 }

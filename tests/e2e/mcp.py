@@ -27,6 +27,7 @@ try:
 except ImportError:
     PlaywrightTimeoutError = Exception
 
+from e2e_navigation import edit_draft
 from browser_runtime import launch_chromium
 
 # 截图是合成验收产物，使用遵守 TMPDIR 的唯一目录，不覆盖共享 /tmp 文件。
@@ -244,12 +245,11 @@ def main():
             page = context.new_page()
             page.set_default_timeout(10000)
             page.goto(base + "/#/ai-review", wait_until="networkidle")
-            page.wait_for_selector(".arv-row")
+            page.wait_for_selector(".arv-focus-item")
             row = page.locator(f'.arv-row[data-arg="{draft_id}"]')
-            checks.append(("审核队列展示 MCP 来源草稿", row.count() == 1 and "MCP" in row.inner_text()))
-            row.click()
+            checks.append(("审核队列展示 MCP 来源草稿", row.count() == 1 and row.get_attribute("data-source") == "mcp"))
             # .drf-detail 也用于加载占位；业务控件出现后才检查来源与正文。
-            page.wait_for_selector('.drf-detail [data-action="ai-review.draftCommit"]')
+            edit_draft(page, draft_id)
             checks.append(("详情保持 review/来源 MCP", "来源：MCP" in page.locator(".drf-detail").inner_text()
                            and "浏览器验收" in page.locator(".drf-detail").inner_text()))
             page.locator(".drf-source-trigger").click()

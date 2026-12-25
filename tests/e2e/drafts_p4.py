@@ -6,6 +6,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tests.e2e.ai_dock import make_vault, start, api, open_app, launch_chromium
+from tests.e2e_navigation import edit_draft
 from tests.e2e.create import png
 from tests.fixtures.make_vault import free_port
 from playwright.sync_api import sync_playwright
@@ -43,7 +44,7 @@ def main():
             page.wait_for_selector('dialog.ui-image-viewer[open] img')
             page.keyboard.press('Escape')
             open_app(page, base, 'ai-review?draft=' + draft['id'])
-            page.wait_for_selector('.drf-review-workspace')
+            edit_draft(page, draft['id'])
             if page.locator('.drf-source-trigger').get_attribute('aria-expanded') == 'false':
                 page.locator('.drf-source-trigger').click()
             page.get_by_text('图片已不存在', exact=True).first.wait_for()

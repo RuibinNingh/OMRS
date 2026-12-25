@@ -1,10 +1,6 @@
-/** 审核中心快捷键与队列侧栏偏好；输入框、对话框内由 core/keys 统一屏蔽。 */
+/** 审核中心快捷键；输入框、对话框内由 core/keys 统一屏蔽。 */
 import { registerKeys } from '../../core/keys.js';
 import { isPending } from './state.js';
-
-const RAIL_KEY = 'omrs.review.rail';
-export function savedRail() { try { return localStorage.getItem(RAIL_KEY) === 'closed' ? 'closed' : 'open'; } catch (_) { return 'open'; } }
-export function saveRail(value) { try { localStorage.setItem(RAIL_KEY, value); } catch (_) { /* 隐私模式下只在本页生效 */ } }
 
 /**
  * J/K 切换队列项（方向键留给滚动）；A 同意或入库，R 拒绝或丢弃（各自仍走原确认与版本校验）；

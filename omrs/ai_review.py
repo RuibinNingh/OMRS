@@ -665,6 +665,18 @@ def _operation_summaries(vault, options, limit, offset):
     return summaries, count, represented
 
 
+def _draft_excerpt(row):
+    """队列里认题用的一小段题干；没有文字题干时用知识点，旧数据损坏时留空。"""
+    text = ' '.join(str(row['question_text'] or '').split())
+    if text:
+        return text[:240]
+    try:
+        points = json.loads(row['points_json'] or '[]')
+    except (TypeError, ValueError):
+        points = []
+    return '、'.join(map(str, points))[:240] if isinstance(points, list) else ''
+
+
 def _draft_summaries(vault, options, limit, offset, represented):
     if options.get('type', '') not in ('', 'draft') or not os.path.exists(_draft_path(vault)):
         return [], 0
@@ -690,9 +702,14 @@ def _draft_summaries(vault, options, limit, offset, represented):
                 clauses.append("(julianday(created_at)-2440587.5)*86400"+op+'?'); args.append(_stamp(options[key]))
         where = ' AND '.join(clauses)
         count = db.execute('SELECT COUNT(*) FROM drafts WHERE '+where, args).fetchone()[0]
-        rows = db.execute('SELECT id,status,revision,subject,category,created_at,updated_at,'+source+' AS source FROM drafts WHERE '+where+
+        blocks = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='blocks'").fetchone()
+        extra = (",(SELECT substr(b.text,1,400) FROM blocks b WHERE b.draft_id=drafts.id AND b.section='题目' AND b.kind='text'"
+                 " AND trim(b.text)<>'' ORDER BY b.ord LIMIT 1)" if blocks else ',NULL') + ' AS question_text,' + (
+                     'knowledge_points' if 'knowledge_points' in columns else 'NULL') + ' AS points_json'
+        rows = db.execute('SELECT id,status,revision,subject,category,created_at,updated_at,'+source+' AS source'+extra+' FROM drafts WHERE '+where+
                           ' ORDER BY created_at DESC,id DESC LIMIT ?', (*args, limit+offset)).fetchall()
-    return [{**dict(row), 'kind': 'draft', 'type': 'draft', 'label': '新题草稿',
+    return [{**{key: row[key] for key in row.keys() if key not in ('question_text', 'points_json')},
+             'kind': 'draft', 'type': 'draft', 'label': '新题草稿', 'excerpt': _draft_excerpt(row),
              'summary': ' / '.join(filter(None, (row['subject'], row['category']))), '_sort': _stamp(row['created_at']) or 0} for row in rows], count
 
 

@@ -1,34 +1,17 @@
-/* 审核工作台：一行页头、可收起队列侧栏、草稿固定高度双栏与原图框选、逐字段修订卡片。 */
+/* 审核工作台：一行页头、草稿编辑器固定高度双栏与原图框选、逐字段修订卡片。 */
 .arv-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); flex-shrink: 0; }
 .arv-filters { display: flex; flex-wrap: wrap; gap: var(--sp-2); min-width: 0; }
 .arv-bar-actions { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-inline-start: auto; }
 
-/* 队列侧栏与分组 */
-.arv-rail-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding-bottom: var(--sp-2); color: var(--fg-3); font-size: var(--text-sm); }
-.arv-queue-head { padding-bottom: var(--sp-2); margin-bottom: var(--sp-2); border-bottom: 1px solid var(--border-1); }
+/* 列表 */
 .arv-group { display: grid; gap: var(--sp-0_5); }
 .arv-group + .arv-group { margin-top: var(--sp-3); }
 .arv-group > h3 { display: flex; justify-content: space-between; margin: 0 0 var(--sp-1); padding-inline: var(--sp-2); color: var(--fg-3); font-size: var(--text-xs); font-weight: var(--weight-semibold); }
 .arv-queue .arv-row { gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); }
 .arv-queue .arv-row strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--text-sm); line-height: var(--leading-ui); }
 .arv-row-status[data-status="cropping"] { color: var(--warning-fg); }
-.arv[data-rail="closed"] .arv-workspace { grid-template-columns: minmax(0, 1fr); }
-.arv[data-rail="closed"] .arv-queue { display: none; }
-.arv[data-rail="closed"] .arv-entry-nav { display: flex; }
-.arv-entry-nav [data-action="ai-review.toggleQueue"] { display: none; }
 .arv-detail-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
-@media (max-width: 760px) { .arv-keys { display: none; } }
 .arv kbd { padding-inline: var(--sp-1); border: 1px solid var(--border-2); border-radius: var(--r-xs); font-family: var(--font-mono); font-size: var(--text-2xs); }
-
-/* 草稿：窄于 1160px 时队列收进顶部选择器，可临时展开。 */
-@media (max-width: 1160px) and (min-width: 761px) {
-  .arv[data-entry="true"] .arv-workspace { grid-template-columns: minmax(0, 1fr); }
-  .arv[data-entry="true"] .arv-entry-nav { display: flex; }
-  .arv[data-entry="true"] .arv-entry-nav [data-action="ai-review.toggleQueue"] { display: inline-flex; }
-  .arv[data-entry="true"] .arv-entry-nav [data-action="ai-review.toggleRail"] { display: none; }
-  .arv[data-entry="true"][data-queue-open="false"] .arv-queue { display: none; }
-  .arv[data-entry="true"][data-queue-open="true"] .arv-queue { max-height: 240px; }
-}
 
 /* 桌面草稿审核占满可视高度：正文与原图各自滚动，原图区得到剩余全部高度。 */
 @media (min-width: 761px) {

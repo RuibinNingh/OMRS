@@ -36,6 +36,7 @@
 @import url("../features/palette/palette.css") layer(features);
 @import url("../features/ai-review/review.css") layer(features);
 @import url("../features/ai-review/workbench.css") layer(features);
+@import url("../features/ai-review/focus.css") layer(features);
 @import url("../features/ai-review/mosaic.css") layer(features);
 @import url("../features/ai-review/proof.css") layer(features);
 

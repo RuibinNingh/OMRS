@@ -7,6 +7,7 @@ import { draftPendingCount, draftStatusLabel } from './drafts-state.js';
 import { reviewWorkspace } from './drafts-review.js';
 import { sourceWorkspace, canvasPanel, sourceView } from './drafts-sources.js';
 import { entryPanel } from './entry-view.js';
+import { draftFocus, showsFocus } from './drafts-focus.js';
 
 const statuses = [
   ['pending', '待审核'], ['done', '已入库'], ['discarded', '已丢弃'],
@@ -40,16 +41,18 @@ function detailView(state) {
   if (detailError && (!draft || !value)) return html`<main class="drf-detail">${error}</main>`;
   if (!detailLoaded) return html`<main class="drf-detail"><p role="status">正在读取草稿…</p></main>`;
   if (!draft || !value) return html`<main class="drf-detail">${empty({ icon: 'tray', title: '选择一份草稿', hint: '在左侧列表选择，核对后保存或通过。', bordered: true })}</main>`;
+  if (showsFocus(state)) return draftFocus(state);
   const readonly = draft.status === 'done' || draft.status === 'discarded';
   const position = state.list.findIndex(row => row.id === draft.id);
   const total = state.list.length;
   const mode = state.workspaceMode || 'review';
-  return html`<main class="drf-detail" data-workspace-mode="${mode}"><div class="drf-detail-head"><div class="drf-detail-title"><span class="drf-eyebrow">AI 草稿审核${draft.source_channel === 'mcp' ? ' · 来源：MCP' : draft.source_channel === 'entry' ? ' · 来源：自动录入' : ''}</span>
+  return html`<main class="drf-detail" data-draft-id="${draft.id}" data-workspace-mode="${mode}"><div class="drf-detail-head"><div class="drf-detail-title"><span class="drf-eyebrow">AI 草稿审核${draft.source_channel === 'mcp' ? ' · 来源：MCP' : draft.source_channel === 'entry' ? ' · 来源：自动录入' : ''}</span>
     ${draft.cause_verification === 'client_asserted' ? html`<p class="hint">错因由外部助手提供，待核对。${draft.cause_statement || ''}</p>` : ''}
-      <p class="drf-id">${position >= 0 ? `第 ${position + 1}/${total} 题 · ` : ''}${draft.id}</p>
+      <p class="drf-id">${position >= 0 && !state.embedded ? `第 ${position + 1}/${total} 题 · ` : ''}${draft.id}</p>
       <h2 title="草稿版本 ${draft.revision ?? '?'}">${draftStatusLabel(draft.status)} ${dirty ? '· 未保存' : ''}</h2>${error}</div>
-      <div class="drf-detail-actions"><div class="drf-review-nav">${button({ label: '上一题', size: 'sm', action: 'ai-review.draftNavigate', arg: '-1', disabled: busy || position <= 0 })}
-        ${button({ label: '下一题', size: 'sm', action: 'ai-review.draftNavigate', arg: '1', disabled: busy || position < 0 || position >= total - 1 })}</div>
+      <div class="drf-detail-actions">${state.embedded ? !readonly && draft.status === 'review' ? button({ label: '完成修改', size: 'sm', icon: 'check', action: 'ai-review.draftEditor', arg: 'close', disabled: busy }) : ''
+        : html`<div class="drf-review-nav">${button({ label: '上一题', size: 'sm', action: 'ai-review.draftNavigate', arg: '-1', disabled: busy || position <= 0 })}
+        ${button({ label: '下一题', size: 'sm', action: 'ai-review.draftNavigate', arg: '1', disabled: busy || position < 0 || position >= total - 1 })}</div>`}
         <button type="button" class="drf-source-trigger ui-btn ui-btn--sm" data-action="ai-review.draftToggleSource" aria-expanded="${mode === 'source' ? 'true' : 'false'}">${mode === 'source' ? '返回并排核对' : value.source_images.length ? '放大框选' : '来源与关联'}<span class="ui-btn__label"> · ${value.source_images.length} 张图</span></button></div></div>
     ${message ? html`<p class="drf-message" role="status">${message}
       ${conflict ? button({ label: '重新读取并放弃本地修改', size: 'sm', action: 'ai-review.draftReloadDetail' }) : ''}</p>` : ''}

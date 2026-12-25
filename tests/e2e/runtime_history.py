@@ -16,6 +16,7 @@ if sys.path and Path(sys.path[0]).resolve() == Path(__file__).resolve().parent:
     sys.path.pop(0)
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
+from e2e_navigation import edit_draft
 from browser_runtime import launch_chromium
 from omrs import runtime_records
 from omrs.mcp.keys import create_key
@@ -110,7 +111,7 @@ def run_main(page, base, server, checks):
     page.locator(PANEL + ' [data-action="history.select"]').click()
     check('详情重试清除错误', wait(page, "() => !document.querySelector('#history-system-panel .ui-status--danger')"))
     page.locator(PANEL + ' [data-action="history.openDraft"]').click()
-    page.wait_for_selector('.drf-detail [data-action="ai-review.draftCommit"]')
+    edit_draft(page)
     check('查看草稿跨页定位对应 MCP 草稿', '运行关联验收' in page.locator('.drf-detail').inner_text()
           and '来源：MCP' in page.locator('.drf-detail').inner_text())
     page.click('[data-action="ai-review.draftCommit"]')

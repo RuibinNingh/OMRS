@@ -39,6 +39,12 @@ export function createDraftBlockActions(host, state, { isAlive, block, paint, ma
     markChanged();
     focus(kind === 'text' ? '[data-input="ai-review.draftBlockText"]' : '[data-input="ai-review.draftBlockNote"]', row._key);
   }
+  // 换草稿时只收起本草稿的菜单；页首「更多操作」不受自动切题影响。
+  let menuOpen = false;
+  async function menu(...args) {
+    menuOpen = true;
+    try { return await openMenu(...args); } finally { menuOpen = false; }
+  }
   async function addImage(section, anchor) {
     if (!editable() || !['题目', '答案'].includes(section)) return;
     const draftId = state.draft.id;
@@ -46,7 +52,7 @@ export function createDraftBlockActions(host, state, { isAlive, block, paint, ma
     const choices = state.value.source_images.map(sha => ({ value: sha,
       label: sources.find(image => imageSha(image) === sha)?.ref || sha.slice(0, 10) }));
     if (!choices.length) return;
-    const sha = choices.length === 1 ? choices[0].value : await openMenu(anchor, choices, { label: '选择图片来源' });
+    const sha = choices.length === 1 ? choices[0].value : await menu(anchor, choices, { label: '选择图片来源' });
     if (editable() && state.draft.id === draftId && sha) addBlock(section, 'image', null, sha);
   }
   async function removeBlock(key) {
@@ -74,7 +80,7 @@ export function createDraftBlockActions(host, state, { isAlive, block, paint, ma
     const peers = state.value.blocks.filter(item => item.section === row.section);
     const index = peers.indexOf(row);
     const section = row.section === '题目' ? '答案' : '题目';
-    const action = await openMenu(anchor, [
+    const action = await menu(anchor, [
       { value: 'up', label: '上移', disabled: index === 0 },
       { value: 'down', label: '下移', disabled: index === peers.length - 1 },
       { value: 'insert', label: '在下方插入文字块' },
@@ -110,5 +116,6 @@ export function createDraftBlockActions(host, state, { isAlive, block, paint, ma
     state.editingBlock = savedKey(state.editingBlock);
     state.selectedBlock = savedKey(state.selectedBlock);
   }
-  return { editBlock, editImage, addBlock, addImage, removeBlock, move, blockMenu, locateIssue, remapEditing, dispose: closeMenu };
+  return { editBlock, editImage, addBlock, addImage, removeBlock, move, blockMenu, locateIssue, remapEditing,
+    dispose() { if (menuOpen) closeMenu(); } };
 }

@@ -7,6 +7,7 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from tests.e2e.ai_dock import make_vault, start, api, open_app, launch_chromium, shot
+from tests.e2e_navigation import edit_draft
 from tests.fixtures.make_vault import free_port
 from playwright.sync_api import sync_playwright
 
@@ -56,7 +57,7 @@ def run(browser, width):
         page.click('[data-action="assistant.dockClose"]')
         page.click('#entry-pending .entry-item')
         page.wait_for_url('**#/ai-review?draft=*')
-        page.wait_for_selector('.drf-review-workspace')
+        edit_draft(page)
         open_app(page, base, 'create')
         page.locator('#cr-question').evaluate("""(el, bytes) => {
           const data = new DataTransfer();

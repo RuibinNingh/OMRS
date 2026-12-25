@@ -56,7 +56,7 @@ MCP 题图 UID、Session ID 及创建复习计划的请求编号和稳定题目 
 
 审核中心的 MCP 与已送审助手提案长期待审，expires_at=null，普通重启不按时间清除；批准仍核对当前版本、权限和目标快照。旧 MCP 待审期限不影响列表、修订或决定；已结束历史保持原状态，完整规则见 `AI/ai-review.md`。
 
-审核队列GET `/api/ai-review/items`提供可读目标摘要；`snapshot=1`在同一业务写锁内读取待审筛选结果全部身份和版本，供跨页选择，最多一万项，不保存业务状态。批量确认沿用现有单项decide与草稿commit，逐项CAS及权限检查不变；快照错误、字段和限制见`AI/ai-review.md`。
+审核队列GET `/api/ai-review/items`提供可读目标摘要，草稿项另带题干摘录excerpt；`snapshot=1`在同一业务写锁内读取待审筛选结果全部身份和版本，供跨页选择，最多一万项，不保存业务状态。批量确认沿用现有单项decide与草稿commit，逐项CAS及权限检查不变；快照错误、字段和限制见`AI/ai-review.md`。
 
 MCP 草稿正文和正式改题提案兼容成对 LaTeX 反斜杠定界符，自动转为美元公式；原请求摘要及错因原话保留，详见 `AI/mcp.md` 与 `AI/api/extensions.md`。正式改题的位图操作随现有提案进入统一审核，详情返回新旧预览与实际操作回执，参数见 `AI/mcp.md`。
 

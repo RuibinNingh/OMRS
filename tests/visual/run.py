@@ -129,9 +129,13 @@ def shoot(side, port, args, out, frozen_ms):
                         page.locator(f'[data-st-section="{args.settings_section}"]').click()
                         page.wait_for_load_state("networkidle")
                     if name == 'ai-review':
+                        # 新版待审核把全部请求收在弹层；旧基线仍是常驻列表。
+                        page.locator('.arv-row').first.wait_for(state='attached')
+                        if not page.locator('.arv-row').first.is_visible():
+                            page.locator('[data-action="ai-review.toggleQueue"]').click()
                         if args.review_kind == 'draft':
                             page.locator('.arv-row[data-arg^="DR-"]').first.click()
-                            page.locator('.drf-review-question').wait_for()
+                            page.locator('.drf-review-question, .arv-focus-item[data-draft-id]').first.wait_for()
                             if page.locator('#drf-stage-src').count():
                                 page.wait_for_function("document.querySelector('#drf-stage-src')?.complete")
                         else:

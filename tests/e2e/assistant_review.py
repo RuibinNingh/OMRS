@@ -10,6 +10,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
+from e2e_navigation import edit_draft
 from browser_runtime import launch_chromium, open_app
 from fixtures.make_vault import free_port
 from omrs.agent.tools.write import set_question_labels
@@ -87,7 +88,7 @@ def main():
             pending.locator('[data-action="assistant.gate"]').click()
             drawer = page.locator('.ast-review-panel[open]')
             drawer.locator('.arv-operation').wait_for()
-            check('完整预览原位打开且URL仍是聊天', '#/assistant' in page.url and drawer.locator('.arv-change').count() == 3)
+            check('完整预览原位打开且URL仍是聊天', '#/assistant' in page.url and drawer.locator('.arv-line').count() == 3)
             drawer.locator('[data-drawer-close]').click()
             drawer.wait_for(state='detached')
             check('关闭详情保留输入并把焦点还给入口', page.input_value('#ast-input') == '这段输入保留，暂时不发送'
@@ -119,6 +120,7 @@ def main():
             page.fill('#ast-input', '审核草稿时也保留聊天输入')
             page.locator('.ast-draft-card [data-action="assistant.openDraft"]').click()
             drawer = page.locator('.ast-review-panel[open]')
+            edit_draft(page, root=drawer)
             drawer.locator('[data-action="ai-review.draftEditFields"]').click()
             note = drawer.locator('[data-input="ai-review.draftField"][data-arg="note"]')
             note.fill('对话内人工备注')
@@ -140,7 +142,7 @@ def main():
             page.unroute('**/api/drafts/update')
             drawer.locator('[data-action="ai-review.draftSave"]').click()
             drawer.locator('.drf-message').filter(has_text='已保存').wait_for()
-            draft_id = drawer.locator('.drf-id').inner_text().split(' · ')[-1].strip()
+            draft_id = drawer.locator('.drf-detail').get_attribute('data-draft-id')
             check('局部草稿动作写入真实存储', support.api(base, '/api/drafts/item?id=' + draft_id)['draft']['note'] == '对话内人工备注')
             for width in (320, 390, 1024, 1440):
                 page.set_viewport_size({'width': width, 'height': 900})
@@ -154,7 +156,7 @@ def main():
             drawer.get_by_role('button', name='确认入库', exact=True).click()
             drawer.locator('.drf-success').wait_for()
             check('聊天抽屉只处理当前草稿，入库后保留当前回执', support.api(base, '/api/drafts/item?id=' + draft_id)['draft']['status'] == 'done'
-                  and draft_id in drawer.locator('.drf-id').inner_text())
+                  and draft_id == drawer.locator('.drf-detail').get_attribute('data-draft-id'))
             drawer.locator('[data-drawer-close]').click(); drawer.wait_for(state='detached')
             check('完成草稿审核后保持聊天和输入', '#/assistant' in page.url and page.input_value('#ast-input') == '审核草稿时也保留聊天输入')
             page.set_input_files('#ast-image-picker', {'name': '新答案图.png', 'mimeType': 'image/png', 'buffer': replacement})
@@ -164,9 +166,9 @@ def main():
             pending = page.locator('.ast-op.is-waiting')
             pending.locator('[data-action="assistant.gate"]').click()
             drawer = page.locator('.ast-review-panel[open]')
-            images = drawer.get_by_role('region', name='题目图片审核').locator('img')
+            images = drawer.locator('.arv-figure img')
             images.nth(3).wait_for()
-            page.wait_for_function("() => [...document.querySelectorAll('.ast-review-panel [aria-label=题目图片审核] img')].every(img => img.naturalWidth > 0)")
+            page.wait_for_function("() => [...document.querySelectorAll('.ast-review-panel .arv-figure img')].every(img => img.naturalWidth > 0)")
             check('图像审批显示两组新旧预览且尚未写题', images.evaluate_all('imgs => imgs.map(img => img.naturalWidth)') == [160, 80, 160, 96]
                   and question_path.read_text() == before)
             for width in (390, 1440):

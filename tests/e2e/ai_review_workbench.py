@@ -19,6 +19,7 @@ if sys.path and Path(sys.path[0]).resolve() == Path(__file__).resolve().parent:
     sys.path.pop(0)
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
+from e2e_navigation import edit_draft, edit_operation
 from browser_runtime import launch_chromium, open_app
 from omrs import creation, drafts
 from omrs.mcp.keys import create_key
@@ -106,6 +107,8 @@ def run(page, base, vault, data, shots, check):
 
     # 1. 布局与缩放：桌面草稿原图区占满剩余高度，整页、适宽与放大三档。
     open_app(page, base, 'ai-review?draft=' + data['single']['id'])
+    check('新题先给只读对照，不出现编辑控件', page.locator('.arv-focus-item').is_visible() and not page.locator('.drf-canvas').count())
+    edit_draft(page, data['single']['id'])
     page.wait_for_function(image_ready)
     wrap = page.locator('.drf-canvas-wrap').bounding_box()
     image = page.locator('#drf-stage-src').bounding_box()
@@ -119,7 +122,7 @@ def run(page, base, vault, data, shots, check):
     page.wait_for_timeout(100)
     check('放大模式可横向滚动原图', page.locator('.drf-canvas-wrap').evaluate('el => el.scrollWidth > el.clientWidth + 100'))
     page.locator('[data-action="ai-review.draftZoom"][data-arg="fit"]').click()
-    page.reload(); page.wait_for_function(image_ready)
+    page.reload(); edit_draft(page, data['single']['id']); page.wait_for_function(image_ready)
     check('缩放偏好刷新后保留', page.locator('[data-action="ai-review.draftZoom"][data-arg="fit"]').get_attribute('aria-pressed') == 'true')
     page.screenshot(path=str(shots / 'draft-fit.png'))
 
@@ -153,7 +156,9 @@ def run(page, base, vault, data, shots, check):
           and all(box and not (box['x'] == 0 and box['y'] == 0 and box['w'] == 1 and box['h'] == 1) for box in boxes))
 
     # 4. 题目、答案两个整图块：连续两次拖动依次替换。
-    page.wait_for_function(f"() => document.querySelector('.drf-id')?.textContent.includes('{data['both']['id']}')")
+    page.wait_for_function(f"() => document.querySelector('.drf-detail')?.dataset.draftId?.includes('{data['both']['id']}')")
+    check('处理下一题时回到只读对照', page.locator('.arv-focus-item').is_visible())
+    edit_draft(page, data['both']['id'])
     page.wait_for_function(image_ready)
     drag(page, (.06, .08), (.94, .30))
     drag(page, (.06, .32), (.94, .48))
@@ -171,7 +176,10 @@ def run(page, base, vault, data, shots, check):
     # 5. 正式修改：逐字段不采纳 + 保存并同意，核对正式题目文件。
     trig_op = data['ops'][0]['operation_id']
     go(page, base, 'ai-review?operation=' + trig_op)
-    page.locator('.arv-change').first.wait_for()
+    page.locator('.arv-pair').first.wait_for()
+    check('改动直接标在原来与改成两栏', page.locator('.arv-pane').count() >= 2 and page.locator('.arv-change').count() == 0
+          and '5' in page.locator('.arv-fact del').all_inner_texts())
+    edit_operation(page)
     check('三个改动字段各自成卡', page.locator('.arv-change').count() == 3)
     check('整段重写的答案回退为左右对照', page.locator('.arv-change[data-field="answer_text"] .arv-diff').count() == 1)
     check('数值字段显示前后值', '5' in page.locator('.arv-change[data-field="difficulty"] .arv-scalar').inner_text())
@@ -184,12 +192,12 @@ def run(page, base, vault, data, shots, check):
     page.wait_for_function(f"() => !location.hash.includes('{trig_op}')")
     after = question_file(vault, data['trig']).read_text()
     check('同意后答案与难度写入、被拒字段不写入', '-\\frac45' in after and 'AI 备注不应写入' not in after and before != after)
-    check('处理后自动打开下一项', page.locator('.arv-detail h2').inner_text().strip() != '' and trig_op not in page.url)
+    check('处理后自动打开下一项', page.locator('.arv-detail h2').first.inner_text().strip() != '' and trig_op not in page.url)
 
     # 6. 就地修订后同意。
     geo_op = data['ops'][1]['operation_id']
     go(page, base, 'ai-review?operation=' + geo_op)
-    page.locator('[data-action="ai-review.fieldEdit"][data-arg="answer_text"]').click()
+    edit_operation(page)
     page.locator('.arv-change[data-field="answer_text"] textarea').fill('人工修订：体对角线 $=\\sqrt{2^2+2^2+2^2}=2\\sqrt3$。')
     check('就地修订显示为已人工修改', page.locator('.arv-change[data-field="answer_text"]').get_attribute('data-state') == 'local')
     page.locator('[data-action="ai-review.approve"]').click()
@@ -199,8 +207,8 @@ def run(page, base, vault, data, shots, check):
     # 7. 快捷键：R 拒绝（仍需确认），J/K 切换。
     prob_op = data['ops'][2]['operation_id']
     go(page, base, 'ai-review?operation=' + prob_op)
-    page.locator('.arv-change').first.wait_for()
-    check('小幅改写的题干给出行内差异', page.locator('.arv-change[data-field="question_text"] .arv-inline-diff ins').count() >= 3)
+    page.locator('.arv-pair').first.wait_for()
+    check('小幅改写的题干给出行内差异', page.locator('.arv-pane.is-result ins').count() >= 3)
     page.screenshot(path=str(shots / 'operation-diff.png'))
     page.locator('body').press('r')
     page.locator('dialog[open] [data-dialog-ok]').click()
@@ -217,13 +225,6 @@ def run(page, base, vault, data, shots, check):
     page.wait_for_function(f"() => document.querySelector('.arv-row[aria-current=true]')?.dataset.arg !== '{first_id}'")
     check('J 键切到下一项', True)
 
-    # 8. 队列侧栏收起后刷新保留。
-    page.locator('[data-action="ai-review.toggleRail"][data-arg="closed"]').click()
-    check('收起侧栏后队列隐藏、顶部选择器出现', not page.locator('.arv-queue').is_visible() and page.locator('#arv-entry-select').is_visible())
-    page.reload(); page.locator('.arv').wait_for()
-    check('侧栏收起偏好刷新后保留', page.locator('.arv').get_attribute('data-rail') == 'closed')
-    page.locator('[data-action="ai-review.toggleRail"][data-arg="open"]').click()
-    check('重新固定侧栏', page.locator('.arv-queue').is_visible())
     check('工作台没有脚本错误', not errors)
     return errors
 
@@ -236,6 +237,7 @@ def audit(browser, base, data, shots, check):
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
             open_app(page, base, 'ai-review?draft=' + data['both']['id'])
+            edit_draft(page, data['both']['id'])
             page.locator('.drf-crop-targets').wait_for()
             page.evaluate('theme => document.documentElement.dataset.theme = theme', theme)
             page.wait_for_timeout(300)

@@ -4,7 +4,7 @@ import { diffText, diffUseful, diffList, tokenize } from '../../assets/app/featu
 import { queueGroups, visualOrder, groupOf } from '../../assets/app/features/ai-review/queue-groups.js';
 import { canvasView } from '../../assets/app/domain/image-crop/process-canvas.js';
 import { fullBox } from '../../assets/app/features/ai-review/drafts-canvas.js';
-import { operationView } from '../../assets/app/features/ai-review/operation-view.js';
+import { focusView } from '../../assets/app/features/ai-review/focus-view.js';
 import { suggestion } from '../../assets/app/features/ai-review/change-view.js';
 
 const join = parts => parts.map(part => `${part.op}:${part.text}`).join('|');
@@ -58,17 +58,18 @@ const pendingUpdate = edited => ({
       { field: 'answer_text', label: '答案解析', before: '掷两枚骰子', after: '同时掷两枚均匀骰子', kind: 'text' },
       { field: 'note', label: '补充备注', before: '', after: 'AI 备注', kind: 'text' }] },
     payload: { patch: { answer_text: '同时掷两枚均匀骰子', note: 'AI 备注' } },
+    editable_fields: ['answer_text', 'note'],
     original_payload: { patch: { answer_text: '同时掷两枚均匀骰子', note: 'AI 备注' } }, actor: {} },
-  original: { answer_text: '同时掷两枚均匀骰子', note: 'AI 备注' }, edited, error: '', dirty: JSON.stringify(edited.note) !== '"AI 备注"',
+  original: { answer_text: '同时掷两枚均匀骰子', note: 'AI 备注' }, edited, editing: true, error: '', dirty: JSON.stringify(edited.note) !== '"AI 备注"',
 });
 
 test('逐字段卡片：行内差异、不采纳状态、保存并同意与恢复 AI 建议', () => {
-  const proposed = String(operationView(pendingUpdate({ answer_text: '同时掷两枚均匀骰子', note: 'AI 备注' })));
-  assert.match(proposed, /<h2>修改题目 Q1<\/h2>/);
+  const proposed = String(focusView(pendingUpdate({ answer_text: '同时掷两枚均匀骰子', note: 'AI 备注' })));
+  assert.match(proposed, /<h2>要这样改答案解析吗？<\/h2>/);
   assert.match(proposed, /<ins>同时<\/ins>/);
   assert.match(proposed, /data-action="ai-review.fieldReject" data-arg="note"/);
   assert.match(proposed, /同意修改/);
-  const kept = String(operationView(pendingUpdate({ answer_text: '同时掷两枚均匀骰子', note: '' })));
+  const kept = String(focusView(pendingUpdate({ answer_text: '同时掷两枚均匀骰子', note: '' })));
   assert.match(kept, /data-field="note" data-state="kept"/);
   assert.match(kept, /不采纳 · 保持原值/);
   assert.match(kept, /data-action="ai-review.fieldRestore" data-arg="note"/);

@@ -11,7 +11,7 @@ import time
 ROOT = str(Path(__file__).resolve().parents[2])
 sys.path.insert(0, ROOT)
 sys.path.insert(0, str(Path(ROOT, 'tests')))
-from e2e_navigation import select_review_item
+from e2e_navigation import edit_draft, review_filter, select_review_item
 from browser_runtime import launch_chromium
 from omrs import drafts as store
 import drafts as support
@@ -55,7 +55,8 @@ def run(page, base, first, second, images, check):
     q1, q2, q3, a1, a2 = [block['id'] for block in first['blocks']]
     page.goto(base + '/?unlocked=1#/ai-review?type=draft', wait_until='networkidle')
     select_review_item(page, first["id"])
-    page.wait_for_function("id => document.querySelector('.drf-id')?.textContent.includes(id)", arg=first['id'])
+    page.wait_for_function("id => document.querySelector('.drf-detail')?.dataset.draftId?.includes(id)", arg=first['id'])
+    edit_draft(page, first['id'])
     check('默认同时阅读题目、答案和信息摘要', page.locator('.drf-review-info').is_visible()
           and page.locator('.drf-review-answer').is_visible() and page.locator('[data-input="ai-review.draftBlockText"]').count() == 0)
     width = page.locator('.drf-review-content').bounding_box()['width']
@@ -106,10 +107,11 @@ def run(page, base, first, second, images, check):
           and '保存后再切题' in editor.input_value())
     select_review_item(page, second["id"])
     page.get_by_role('button', name='保存并离开', exact=True).click()
-    check('切题保存保护真实写入后才离开', support.wait(page, f"() => document.querySelector('.drf-id')?.textContent.includes('{second['id']}')")
+    check('切题保存保护真实写入后才离开', support.wait(page, f"() => document.querySelector('.drf-detail')?.dataset.draftId?.includes('{second['id']}')")
           and '保存后再切题' in item()['blocks'][-1]['text'])
     select_review_item(page, first["id"])
-    check('重新读取恢复多块并回到阅读模式', support.wait(page, f"() => document.querySelector('.drf-id')?.textContent.includes('{first['id']}')")
+    edit_draft(page, first['id'])
+    check('重新读取恢复多块并回到阅读模式', support.wait(page, f"() => document.querySelector('.drf-detail')?.dataset.draftId?.includes('{first['id']}')")
           and keys('answer') == [a1, a2, new_id] and editor.count() == 0)
     page.locator('[data-action="ai-review.draftEditFields"]').click()
     difficulty = page.locator('[data-input="ai-review.draftField"][data-arg="difficulty"]')
@@ -141,20 +143,20 @@ def run(page, base, first, second, images, check):
           and block['image_sha'] == images[1]['sha256'] and block['note'] == '补充题图'
           and block['box'] == {'x': 0, 'y': 0, 'w': 1, 'h': 1})(item()['blocks'][-1]))
     page.locator('[data-action="ai-review.draftCommit"]').click()
-    check('图文草稿入库后进入下一题', support.wait(page, f"() => document.querySelector('.drf-id') && !document.querySelector('.drf-id').textContent.includes('{first['id']}')")
-          and item()['status'] == 'done' and bool(item()['uid']), str({'status': item()['status'], 'messages': page.locator('.drf-message').all_text_contents(), 'ids': page.locator('.drf-id').all_text_contents()}))
+    check('图文草稿入库后进入下一题', support.wait(page, f"() => document.querySelector('.drf-detail[data-draft-id]') && !document.querySelector('.drf-detail').dataset.draftId?.includes('{first['id']}')")
+          and item()['status'] == 'done' and bool(item()['uid']), str({'status': item()['status'], 'messages': page.locator('.drf-message').all_text_contents(), 'ids': page.locator('.drf-detail').get_attribute('data-draft-id')}))
     page.locator('[data-action="ai-review.view"][data-arg="records"]').click()
     select_review_item(page, first["id"])
     check('已入库正文只读且来源原图仍保留', page.locator('[data-action="ai-review.draftBlockMenu"], [data-action="ai-review.draftEditBlock"], [data-action="ai-review.draftAddText"]').count() == 0
           and len(item()['source_images']) == 2)
     page.locator('[data-action="ai-review.view"][data-arg="pending"]').click()
     select_review_item(page, second["id"])
-    page.locator('[data-action="ai-review.draftDiscard"]').click()
+    page.locator(f'[data-draft-id="{second["id"]}"] [data-action="ai-review.draftDiscard"]').click()
     page.locator('dialog[open] .ui-dialog__foot [data-dialog-cancel]').click()
     check('取消丢弃仍可继续审核', page.locator('[data-action="ai-review.draftCommit"]').is_enabled())
     page.locator('[data-action="ai-review.draftDiscard"]').click()
     page.locator('dialog[open] [data-dialog-ok]').click()
-    check('丢弃后留在待审核并进入下一份草稿', support.wait(page, f"() => document.querySelector('.drf-id') && !document.querySelector('.drf-id').textContent.includes('{second['id']}') && document.querySelector('[data-action=\"ai-review.view\"][data-arg=\"pending\"]')?.getAttribute('aria-pressed') === 'true'"))
+    check('丢弃后留在待审核并进入下一份草稿', support.wait(page, f"() => document.querySelector('.drf-detail[data-draft-id]') && !document.querySelector('.drf-detail').dataset.draftId?.includes('{second['id']}') && document.querySelector('[data-action=\"ai-review.view\"][data-arg=\"pending\"]')?.getAttribute('aria-pressed') === 'true'"))
     page.locator('[data-action="ai-review.view"][data-arg="records"]').click()
     page.locator('[data-change="ai-review.status"]').select_option('discarded')
     select_review_item(page, second["id"])
@@ -174,10 +176,13 @@ def audit(browser, base, mobile, check):
             try:
                 page.goto(base + '/?unlocked=1#/ai-review?type=draft', wait_until='networkidle')
                 if touch:
-                    page.locator('[data-action="ai-review.back"]').tap()
-                    check(f'{theme}·{width} 返回公共队列可选择草稿', page.locator('.arv-row').first.is_visible())
+                    page.locator('.drf-detail[data-draft-id]').wait_for()
+                    page.locator('[data-action="ai-review.toggleQueue"]').tap()
+                    check(f'{theme}·{width} 展开全部请求可选择草稿', page.locator('.arv-row').first.is_visible())
+                    page.locator('[data-action="ai-review.toggleQueue"]').tap()
                 select_review_item(page, mobile["id"])
-                support.wait(page, f"() => document.querySelector('.drf-id')?.textContent.includes('{mobile['id']}')")
+                support.wait(page, f"() => document.querySelector('.drf-detail')?.dataset.draftId?.includes('{mobile['id']}')")
+                edit_draft(page, mobile['id'])
                 page.evaluate('document.fonts.ready')
                 page.screenshot(path=str(SHOTS / f'{theme}-{width}.png'), full_page=True)
                 findings = page.evaluate(support.AUDIT)

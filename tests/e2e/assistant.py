@@ -140,7 +140,7 @@ def main():
             gate = page.locator('.ast-tool.is-waiting').filter(has_text='改错因')
             gate.wait_for(timeout=15000)
             open_waiting_review(gate)
-            check("原位详情展示现在 / 修改后", page.locator('.arv-diff > div').count() >= 2)
+            check("原位详情展示将补上的错因（原来为空，只有结果一栏）", page.locator('.arv-pane').count() == 1 and '第二象限' in page.locator('.arv-pane.is-result').inner_text())
             page.click('[data-action="ai-review.approve"]')
             back_to_assistant()
             done(2)

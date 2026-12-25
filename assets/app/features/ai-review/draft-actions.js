@@ -16,8 +16,9 @@ export function draftActions(editor) {
     draftNewBox: ({ arg }) => editor()?.canvas?.newTarget(arg), draftZoom: ({ arg }) => editor()?.canvas?.zoom(arg),
     draftClearBox: ({ arg }) => call('clearBox', arg),
     draftExtract: ({ arg }) => call('extract', arg),
-    draftCleanup: () => call('cleanup'), draftSave: () => call('save'), draftCommit: () => call('commit'),
+    draftCleanup: () => call('cleanup'), draftSave: () => call('save'), draftCommit: ({ event }) => { if (!(event?.detail > 1)) return call('commit'); },
     draftDiscard: () => call('discard'), draftQuestion: () => call('openQuestion'),
+    draftEditor: ({ arg }) => call('editor', arg), draftCandidates: () => call('candidates'),
     draftEntrySwitch: ({ arg }) => call('entrySwitch', arg),
   };
 }

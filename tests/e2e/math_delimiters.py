@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
 
 from playwright.sync_api import sync_playwright
+from e2e_navigation import edit_draft
 from browser_runtime import launch_chromium, open_app
 from tests.e2e.notes_markdown import write_image
 from test_mcp_protocol import MCPServerProcess, _session, _json_result
@@ -72,7 +73,7 @@ def main():
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
             open_app(page, base, 'ai-review?draft=' + draft_id)
-            page.wait_for_selector('.drf-detail [data-action="ai-review.draftCommit"]')
+            edit_draft(page)
             answer = page.locator('.drf-block[aria-label^="答案"] .drf-md')
             check('审核预览呈现全部 16 个公式和 7 个行间公式', answer.locator('.katex').count() == 16
                   and answer.locator('.katex-display').count() == 7 and '故选 AD。' in answer.inner_text())

@@ -2,6 +2,7 @@
 
 > 由 `python3 tests/check_docs.py --write-log-index` 按文件名倒序生成，勿手改。新增任务只需在本目录新建 `YYYY-MM-DD_<topic>.md`。
 
+- [2026-12-25_review-focus](2026-12-25_review-focus.md)：审核中心一次一项 v3.5.0
 - [2026-12-21_web-cache-deploy](2026-12-21_web-cache-deploy.md)：加载、传输与缓存优化 v3.4.0 生产部署
 - [2026-12-20_web-cache](2026-12-20_web-cache.md)：加载、传输与图片暂存复用（v3.4.0）
 - [2026-12-20_v330-release](2026-12-20_v330-release.md)：v3.3.0 合入与生产发布

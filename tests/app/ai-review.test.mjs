@@ -9,12 +9,15 @@ import { sortDraftQueue } from '../../assets/app/features/ai-review/drafts-state
 import { reviewView } from '../../assets/app/features/ai-review/view.js';
 import { pendingDraftQueue, readDraftQueue, reviewFilters } from '../../assets/app/features/ai-review/queue.js';
 import { operationView } from '../../assets/app/features/ai-review/operation-view.js';
+import { focusView } from '../../assets/app/features/ai-review/focus-view.js';
 
 test('问题审核描述按同一附件身份预览，不借用题目图片接口', () => {
   const name=`PA-${'a'.repeat(64)}.svg`;
-  const markup=String(operationView({item:{id:'op_problem',tool:'update_problem',kind:'operation',status:'pending_confirmation',revision:1,preview:{problem_action:'update_problem',changes:[{field:'description_md',before:'原文',after:`## 观察\n![](${name})`}]},payload:{},actor:{}},original:{},edited:{},error:''}));
+  for (const [view,state] of [[focusView,'pending_confirmation'],[operationView,'applied']]) {
+  const markup=String(view({item:{id:'op_problem',tool:'update_problem',kind:'operation',status:state,revision:1,preview:{problem_action:'update_problem',changes:[{field:'description_md',before:'原文',after:`## 观察\n![](${name})`}]},payload:{},actor:{}},original:{},edited:{},error:''}));
   assert.match(markup,/\/api\/problem-asset\?name=PA-/);
   assert.match(markup,/<h2>观察<\/h2>/);
+  }
 });
 
 const timers = () => ({ setTimeout: () => 1, clearTimeout() {} });
@@ -115,8 +118,10 @@ test('同秒草稿按与公共队列相同的ID倒序推进，不改变接口原
 
 test('手机队列与详情标识保留布尔字符串，空队列仍能维护草稿', () => {
   const state = { items: [], loaded: true, view: 'pending', source: '', type: '', range: '', mobileDetail: false };
-  assert.match(String(reviewView(state)), /data-mobile-detail="false"/);
-  assert.match(String(reviewView({ ...state, mobileDetail: true })), /data-mobile-detail="true"/);
+  const list = { ...state, view: 'records' };
+  assert.match(String(reviewView(list)), /data-mobile-detail="false"/);
+  assert.match(String(reviewView({ ...list, mobileDetail: true })), /data-mobile-detail="true"/);
+  assert.match(String(reviewView(state)), /都处理完了/);
   assert.match(String(reviewView(state)), /ai-review.draftQueueMenu/);
   const records = String(reviewView({ ...state, view: 'records', status: 'interrupted' }));
   assert.match(records, /value="interrupted" selected/); assert.doesNotMatch(records, /value="invalidated"/);

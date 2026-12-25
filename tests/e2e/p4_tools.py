@@ -55,7 +55,7 @@ def main():
                     check("分类工具进入确认级别", page.locator(".ast-tool.is-waiting").count() == 1)
                     page.click(".ast-op.is-waiting [data-action='assistant.gate']")
                     page.wait_for_selector('.arv-operation')
-                    check("对话内详情明确永久创建", "不支持按运行自动撤销" in page.locator('.arv-operation').text_content() and '#/assistant' in page.url)
+                    check("对话内详情明确永久创建", "不能自动撤销" in page.locator('.arv-operation').text_content() and '#/assistant' in page.url)
                     page.click('[data-action="ai-review.approve"]')
                     page.wait_for_function("() => !document.querySelector('[data-action=\"ai-review.approve\"]')")
                     page.locator('.ast-review-panel [data-drawer-close]').click()

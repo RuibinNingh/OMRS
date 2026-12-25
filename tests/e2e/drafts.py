@@ -15,7 +15,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'tests'))
-from e2e_navigation import open_drafts, select_review_item
+from e2e_navigation import edit_draft, open_drafts, refresh_review, review_filter, review_menu, select_review_item
 from browser_runtime import launch_chromium, open_app
 from omrs import drafts
 
@@ -129,10 +129,11 @@ def pending_view(page):
 def set_filter(page, value):
     view = 'pending' if value == 'pending' else 'records'
     page.locator(f'[data-action="ai-review.view"][data-arg="{view}"]').click()
-    page.locator('[data-change="ai-review.type"]').select_option('draft')
+    review_filter(page, 'type', 'draft')
     if view == 'records':
-        page.locator('[data-change="ai-review.status"]').select_option(value)
-    assert wait(page, "() => !document.querySelector('.arv-queue [role=status]')")
+        review_filter(page, 'status', value)
+    assert wait(page, "() => !document.querySelector('.arv-queue > [role=status]')")
+
 
 
 def run(page, base, first, second, old, images, results):
@@ -142,7 +143,9 @@ def run(page, base, first, second, old, images, results):
     page.goto(base + '/?unlocked=1#/create', wait_until='networkidle')
     open_drafts(page)
     check('工作区显示四份待审核草稿', wait(page, "() => document.querySelectorAll('.arv-row').length === 4"))
+    check('进入后直接打开第一份草稿，不需要先选', wait(page, "() => !!document.querySelector('.drf-detail[data-draft-id]')"))
     select_review_item(page, first["id"])
+    edit_draft(page, first["id"])
     check('审核首屏并排显示正文与原图，来源维护默认收起', wait(page, "() => !!document.querySelector('.drf-review-question') && !!document.querySelector('.drf-entry-source .drf-canvas') && !document.querySelector('.drf-source-maintenance')?.open")
           and page.locator('[data-input="ai-review.draftBlockText"]').count() == 0)
     page.locator('.drf-source-trigger').click()
@@ -171,20 +174,21 @@ def run(page, base, first, second, old, images, results):
         route.abort()
     page.route('**/api/drafts/commit', lose_commit_response, times=1)
     page.locator('[data-action="ai-review.draftCommit"]').click()
-    check('通过只创建一次并进入下一题', wait(page, f"() => !!document.querySelector('.drf-detail .drf-id') && !document.querySelector('.drf-detail .drf-id')?.textContent.includes('{first['id']}')")
+    check('通过只创建一次并进入下一题', wait(page, f"() => !!document.querySelector('.drf-detail[data-draft-id]') && !document.querySelector('.drf-detail')?.dataset.draftId?.includes('{first['id']}')")
           and api(base, '/api/drafts/item?id=' + first['id'])['draft']['status'] == 'done'
           and page.locator('[data-action="ai-review.draftCommit"]').count() == 1)
     check('入库响应丢失后同一操作安全重试', lost_responses == [200]
           and api(base, '/api/drafts/item?id=' + first['id'])['draft']['status'] == 'done')
     set_filter(page, 'pending')
     select_review_item(page, second["id"])
-    page.locator('[data-action="ai-review.draftDiscard"]').click()
+    page.locator(f'[data-draft-id="{second["id"]}"] [data-action="ai-review.draftDiscard"]').click()
     page.locator('dialog[open] [data-dialog-ok]').click()
-    check('丢弃状态持久且留在待审核队列继续下一题', wait(page, f"() => document.querySelector('.drf-id') && !document.querySelector('.drf-id').textContent.includes('{second['id']}') && document.querySelector('[data-action=\"ai-review.view\"][data-arg=\"pending\"]')?.getAttribute('aria-pressed') === 'true'")
+    check('丢弃状态持久且留在待审核队列继续下一题', wait(page, f"() => document.querySelector('.drf-detail[data-draft-id]') && !document.querySelector('.drf-detail').dataset.draftId?.includes('{second['id']}') && document.querySelector('[data-action=\"ai-review.view\"][data-arg=\"pending\"]')?.getAttribute('aria-pressed') === 'true'")
           and api(base, '/api/drafts/item?id=' + second['id'])['draft']['status'] == 'discarded'
           and api(base, '/api/drafts/counts')['counts']['discarded'] == 1)
     set_filter(page, 'pending')
     select_review_item(page, old["id"])
+    edit_draft(page, old["id"])
     page.locator('.drf-source-trigger').click()
     check('旧来源不完整提示与可补关联图片', wait(page, "() => document.querySelector('.drf-sources .drf-hint')?.textContent.includes('来源未完整恢复') && document.querySelectorAll('#drf-source-select option').length === 5"))
     page.locator('#drf-source-select').select_option(images[1]['sha256'])
@@ -213,7 +217,8 @@ def run(page, base, first, second, old, images, results):
           and api(base, '/api/drafts/item?id=' + old['id'])['draft']['note'] == '未保存的临时笔记')
     open_app(page, base, 'ai-review?draft=' + old['id'])
     page.reload(wait_until='networkidle')
-    check('刷新后从审核中心打开已保存的内容', wait(page, f"() => document.querySelector('.drf-detail .drf-id')?.textContent.includes('{old['id']}')"))
+    check('刷新后从审核中心打开已保存的内容', wait(page, f"() => document.querySelector('.drf-detail')?.dataset.draftId?.includes('{old['id']}')"))
+    edit_draft(page, old['id'])
     page.locator('[data-action="ai-review.draftEditFields"]').click()
     current = api(base, '/api/drafts/item?id=' + old['id'])['draft']
     fields = {name: current[name] for name in ('subject', 'category', 'difficulty', 'knowledge_points', 'labels', 'cause', 'note')}
@@ -236,8 +241,7 @@ def run(page, base, first, second, old, images, results):
     page.locator('[data-action="ai-review.draftReloadDetail"]').click()
     page.route('**/api/drafts/list?status=pending&limit=500', lambda route: route.fulfill(
         status=503, content_type='application/json', body='{"status":"error","msg":"列表暂不可用"}'))
-    page.locator('[data-action="ai-review.draftQueueMenu"]').click()
-    page.get_by_role('menuitem', name='刷新列表', exact=True).click()
+    refresh_review(page)
     check('列表读取失败与空态区分', wait(page, "() => document.querySelector('.arv-detail .drf-error')?.textContent.includes('列表暂不可用')"))
     page.unroute('**/api/drafts/list?status=pending&limit=500')
     page.locator('.arv-detail .drf-error [data-action="ai-review.draftReload"]').click()
@@ -262,7 +266,7 @@ def run_discard_queue(browser, base, vault, results):
     def queue():
         return page.locator('.arv-row').evaluate_all('els => els.map(el => el.dataset.arg)')
     def selected(id):
-        return wait(page, f"() => document.querySelector('.drf-id')?.textContent.includes('{id}') && !document.querySelector('[data-action=\"ai-review.draftDiscard\"]')?.disabled")
+        return wait(page, f"() => document.querySelector('.drf-detail')?.dataset.draftId?.includes('{id}') && !document.querySelector('[data-action=\"ai-review.draftDiscard\"]')?.disabled")
     def discard():
         page.locator('[data-action="ai-review.draftDiscard"]').click()
         page.locator('dialog[open] [data-dialog-ok]').click()
@@ -276,6 +280,7 @@ def run_discard_queue(browser, base, vault, results):
         current, next_id = ids[1:3]
         select_review_item(page, current)
         check('丢弃前可打开队列中间草稿', selected(current))
+        edit_draft(page, current)
         page.locator('[data-action="ai-review.draftEditFields"]').click()
         note = page.locator('[data-input="ai-review.draftField"][data-arg="note"]')
         note.fill('丢弃取消或失败时保留这段未保存备注')
@@ -299,7 +304,7 @@ def run_discard_queue(browser, base, vault, results):
               and queue() == [id for id in ids if id != current] and remembered() == next_id
               and api(base, '/api/drafts/item?id=' + current)['draft']['status'] == 'discarded',
               str({'before': ids, 'after': queue(), 'remembered': remembered(), 'expected': next_id, 'hash': page.url}))
-        check('丢弃后计数同步且下一份没有继承本地修改', wait(page, f"() => document.querySelector('[data-action=\"ai-review.view\"][data-arg=\"pending\"]')?.textContent.includes('待审核 {len(ids) - 1}') && !document.querySelector('.drf-detail h2')?.textContent.includes('未保存')"))
+        check('丢弃后计数同步且下一份没有继承本地修改', wait(page, f"() => document.querySelector('[data-action=\"ai-review.view\"][data-arg=\"pending\"]')&& document.querySelector('[data-action=\"ai-review.toggleQueue\"]')?.textContent.includes('/ {len(ids) - 1}') && !document.querySelector('.drf-detail h2')?.textContent.includes('未保存')"))
         ids = queue()
         select_review_item(page, ids[-1])
         check('可选择队列最后一份', selected(ids[-1]))
@@ -310,15 +315,15 @@ def run_discard_queue(browser, base, vault, results):
         page.route('**/api/drafts/list?status=pending&limit=500', lambda route: route.fulfill(
             status=503, content_type='application/json', body='{"status":"error","msg":"列表暂不可用"}'))
         discard()
-        check('丢弃成功但列表刷新失败时留在待审核且清除旧选择', wait(page, "() => document.querySelector('.arv-detail .drf-error')?.textContent.includes('列表暂不可用')")
+        # 后台轮询可能在丢弃完成前先显示列表错误，要同时等到旧草稿已撤下。
+        check('丢弃成功但列表刷新失败时留在待审核且清除旧选择', wait(page, "() => document.querySelector('.arv-detail .drf-error')?.textContent.includes('列表暂不可用') && !document.querySelector('.drf-detail[data-draft-id]')")
               and pending_view(page)
-              and page.locator('.drf-id').count() == 0 and remembered() is None
               and api(base, '/api/drafts/item?id=' + failed_id)['draft']['status'] == 'discarded')
         page.unroute('**/api/drafts/list?status=pending&limit=500')
         # 自动轮询可能先恢复列表；按钮还存在时触发手动重试。
         page.evaluate("""() => document.querySelector('.arv-detail [data-action="ai-review.draftReload"]')?.click()""")
-        check('列表刷新失败后恢复且不带回已丢弃草稿', wait(page, "() => !document.querySelector('.arv-detail .drf-error') && !!document.querySelector('.arv-row')")
-              and failed_id not in queue() and remembered() is None)
+        check('列表刷新失败后恢复，不带回已丢弃草稿并自动打开剩余的一份', wait(page, "() => !document.querySelector('.arv-detail .drf-error') && !!document.querySelector('.drf-detail[data-draft-id]')")
+              and failed_id not in queue() and remembered() in queue())
         while queue():
             ids = queue()
             select_review_item(page, ids[-1])
@@ -326,21 +331,21 @@ def run_discard_queue(browser, base, vault, results):
             discard()
             check(f'连续丢弃后剩余 {len(ids) - 1} 份且分类保持待审核', wait(page, f"() => document.querySelectorAll('.arv-row').length === {len(ids) - 1} && document.querySelector('[data-action=\"ai-review.view\"][data-arg=\"pending\"]')?.getAttribute('aria-pressed') === 'true'")
                   and api(base, '/api/drafts/item?id=' + ids[-1])['draft']['status'] == 'discarded')
-        check('最后一份丢弃后显示空队列并清空选中记忆', wait(page, "() => document.querySelector('.arv-queue')?.textContent.includes('没有待审核操作') && !document.querySelector('.drf-id')")
+        check('最后一份丢弃后显示空队列并清空选中记忆', wait(page, "() => document.querySelector('.arv-detail')?.textContent.includes('没有符合筛选的请求') && !document.querySelector('.drf-detail[data-draft-id]')")
               and remembered() is None and api(base, '/api/drafts/counts')['counts']['review'] == 0)
         page.locator('.topbar-action[data-tab="create"]').click()
         open_drafts(page)
-        check('离开工作区后返回仍是空的待审核分类', wait(page, "() => document.querySelector('[data-action=\"ai-review.view\"][data-arg=\"pending\"]')?.getAttribute('aria-pressed') === 'true' && !document.querySelector('.drf-id')"))
+        check('离开工作区后返回仍是空的待审核分类', wait(page, "() => document.querySelector('[data-action=\"ai-review.view\"][data-arg=\"pending\"]')?.getAttribute('aria-pressed') === 'true' && !document.querySelector('.drf-detail[data-draft-id]')"))
         page.reload(wait_until='networkidle')
-        check('刷新页面不会重新打开最后丢弃的草稿', wait(page, "() => document.querySelector('.arv-queue')?.textContent.includes('没有待审核操作') && document.querySelector('[data-action=\"ai-review.view\"][data-arg=\"pending\"]')?.getAttribute('aria-pressed') === 'true' && !document.querySelector('.drf-id')")
+        check('刷新页面不会重新打开最后丢弃的草稿', wait(page, "() => document.querySelector('.arv-detail')?.textContent.includes('没有符合筛选的请求') && document.querySelector('[data-action=\"ai-review.view\"][data-arg=\"pending\"]')?.getAttribute('aria-pressed') === 'true' && !document.querySelector('.drf-detail[data-draft-id]')")
               and remembered() is None)
         set_filter(page, 'discarded')
         select_review_item(page, current)
-        check('手动进入已丢弃分类仍可查看只读正文', wait(page, f"() => document.querySelector('.drf-id')?.textContent.includes('{current}') && document.querySelector('.drf-detail h2')?.textContent.includes('已丢弃')")
+        check('手动进入已丢弃分类仍可查看只读正文', wait(page, f"() => document.querySelector('.drf-detail')?.dataset.draftId?.includes('{current}') && document.querySelector('.drf-detail h2')?.textContent.includes('已丢弃')")
               and page.locator('[data-action="ai-review.draftEditBlock"], [data-action="ai-review.draftDiscard"]').count() == 0)
         set_filter(page, 'pending')
         page.evaluate("id => import(new URL('domain/drafts.js', document.querySelector('script[type=\"module\"][src*=\"/app/main.js\"]').src).href).then(module => module.openDraft(id))", current)
-        check('指定草稿导航仍能自动匹配已丢弃分类', wait(page, f"() => document.querySelector('.drf-id')?.textContent.includes('{current}') && document.querySelector('[data-change=\"ai-review.status\"]')?.value === 'discarded'"))
+        check('指定草稿导航仍能自动匹配已丢弃分类', wait(page, f"() => document.querySelector('.drf-detail')?.dataset.draftId?.includes('{current}') && document.querySelector('[data-change=\"ai-review.status\"]')?.value === 'discarded'"))
         check('丢弃队列回归没有页面脚本错误', not errors, str(errors))
     finally:
         context.close()
@@ -363,6 +368,7 @@ def run_p3(page, base, draft, images, results):
         page.mouse.up()
 
     select_review_item(page, draft["id"])
+    edit_draft(page, draft["id"])
     page.locator('.drf-source-trigger').click()
     check('P3 多图草稿显示逐图画布', wait(page, "() => document.querySelectorAll('.drf-canvas-tabs [data-action=\"ai-review.draftCanvasImage\"]').length === 2 && !!document.querySelector('#drf-stage-src')"))
     drag(.12, .18, .66, .65)
@@ -411,11 +417,10 @@ def run_p3(page, base, draft, images, results):
           and (lambda row: row['kind'] == 'image' and row['box'] is not None)(
               api(base, '/api/drafts/item?id=' + draft['id'])['draft']['blocks'][2]))
     page.locator('[data-action="ai-review.draftCommit"]').click()
-    check('入库后进入下一题', wait(page, f"() => !!document.querySelector('.drf-detail .drf-id') && !document.querySelector('.drf-detail .drf-id').textContent.includes('{draft['id']}') && !document.querySelector('.drf-detail [aria-busy=true]')", 20000))
-    page.locator('[data-action="ai-review.draftQueueMenu"]').click()
-    page.get_by_role('menuitem', name='清理过期草稿', exact=True).click()
+    check('入库后进入下一题', wait(page, f"() => !!document.querySelector('.drf-detail[data-draft-id]') && !document.querySelector('.drf-detail').dataset.draftId?.includes('{draft['id']}') && !document.querySelector('.drf-detail [aria-busy=true]')", 20000))
+    review_menu(page, '清理过期草稿')
     page.locator('dialog[open] [data-dialog-ok]').click()
-    check('清理接口结果按对象字段展示', wait(page, "() => document.querySelector('.drf-message')?.textContent.includes('已清理')"))
+    check('清理接口结果按对象字段展示', wait(page, "() => [...document.querySelectorAll('.ui-toast')].some(el => el.textContent.includes('已清理'))"))
 
 
 def run_touch(browser, base, vault, results):
@@ -432,10 +437,12 @@ def run_touch(browser, base, vault, results):
     try:
         page.goto(base + '/?unlocked=1#/create', wait_until='networkidle')
         open_drafts(page)
+        page.locator('.drf-detail[data-draft-id]').wait_for()
+        page.locator('[data-action="ai-review.toggleQueue"]').click()
         page.locator('.arv-row').first.click()
-        results.append(('手机选题后详情打开且队列收起', wait(page, "() => !!document.querySelector('.drf-id') && !document.querySelector('.arv-queue')?.getClientRects().length"), ''))
-        page.locator('[data-action="ai-review.back"]').click()
+        results.append(('手机选题后详情打开且队列收起', wait(page, "() => !!document.querySelector('.drf-detail[data-draft-id]') && !document.querySelector('.arv-queue')?.getClientRects().length"), ''))
         select_review_item(page, draft["id"])
+        edit_draft(page, draft["id"])
         results.append(('手机信息与题目连续阅读', wait(page, "() => !!document.querySelector('.drf-review-question')")
                         and page.locator('.drf-review-question').is_visible()
                         and page.locator('.drf-review-info').is_visible(), ''))
@@ -484,7 +491,8 @@ def run_mcp_crop(page, base, vault, results):
 
     def open_source():
         open_app(page, base, 'ai-review?draft=' + draft['id'])
-        page.wait_for_function("id => document.querySelector('.drf-id')?.textContent.includes(id) && !!document.querySelector('[data-action=\"ai-review.draftSave\"]')", arg=draft['id'])
+        page.wait_for_function("id => document.querySelector('.drf-detail')?.dataset.draftId?.includes(id) ", arg=draft['id'])
+        edit_draft(page, draft['id'])
         if page.locator('.drf-source-trigger').get_attribute('aria-expanded') == 'false':
             page.locator('.drf-source-trigger').click()
         page.wait_for_function("() => { const img = document.querySelector('#drf-stage-src'); return img?.complete && img.naturalWidth > 0; }")
@@ -593,14 +601,10 @@ def main():
                         audit_page.on('pageerror', lambda error: audit_errors.append(str(error)))
                         audit_page.goto(base + '/?unlocked=1#/create', wait_until='networkidle')
                         open_drafts(audit_page)
-                        if width < 760 and audit_page.locator('[data-action="ai-review.back"]').is_visible():
-                            audit_page.locator('[data-action="ai-review.back"]').click()
                         first_filter = 'done' if api(base, '/api/drafts/item?id=' + first['id'])['draft']['status'] == 'done' else 'pending'
                         set_filter(audit_page, first_filter)
-                        if width < 760 and not audit_page.locator(f'.arv-row[data-arg="{first["id"]}"]').is_visible():
-                            audit_page.locator('[data-action="ai-review.back"]').click()
                         select_review_item(audit_page, first["id"])
-                        wait(audit_page, "() => !!document.querySelector('.drf-review-question')")
+                        edit_draft(audit_page, first["id"])
                         shot = os.path.join(SHOTS, f'{theme}-{label}.png')
                         audit_page.screenshot(path=shot, full_page=True)
                         findings = audit_page.evaluate(AUDIT)
@@ -610,12 +614,9 @@ def main():
                                         str(findings) + ' ' + shot))
                         p3_filter = 'done' if api(base, '/api/drafts/item?id=' + p3['id'])['draft']['status'] == 'done' else 'pending'
                         if p3_filter != first_filter:
-                            if width < 760 and not audit_page.locator('.arv-queue').is_visible():
-                                audit_page.locator('[data-action="ai-review.back"]').click()
                             set_filter(audit_page, p3_filter)
-                        if width < 760 and not audit_page.locator(f'.arv-row[data-arg="{p3["id"]}"]').is_visible():
-                            audit_page.locator('[data-action="ai-review.back"]').click()
                         select_review_item(audit_page, p3["id"])
+                        edit_draft(audit_page, p3["id"])
                         audit_page.locator('.drf-source-trigger').click()
                         wait(audit_page, "() => document.querySelectorAll('#drf-stage-img .crp-box').length === 1")
                         p3_shot = os.path.join(P3_SHOTS, f'{theme}-{label}.png')

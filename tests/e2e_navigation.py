@@ -13,23 +13,31 @@ def open_drafts(page):
         page.locator('.bottom-nav [data-action="app.more"]').click()
         page.locator('.more-sheet [data-go="ai-review"]').click()
     page.locator('#panel-ai-review.active').wait_for(state='visible')
-    kind = page.locator('[data-change="ai-review.type"]')
-    kind.wait_for(state='attached')
-    back = page.locator('[data-action="ai-review.back"]')
-    if not kind.is_visible() and back.is_visible():
-        back.click()
-    kind.select_option('draft')
+    review_filter(page, 'type', 'draft')
+
+
+def review_menu(page, name):
+    """审核中心「更多操作」菜单：筛选、刷新、清理过期草稿。"""
+    page.locator('[data-action="ai-review.draftQueueMenu"]').click()
+    page.get_by_role('menuitem', name=name, exact=True).click()
+
+
+def review_filter(page, key, value):
+    control = page.locator(f'[data-change="ai-review.{key}"]')
+    if not control.count():
+        review_menu(page, '筛选')
+    control.select_option(value)
+
+
+def refresh_review(page):
+    review_menu(page, '刷新')
 
 
 def select_review_item(page, item_id):
-    """通过可见队列或顶部选择器切题，保留实际未保存保护交互。"""
+    """待审核从右上角弹层切题，操作记录从列表切题；保留实际未保存保护交互。"""
     page.locator('dialog[open]').wait_for(state='detached')
     row = page.locator(f'.arv-row[data-arg="{item_id}"]')
     row.wait_for(state='attached')
-    selector = page.locator('#arv-entry-select')
-    if selector.is_visible() and selector.locator(f'option[value="{item_id}"]').count():
-        selector.select_option(item_id)
-        return
     if not row.is_visible():
         back = page.locator('[data-action="ai-review.back"]')
         if back.is_visible():
@@ -37,6 +45,22 @@ def select_review_item(page, item_id):
         else:
             page.locator('[data-action="ai-review.toggleQueue"]').click()
     row.click()
+
+
+def edit_draft(page, item_id='', root=None):
+    """新题默认只读对照；从「改一下」进入编辑器。已在编辑器或只读记录时不操作。"""
+    root = root or page
+    root.locator(f'.drf-detail[data-draft-id="{item_id}"]' if item_id else '.drf-detail[data-draft-id]').wait_for()
+    opener = root.locator('[data-action="ai-review.draftEditor"][data-arg="open"]')
+    if opener.count():
+        opener.click()
+    root.locator('.drf-detail[data-workspace-mode]').wait_for()
+
+
+def edit_operation(page):
+    page.locator('.arv-operation-focus').wait_for()
+    if not page.locator('.arv-changes').count():
+        page.locator('.arv-operation-focus [data-action="ai-review.edit"]').click()
 
 
 def ensure_assistant_rail(page, selector):

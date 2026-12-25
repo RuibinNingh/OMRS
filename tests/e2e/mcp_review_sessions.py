@@ -82,7 +82,7 @@ def main():
                                                  for c in read_commits(server.vault)) == before_sessions)
             page.goto(pending['confirmation_url'])
             page.wait_for_selector('.arv-operation [data-action="ai-review.approve"]')
-            check('审核中心列出两题稳定身份预览', page.locator('.arv-related p').count() == 2)
+            check('审核中心列出两题稳定身份预览', page.locator('.arv-line').count() == 2)
             page.click('[data-action="ai-review.approve"]')
             page.wait_for_function("() => !document.querySelector('.arv-operation [data-action=\"ai-review.approve\"]')")
             made = sdk(call, 'create_review_session', request)

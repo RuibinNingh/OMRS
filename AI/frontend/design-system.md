@@ -11,7 +11,7 @@ UI扫描使用`Path.read_text()`读取源码和AGENTS映射，读取后立即关
 
 ## 1. 目录与分层
 
-`styles/index.css` 在审核工作台之后按 `features` 层加载 `features/ai-review/mosaic.css` 与 `features/ai-review/proof.css`。批量页以一层细分隔线拼接 24 格，首项图题可跨两行，短文字题自动收紧。`review-batch` 容器不超过 790px 时拼接改为两列，核对改为单列。不超过 540px 时隐藏辅助说明和半宽块的次要信息。选中项同时有勾、左边线与淡底色。复选框使用原生输入，符号 16px，命中区域取 `--ctl-sm`，强制颜色模式恢复系统外观。窄屏操作区使用外壳的 `--bottom-safe`。
+`styles/index.css` 在审核工作台之后按 `features` 层加载 `features/ai-review/focus.css`、`features/ai-review/mosaic.css` 与 `features/ai-review/proof.css`。批量页以一层细分隔线拼接 24 格，首项图题可跨两行，短文字题自动收紧。`review-batch` 容器不超过 790px 时拼接改为两列，核对改为单列。不超过 540px 时隐藏辅助说明和半宽块的次要信息。选中项同时有勾、左边线与淡底色。复选框使用原生输入，符号 16px，命中区域取 `--ctl-sm`，强制颜色模式恢复系统外观。窄屏操作区使用外壳的 `--bottom-safe`。
 
 前端全部在 `assets/app/`（原生 ES Module，无构建）：`styles/`（token、分层总入口、base、组件汇总、外壳）、`core/`、`ui/`（共享组件）、`domain/`、`features/`，入口 `main.js`、`shell.js`。按钮与输入框只有 `ui-btn` / `ui-input` / `ui-select` / `ui-textarea` 一套；科目、分类和知识点建议复用 `ui/combobox`。架构见 `AI/frontend/architecture.md`、组件见 `AI/frontend/components.md`。
 

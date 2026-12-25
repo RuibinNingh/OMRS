@@ -21,27 +21,37 @@ export function entryTasksView(items) {
     </li>`)}</ul></section>`;
 }
 
-/** 草稿详情：作业帮原图截图、当前候选与其它候选；换候选在后台执行。 */
+const switchState = entry => {
+  const items = entry?.items?.filter(item => item.kind === 'switch') || [];
+  const pending = items.find(item => ['queued', 'running'].includes(item.status));
+  return { pending, failed: !pending && items[0]?.status === 'failed' ? items[0] : null, kept: !pending && items.find(item => item.status === 'done')?.result?.kept_sections || [] };
+};
+/** 作业帮的全部识别结果；换结果在后台执行。 */
+export function entryCandidates(state) {
+  const { draft, entry } = state, { pending } = switchState(entry);
+  const locked = ['done', 'discarded'].includes(draft.status) || state.busy || pending;
+  return html`<div class="drf-entry-list" role="group" aria-label="作业帮结果">${(entry?.candidates || []).map((row, index) => html`<button type="button" class="drf-entry-candidate${row.index === entry.current ? ' on' : ''}"
+    data-action="ai-review.draftEntrySwitch" data-arg="${row.index}" aria-pressed="${String(row.index === entry.current)}"${locked || row.index === entry.current ? html` disabled` : ''}>
+    <strong>结果 ${index + 1}${row.index === entry.current ? ' · 当前' : ''}</strong><span class="drf-entry-title">${candidateTitleHtml(row.title)}</span></button>`)}</div>`;
+}
+export function entryNotices(state) {
+  const { pending, failed, kept } = switchState(state.draft?.source_channel === 'entry' ? state.entry : null);
+  return html`${pending ? html`<p class="drf-message" role="status">正在换成新的结果：${STEPS[pending.step] || '排队中'}…</p>` : ''}
+    ${failed ? html`<p class="drf-error" role="alert">换候选失败：${failed.error}${button({ label: '重试', size: 'sm', action: 'ai-review.entryRetry', arg: failed.id })}</p>` : ''}
+    ${kept.length ? html`<p class="drf-hint" role="status">已换结果；${kept.join('、')}有人工修改，保留原内容。</p>` : ''}`;
+}
+
+/** 草稿编辑器：作业帮原图截图、当前候选与其它候选。 */
 export function entryPanel(state) {
-  const draft = state.draft, entry = state.entry;
+  const draft = state.draft;
   if (draft?.source_channel !== 'entry' || !draft.entry) return html``;
-  const origin = draft.entry, readonly = ['done', 'discarded'].includes(draft.status);
-  const pending = entry?.items?.find(item => item.kind === 'switch' && ['queued', 'running'].includes(item.status));
-  const failed = !pending && entry?.items?.find(item => item.kind === 'switch')?.status === 'failed' ? entry.items.find(item => item.kind === 'switch') : null;
-  const last = entry?.items?.find(item => item.kind === 'switch' && item.status === 'done');
-  const kept = last?.result?.kept_sections || [];
-  const candidates = entry?.candidates || [];
+  const origin = draft.entry, candidates = state.entry?.candidates || [];
   const where = origin.location == null ? '原图画框' : `第 ${origin.location + 1} 题`;
   return html`<section class="drf-entry" data-key="draft-entry" aria-label="自动录入来源">
     <div class="drf-section-head"><h3>自动录入 · 作业帮${where}</h3><span>${candidates.length ? `${candidates.length} 个结果` : '按原图截取'}</span></div>
     <div class="drf-entry-body">${origin.crop_sha ? html`<figure class="drf-entry-crop"><button type="button" class="drf-source__preview" data-action="ai-review.draftPreviewSource" data-arg="${origin.crop_sha}" aria-label="放大原图截图"><img loading="lazy" src="${imageUrl(origin.crop_sha)}" alt="作业帮题框截取的原图"></button><figcaption>原图截图</figcaption></figure>` : ''}
-      <div class="drf-entry-candidates">${candidates.length ? html`<p class="drf-hint">内容来自所选结果；换一个结果会重新渲染与识别，人工改过的题目或答案保留。</p>
-        <div class="drf-entry-list" role="group" aria-label="作业帮结果">${candidates.map((row, index) => html`<button type="button" class="drf-entry-candidate${row.index === entry.current ? ' on' : ''}"
-          data-action="ai-review.draftEntrySwitch" data-arg="${row.index}" aria-pressed="${String(row.index === entry.current)}"${readonly || state.busy || pending || row.index === entry.current ? html` disabled` : ''}>
-          <strong>结果 ${index + 1}${row.index === entry.current ? ' · 当前' : ''}</strong><span class="drf-entry-title">${candidateTitleHtml(row.title)}</span></button>`)}</div>`
+      <div class="drf-entry-candidates">${candidates.length ? html`<p class="drf-hint">内容来自所选结果；换一个结果会重新渲染与识别，人工改过的题目或答案保留。</p>${entryCandidates(state)}`
         : html`<p class="drf-hint">${draft.note?.startsWith('待补答案') ? '这道题按原图截取，没有作业帮答案；请补充答案或确认留空。' : '这道题没有可切换的作业帮结果。'}</p>`}
-      ${pending ? html`<p class="drf-message" role="status">正在换成新的结果：${STEPS[pending.step] || '排队中'}…</p>` : ''}
-      ${failed ? html`<p class="drf-error" role="alert">换候选失败：${failed.error}${button({ label: '重试', size: 'sm', action: 'ai-review.entryRetry', arg: failed.id })}</p>` : ''}
-      ${!pending && kept.length ? html`<p class="drf-hint" role="status">已换结果；${kept.join('、')}有人工修改，保留原内容。</p>` : ''}</div></div>
+      ${entryNotices(state)}</div></div>
   </section>`;
 }

@@ -157,13 +157,13 @@ PWA 的 `assets/app/pwa/sw.js` 预缓存 `/offline` 与 192 像素图标。导�
 
 ## 8. 审核中心、草稿与录入页状态
 
-审核与草稿服务连接时各自请求一次计数。首次 `page:change` 的 prev 为 null，跳过重复读取。后续切页、聚焦及变更通知仍触发刷新。
+审核与草稿服务连接时各自请求一次计数。首次 `page:change` 的 prev 为 null，跳过重复读取。后续切页、聚焦及变更通知仍触发刷新。`main.js` 在连接审核服务前安装 `domain/review-notice.js`，它只监听计数与切页，数量变化时才读一次待审列表。
 
 `domain/ai-review.js`持有详情／修订／决定请求、导航、原位面板端口与去重计数，不保存表单。main.js装配面板，助手只调用domain端口。`ai-review:changed {ids}`通知刷新，成功读取发`ai-review:counts`；角标（所有带`data-review-count`的元素：侧栏「录入」与顶栏「审核中心」页签）每十秒及聚焦／切页重取，失败保留旧值。中心拥有筛选、分页、编辑与请求代次。`batch.js`冻结选择和预览，逐项调用现有接口；守卫保护批次与脏输入，卸载停止未送出操作。展开、等待与结果状态由控制器持有，详见`AI/frontend/ai-review.md`。
 
 `domain/drafts.js` 继续拥有草稿 sessionStorage 目标和四态计数；`openDraft(id)` 进入 `ai-review?draft=id`，成功后发 `drafts:open`。`drafts:changed` 同时刷新旧草稿快照并转为 `ai-review:changed`。草稿编辑模块位于 `features/ai-review/`，页面间不直接 import；裁图、坐标和指针画布的实际共用代码放在 `domain/image-crop/`，录入页保留短导出适配器。`process-canvas.js` 的 `passive(region)` 把框渲染为指针可穿透的底框（审核草稿整图框用）。
 
-草稿后台作业由原 `drafts-job.js` 拥有；中心在作业或提交忙碌时不启动竞争的详情重读，同版本刷新不清空反馈或编辑器。草稿变化以 revision 为边界，不覆盖脏输入。`tests/app/ai-review.test.mjs` 验证权威卡片、修订类型、并发决定与导航；`tests/e2e/ai_review.py` 验证真实双标签、修订 CAS、同页守卫、实际文件执行与八档审计。既有草稿 E2E 保留图文、块身份、来源、框选和失败保护的回归。drafts-sources.js 独立渲染来源选择、框选及关联管理，drafts-review.js 通过来源插槽组成并排视图。顶部选择器仍调用中心 select/guard，取消切换恢复控件原值；新块以本地稳定键绑定来源图，保存后映射为服务端身份。tests/e2e/ai_review_entry.py 验证完整并排录入与真实裁图入库。
+草稿后台作业由原 `drafts-job.js` 拥有；中心在作业或提交忙碌时不启动竞争的详情重读，同版本刷新不清空反馈或编辑器。草稿变化以 revision 为边界，不覆盖脏输入。`tests/app/ai-review.test.mjs` 验证权威卡片、修订类型、并发决定与导航；`tests/e2e/ai_review.py` 验证真实双标签、修订 CAS、同页守卫、实际文件执行与八档审计。既有草稿 E2E 保留图文、块身份、来源、框选和失败保护的回归。drafts-sources.js 独立渲染来源选择、框选及关联管理，drafts-review.js 通过来源插槽组成并排视图。右上角弹层切题仍调用中心 select/guard，取消切换留在原题；新块以本地稳定键绑定来源图，保存后映射为服务端身份。tests/e2e/ai_review_entry.py 验证完整并排录入与真实裁图入库。
 
 录入页端到端测试 `tests/e2e/create.py` 在桌面与手机用假模型走通附图、发送、草稿计数、审核跳转和手动录入。
 

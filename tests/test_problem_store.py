@@ -25,6 +25,17 @@ class ProblemStoreTests(unittest.TestCase):
         self.qid=mastery_rows(self.v)[0]['question_id']
         self.p=problems.execute(self.v,'create_problem',{'title':'原稳定题目','question_ids':[self.qid],'request_id':'p'})['problem']
 
+    def test_review_preview_names_the_problem_or_question_it_changes(self):
+        renamed=problem_review.preview('update_problem',{'id':self.p['id'],'title':'改后标题'},self.v)
+        self.assertEqual(renamed['problem_title'],'原稳定题目')
+        linked=problem_review.preview('unlink_problem_questions',{'id':self.p['id'],'question_ids':[self.qid]},self.v)
+        self.assertEqual(linked['problem_title'],'原稳定题目')
+        entry=problems.execute(self.v,'add_reflection_entry',{'question_id':self.qid,'content_md':'漏看条件','request_id':'e'})['entry']
+        revised=problem_review.preview('revise_reflection_entry',{'id':entry['id'],'content_md':'漏看定义域'},self.v)
+        self.assertEqual(revised['target_question_id'],self.qid)
+        self.assertNotIn('problem_title',revised)
+        self.assertNotIn('problem_title',problem_review.preview('create_problem',{'title':'全新'},self.v))
+
     def test_identity_survives_move_archive_and_uid_reuse(self):
         olduid=self.q['uid']
         move_question(self.v,olduid,'物理','移动材料')

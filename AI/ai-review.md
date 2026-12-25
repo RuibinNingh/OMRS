@@ -60,7 +60,7 @@ MCP 在业务提交后丢失审核结果时，详情可以通过精确操作身�
 
 | 接口 | 契约 |
 | --- | --- |
-| GET `/api/ai-review/items` | view=pending/records，source（agent、mcp、entry、legacy）、type、status、from/to 时间，limit 1–100、offset 非负（兼容 cursor 偏移字符串）；返回 items/total/has_more/next_offset/next_cursor |
+| GET `/api/ai-review/items` | view=pending/records，source（agent、mcp、entry、legacy）、type、status、from/to 时间，limit 1–100、offset 非负（兼容 cursor 偏移字符串）；返回 items/total/has_more/next_offset/next_cursor；草稿项另有 excerpt（题干开头，最多 240 字，无文字时为知识点） |
 | GET `/api/ai-review/detail` | id 或 operation_id；返回 item；草稿沿用原生 draft 详情，操作包含 original_payload、当前提案与决定 |
 | GET `/api/ai-review/counts` | 返回 counts.pending/drafts/operations；按草稿去重 |
 | POST `/api/ai-review/update` | id 或 operation_id、expected_revision、非空 patch；返回修订后的 item |

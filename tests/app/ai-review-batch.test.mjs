@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBatchReview, newBatchState } from '../../assets/app/features/ai-review/batch.js';
-import { approvalLabel, batchUnavailable, reviewGuide } from '../../assets/app/features/ai-review/operation-meta.js';
+import { approvalLabel, batchUnavailable } from '../../assets/app/features/ai-review/operation-meta.js';
 
 const op = (id, extra = {}) => ({ id, kind: 'operation', type: 'question', tool: 'propose_question_update', revision: 1,
   status: 'pending_confirmation', label: '修改正式题目', payload: { question_id: id }, ...extra });
@@ -113,6 +113,5 @@ test('确认后出现未保存草稿或忙碌编辑器时仍须通过守卫才�
 test('类型文案说明正式业务行为，旧历史不重新开放同意', () => {
   assert.equal(approvalLabel(draft('d')), '同意入库');
   assert.equal(approvalLabel(op('x', { tool: 'record_feedback' })), '同意记录反馈');
-  assert.match(reviewGuide(op('x', { tool: 'add_reflection_entry' })), /发生日期/);
   assert.match(batchUnavailable(op('x', { history_readonly: true })), /只读/);
 });

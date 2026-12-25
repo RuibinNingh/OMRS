@@ -47,6 +47,26 @@ class AiReviewTests(unittest.TestCase):
         self.assertNotIn('preview_json', row)
         self.assertNotIn('私人', json.dumps(row, ensure_ascii=False))
 
+    def test_draft_rows_carry_a_short_excerpt_for_recognition(self):
+        def make(request, blocks, **fields):
+            return drafts.create_mcp_draft(self.vault, {'subject': '数学', 'category': '函数', 'blocks': blocks, **fields},
+                {'conversation_id': 'mcp:key', 'source_key_id': 'key', 'source_request_id': request})
+        long = make('long', [{'section': '答案', 'kind': 'text', 'text': '先出现的答案'},
+                             {'section': '题目', 'kind': 'text', 'text': '已知  函数\n' + '甲' * 500}])
+        bare = make('bare', [{'section': '题目', 'kind': 'text', 'text': '待替换'}], knowledge_points=['单调性', '极值'])
+        with closing(sqlite3.connect(review._draft_path(self.vault))) as db, db:
+            db.execute("UPDATE blocks SET text='  ' WHERE draft_id=?", (bare['id'],))
+        rows = {row['id']: row for row in review.items(self.vault, {'type': 'draft'})['items']}
+        self.assertTrue(rows[long['id']]['excerpt'].startswith('已知 函数 甲'))
+        self.assertEqual(len(rows[long['id']]['excerpt']), 240)
+        self.assertEqual(rows[bare['id']]['excerpt'], '单调性、极值')
+        self.assertEqual(rows[long['id']]['summary'], '数学 / 函数')
+        self.assertFalse({'question_text', 'points_json'} & set(rows[long['id']]))
+        with closing(sqlite3.connect(review._draft_path(self.vault))) as db, db:
+            db.execute("UPDATE drafts SET knowledge_points='坏数据' WHERE id=?", (bare['id'],))
+        rows = {row['id']: row for row in review.items(self.vault, {'type': 'draft'})['items']}
+        self.assertEqual(rows[bare['id']]['excerpt'], '')
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='omrs-ai-review-')
         self.addCleanup(self.temp.cleanup)

@@ -168,7 +168,7 @@ def main():
                 op=problem_review.propose(vault,key['key_id'],'create_problem',{'title':'审核后的合成AI假设','request_id':'browser-review'},base)
                 page.goto(base+'/#/ai-review?operation='+op['operation_id']);page.locator('[data-action="ai-review.approve"]').wait_for()
                 check('审核前没有正式问题',problems.search(vault,query='审核后的')['total']==0)
-                page.locator('[data-action="ai-review.approve"]').click();page.wait_for_function("document.body.textContent.includes('当前状态：已执行')")
+                page.locator('[data-action="ai-review.approve"]').click();page.wait_for_function("() => document.querySelector('#panel-ai-review')?.textContent.includes('都处理完了')")
                 check('审核UI执行并读回假设',problems.search(vault,query='审核后的')['items'][0]['basis']=='ai_hypothesis')
                 page.screenshot(path=str(shots/'problem-review.png'),full_page=True)
                 mark_session_completed(vault,old_session['session_id'])

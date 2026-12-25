@@ -23,23 +23,6 @@ export const approvalLabel = item => {
   }
   return ACTIONS[item?.tool] || '同意执行';
 };
-export function reviewGuide(item) {
-  if (item.tool === 'create_question_workflow') return '同时核对题目草稿和问题提案。批准后先入库题目，再建立问题关系。';
-  if (item.kind === 'draft' || item.tool === 'commit_draft') return '核对题目、答案、来源图与分类；格式完整后入库。';
-  const tool = item.tool;
-  if (tool === 'propose_label_plan') return '核对标记定义、逐题归类与排除项；整份方案作为一项提交。';
-  if (tool === 'record_feedback') return '核对用户原话、逐题判定及学习状态变化。';
-  if (tool === 'create_review_session') return '核对入选题目、来源与数量，同意后创建正式复习计划。';
-  if (tool === 'add_reflection_entry' || tool === 'revise_reflection_entry') return '核对发生日期、错因原文与关联题目；同意写入仍保留 AI 来源。';
-  if (item.type === 'problem') return '核对问题内容、业务状态、题目关联与附件；AI 假设不会自动变成用户确认。';
-  if (tool === 'set_question_labels') return '核对添加、移除及保留的标记。';
-  if (tool === 'set_knowledge_points') return '核对知识点的前后值。';
-  if (tool === 'move_question') return '核对当前位置、目标分类与移动原因。';
-  if (tool === 'suspend_question' || tool === 'resume_question') return '核对题目状态、理由及是否参与后续复习推荐。';
-  if (item.type === 'board') return '展示板已归档，此记录仅供查阅。';
-  if (tool === 'create_category') return '核对科目与完整分类路径。';
-  return item.type === 'question' ? '核对修改前后正文与配图；未修改字段保持。' : '核对实际结果和关联内容。';
-}
 export function destructive(item) {
   // MCP 的普通展示板写自动执行；进入待审队列的展示板写需明确核对删除／重置后果。
   return isPending(item) && item.type === 'board';
