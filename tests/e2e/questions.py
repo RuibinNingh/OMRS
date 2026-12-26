@@ -463,7 +463,7 @@ def audit_states(page, base, tag, results):
     states["筛选抽屉"] = page.evaluate(AUDIT)
     page.click("[data-action='questions.drawer'][data-arg='0'] >> nth=0")
     page.click("[data-action='questions.view'][data-arg='gallery']")
-    wait(page, "() => { const previews = [...document.querySelectorAll('.qlb-gcard__preview')]; return previews.length > 0 && previews.every(node => node.dataset.previewReady === '1'); }", 10000)
+    wait(page, "() => { const box = document.querySelector('.qlb-gallery')?.getBoundingClientRect(); const previews = [...document.querySelectorAll('.qlb-gcard__preview')].filter(node => { const r = node.getBoundingClientRect(); return box && r.bottom > Math.max(0, box.top) && r.top < Math.min(innerHeight, box.bottom); }); return previews.length > 0 && previews.every(node => node.dataset.previewReady === '1'); }", 10000)
     states["画廊"] = page.evaluate(AUDIT)
     page.click("[data-action='questions.view'][data-arg='table']")
     for name, a in states.items():

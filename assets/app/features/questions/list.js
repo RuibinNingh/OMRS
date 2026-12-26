@@ -64,6 +64,7 @@ const CELLS = {
 };
 
 function emptyState(env) {
+  if (env.loading) return html`<p class="qlb-loading" role="status">正在加载题库…</p>`;
   if (!env.total) {
     return empty({ icon: 'tray', title: '题库里还没有题目', hint: '在「录入题目」添加第一道题，或把 Obsidian 里的题目文件放进题库后点「重新扫描」。', action: { label: '录入题目', action: 'questions.goCreate' }, compact: true });
   }

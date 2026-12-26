@@ -406,6 +406,40 @@ class HTTPBoundaryTests(unittest.TestCase):
             self.assertEqual((status, headers["Cache-Control"]), (200, "no-store"))
             self.assertNotIn("ETag", headers)
 
+    def test_question_and_image_revalidate_after_authorization(self):
+        from urllib.parse import urlencode
+        from omrs.creation import create_question
+        create_question(self.vault, "数学", "缓存", 5, question_text="原题面")
+        item = json.loads(self.request("GET", "/api/stats")[2])["items"][0]
+        image = Path(self.vault, "错题", "附件", "safe.png")
+        image.write_bytes(PNG)
+        detail = "/api/question?" + urlencode({"question_id": item["question_id"]})
+        for path in (detail, "/api/image?name=safe.png"):
+            with self.subTest(path=path):
+                status, first, body = self.request("GET", path)
+                self.assertEqual((status, first["Cache-Control"]), (200, "private, no-cache, must-revalidate"))
+                self.assertTrue(body)
+                conditional = {"If-None-Match": first["ETag"]}
+                status, headers, body = self.request("GET", path, headers=conditional)
+                self.assertEqual((status, body, headers["ETag"]), (304, b"", first["ETag"]))
+                self.assertNotIn("Content-Length", headers)
+                remote = {**conditional, "X-Real-IP": "192.0.2.15", "X-Forwarded-Proto": "https"}
+                status, headers, _ = self.request("GET", path, headers=remote)
+                self.assertEqual((status, headers["Cache-Control"]), (401, "no-store"))
+                self.assertNotIn("ETag", headers)
+        old = self.request("GET", "/api/image?name=safe.png")[1]["ETag"]
+        stat = image.stat()
+        image.write_bytes(PNG[:-1] + b"!")          # 同名、同长度、同时间戳替换也要识别
+        os.utime(image, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        status, headers, body = self.request("GET", "/api/image?name=safe.png", headers={"If-None-Match": old})
+        self.assertEqual((status, body), (200, PNG[:-1] + b"!"))
+        self.assertNotEqual(headers["ETag"], old)
+        image.unlink()
+        self.assertEqual(self.request("GET", "/api/image?name=safe.png", headers={"If-None-Match": old})[0], 404)
+        status, headers, _ = self.request("GET", "/api/question?uid=missing", headers={"If-None-Match": "*"})
+        self.assertEqual((status, headers["Cache-Control"]), (200, "no-store"))
+        self.assertNotIn("ETag", headers)
+
     def test_upload_rechecks_chunk_space_and_completion_length(self):
         with uploads.request_owner("space"):
             begin = uploads.start(self.vault, "one.png", "image/png", len(PNG), "create")

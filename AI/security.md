@@ -39,7 +39,7 @@ MCP新题SVG源码与文件均复用正式题目的静态白名单、256KiB及�
 
 PWA 公开资源无需登录：`/manifest.webmanifest`、`/sw.js`（`no-cache`、`Service-Worker-Allowed: /`）、`/offline` 与 `/pwa/icon-*.png`，内容是 `assets/app/pwa/` 下的固定文件，不含 Vault 信息；`/assets/app/pwa/` 本身仍按普通资产授权。`POST /share-target` 只在 SW 未接管时到达服务端：不读正文、不写数据，303 到 `/?unlocked=1#/create?shared=unavailable`。SW 只缓存 `/offline`、一枚图标与 `/assets/_v/` 内容寻址资产，不缓存导航 HTML 与任何 `/api/`；系统分享的图片暂存在浏览器 Cache Storage，录入页读取并交给侧栏后删除，24 小时未取的由 SW 清理。
 
-浏览器的私有 HTTP 缓存可以保存 `AI/api.md` §1 列举的只读 JSON，每次复用前须通过服务器重新鉴权及内容校验。失去权限时即使带旧标签也返回当前拒绝响应。配置、登录、写入和错误 JSON 均要求 `no-store`。入口媒体虽公开，浏览器也必须核对当前选择，取消选择后旧标签或区间请求都无法取得文件。上述响应不进入 SW 的 Cache Storage。
+浏览器的私有 HTTP 缓存可以保存 `AI/api.md` §1 列举的只读 JSON 和 `/api/image` 的题图，每次复用前须通过服务器重新鉴权及内容校验。失去权限时即使带旧标签也返回当前拒绝响应。配置、登录、写入和错误 JSON 均要求 `no-store`。入口媒体虽公开，浏览器也必须核对当前选择，取消选择后旧标签或区间请求都无法取得文件。上述响应不进入 SW 的 Cache Storage。报告内的单图签名地址仍为 `no-store`。
 
 匿名静态资源白名单精确包含 `/assets/app/entry-background.js`、`/assets/app/core/entry-quality.js` 与 `/assets/vendor/` 下的 `entry-scene.js`、`entry-math-atlas.svg`、`entry-fallback.webp`、`entry-poster.webp`，不使用目录前缀豁免。背景控制器不读取业务API；设备线索和强度偏好只在浏览器内处理，不能代替服务端PIN或会话授权。静态／动画下载挂起或失败时，访问状态检查与登录仍可独立完成。
 

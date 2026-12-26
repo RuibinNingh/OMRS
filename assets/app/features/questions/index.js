@@ -54,7 +54,7 @@ function createController(root, ctx) {
       sel: S.selectionOf(s.selected, rows.map(questionKey)), counts: S.countsOf(all, targetRecall), active: S.activeFilters(itemFilters),
       filterCount: S.filterCount(itemFilters), liveFilters, liveCount, facets: facets(all), labels: listLabels(), showEntryDate: showsEntryDate(s.filters),
       views: names, viewName: names.length ? S.currentViewName(views, s.filters) : '', mdMode: mdLineBreakMode(),
-      dueDays, detailOf: cachedDetail,
+      dueDays, detailOf: cachedDetail, loading: !ctx.store.get().data,
     };
   }
 
@@ -74,15 +74,39 @@ function createController(root, ctx) {
       el.style.setProperty('--lo', `${el.dataset.lo}%`);
       el.style.setProperty('--hi', `${el.dataset.hi}%`);
     });
-    if (e.prefs.view === 'gallery') hydrateGallery(e);
+    if (e.prefs.view === 'gallery') hydrateGallery();
   }
 
-  // 画廊题面：挂载点 key 变了才重新挂；元数据开启时，首次拉到详情后补上战绩。
-  function hydrateGallery(e) {
-    const opts = S.galleryCardOpts(e.prefs);
+  // 画廊题面只在卡片靠近可见范围时挂载；内层滚动容器的预取距离要用 scrollMargin，不支持的浏览器退为看到才取。
+  const near = new Set();
+  const watched = new WeakMap();   // 挂载点 → 登记时的 key，只在本控制器内有效；切页返回时沿用旧 DOM，未挂载的要重新登记
+  let nearTimer = 0;
+  const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
+    entries.forEach(({ target, isIntersecting }) => { if (isIntersecting) near.add(target); else near.delete(target); });
+    if ([...near].some(el => cachedDetail(el.dataset.uid))) mountNear(el => cachedDetail(el.dataset.uid));
+    // 需要请求的每 80ms 合并一次，只取届时仍在范围内的卡片
+    if (near.size && !nearTimer) nearTimer = setTimeout(() => { nearTimer = 0; if (ctl === api) mountNear(); }, 80);
+  }, { rootMargin: '400px 0px', scrollMargin: '400px 0px' });
+
+  function mountNear(pick = () => true) {
+    const hosts = [...near].filter(pick);
+    hosts.forEach(el => { near.delete(el); observer.unobserve(el); });
+    mountPreviews(hosts.filter(el => el.isConnected));
+  }
+
+  // 挂载点 key 变了才重新登记；data-qv-for 只在真正挂载时写。
+  function hydrateGallery() {
+    const hosts = [...root.querySelectorAll('[data-qv-host]')]
+      .filter(el => el.dataset.qvFor !== el.dataset.key && watched.get(el) !== el.dataset.key);
+    if (!observer) { mountPreviews(hosts); return; }
+    hosts.forEach(el => { watched.set(el, el.dataset.key); observer.observe(el); });
+  }
+
+  // 元数据开启时，首次拉到详情后补上战绩。
+  function mountPreviews(hosts) {
+    const opts = S.galleryCardOpts(s.prefs);
     const jobs = [];
-    root.querySelectorAll('[data-qv-host]').forEach(el => {
-      if (el.dataset.qvFor === el.dataset.key) return;
+    hosts.forEach(el => {
       el.dataset.qvFor = el.dataset.key;
       const uid = el.dataset.uid;
       const had = !!cachedDetail(uid);
@@ -102,6 +126,7 @@ function createController(root, ctx) {
 
   const api = {
     paint,
+    dispose() { observer?.disconnect(); clearTimeout(nearTimer); near.clear(); },
     search: value => setFilters({ ...s.filters, text: String(value || '') }, S.quickAfterEdit(s.quick)),
     sort: value => setFilters({ ...s.filters, sort: value }, S.quickAfterEdit(s.quick)),
     field(id, value) { if (FIELD[id]) setFilters({ ...s.filters, [FIELD[id]]: value || '' }, S.quickAfterEdit(s.quick)); },
@@ -303,7 +328,7 @@ export const page = {
       provideAiContext('questions', () => ctl?.aiFilter() || []),
     ];
     ctl.paint();
-    return () => { offs.forEach(off => off()); closeMenu(); s.menu = false; s.dateDraft = null; ctl = null; };
+    return () => { offs.forEach(off => off()); ctl?.dispose(); closeMenu(); s.menu = false; s.dateDraft = null; ctl = null; };
   },
   actions: {
     search: ({ value }) => ctl?.search(value),

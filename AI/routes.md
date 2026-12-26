@@ -75,7 +75,7 @@
 | POST | `/api/history/session/restore` | `AI/api/mutations.md`、`AI/ledger.md` |
 | POST | `/api/history/session/retract` | `AI/api/mutations.md`、`AI/ledger.md` |
 | POST | `/api/history/state/restore` | `AI/api/mutations.md`、`AI/ledger.md` |
-| GET | `/api/image` | `AI/api/queries.md`、`AI/data/storage.md`、`AI/export.md`等 |
+| GET | `/api/image` | `AI/api.md`、`AI/api/queries.md`、`AI/data/storage.md`等 |
 | POST | `/api/label-plan/revert` | `AI/api.md` |
 | GET | `/api/label-plan/revert-preview` | `AI/api.md` |
 | POST | `/api/label/delete` | `AI/api/mutations.md`、`AI/labels.md` |

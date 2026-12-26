@@ -184,6 +184,7 @@ class SecurityTests(unittest.TestCase):
         image_status, image_headers, _ = self.request("GET", signed_url, self.remote_headers())
         self.assertEqual(image_status, 200)
         self.assertEqual(image_headers["Cache-Control"], "no-store")
+        self.assertNotIn("ETag", image_headers)
         token = cookie.split("=", 1)[1]
         session = security.session_for(self.vault, token)
         grant = security.sign_image(session, "a.gif")

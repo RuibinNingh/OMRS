@@ -1,4 +1,6 @@
 """统计、题目、反馈、计划及维护 HTTP 适配。"""
+import hashlib
+
 
 class CoreRoutes:
 
@@ -203,16 +205,25 @@ class CoreRoutes:
             try:
                 from ..question_images import read_attachment_image
                 data, content_type = read_attachment_image(self.vault_path, name)
-                self.send_response(200)
-                self.send_header('Content-Type', content_type)
-                self.send_header('Content-Length', str(len(data)))
+                # 每次先鉴权、读原件并核对字节，未变才省去正文；报告里的单图签名地址不留缓存。
+                etag = None if 'grant_signature' in params else f'"{hashlib.sha256(data).hexdigest()}"'
+                unchanged = bool(etag) and self._asset_not_modified(etag)
+                if etag:
+                    self._cache_response(304 if unchanged else 200)
+                    self.send_header('ETag', etag)
+                    self.send_header('Cache-Control', 'private, no-cache, must-revalidate')
+                else:
+                    self.send_response(200)
+                    self.send_header('Cache-Control', 'no-store')
+                if not unchanged:
+                    self.send_header('Content-Type', content_type)
+                    self.send_header('Content-Length', str(len(data)))
                 self.send_header('X-Content-Type-Options', 'nosniff')
                 if content_type == 'image/svg+xml':
                     self.send_header('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'")
-                remote, _, _ = self._security_context()
-                self.send_header('Cache-Control', 'no-store' if remote else 'max-age=86400')
                 self.end_headers()
-                self.wfile.write(data)
+                if not unchanged:
+                    self.wfile.write(data)
             except (OSError, ValueError, TypeError):
                 self._json({'status': 'error', 'msg': '附件不存在或无法安全读取'}, 404)
         elif path in ('/', '/index.html'):

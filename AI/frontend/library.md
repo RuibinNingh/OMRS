@@ -4,7 +4,7 @@
 > - 职责：题目库页（表格 / 画廊、筛选抽屉、批量、视图预设）、`filterItems()` 筛选语义、标记组件接入
 > - 入口：`assets/app/features/questions/`（`index.js` 控制器与页面契约、`state.js` 状态与纯函数、`view.js` 外壳模板、`list.js` 表格 / 画廊、`dialogs.js`、`questions.css`）；题目操作 `assets/app/domain/question/ops.js`；筛选语义 `assets/app/domain/items.js` 的 `filterItems()` / `filterAll()`；标记芯片与颜色在 `assets/app/domain/labels/`，选择器浮层和管理对话框分别在 `picker.js`、`manager.js`；录入表单从 `index.js` 的 `openCreateLabelPicker()` 打开共用浮层
 > - 不变量：所有列表共用 `filterItems()`（经 `domain/items.js::filterAll`）；默认隐藏停用题；偏好与视图预设的 localStorage 键名沿用旧版；表格视图不拉题目详情
-> - 必跑测试：`node --test tests/app/questions.test.mjs tests/app/entry-date.test.mjs`、`python3 tests/e2e/questions.py`、`python3 tests/e2e/entry_date_filters.py`、`node --test tests/app/labels.test.mjs`、`tests/app/dashboard.test.mjs`
+> - 必跑测试：`node --test tests/app/questions.test.mjs tests/app/entry-date.test.mjs`、`python3 tests/e2e/questions.py`、`python3 tests/e2e/library_cache.py`、`python3 tests/e2e/entry_date_filters.py`、`node --test tests/app/labels.test.mjs`、`tests/app/dashboard.test.mjs`
 > - 相关：`AI/frontend.md`（索引）、`AI/frontend/qview.md`（题面渲染与弹窗）、`AI/frontend/architecture.md`（页面契约与模块分层）
 
 ## 题目库页（`assets/app/features/questions/`，P5 第 2 轮起）
@@ -42,6 +42,8 @@
 舒适且元数据关闭时桌面卡208px、手机176px；同排等高。手机题干最多3行，搜索和排序同行，快捷chips单行横滚，390首屏至少3张完整卡。正文与点击目标保持既有字号和40px要求。图片／公式在受限预览中显示，点击进入完整题面。预览复用qview缓存，挂载点data-morph=skip，准备完成标记data-preview-ready=1；切换密度／身份才重挂。
 
 元数据开关打开后才显示难度、次数、录入日与战绩带；默认脚注不被战绩替换。标签最多3枚，其余显示数量，新增／编辑标记由⋯菜单访问。题库“创建日期”排序优先created_at、回退entry_date，缺失最后并按UID稳定收尾。
+
+**按需挂载**（v3.5.1 起）：`index.js` 用 `IntersectionObserver` 只挂载可见范围上下 400px 内的卡片题面，其余卡片保留空预览。已有详情缓存的立即挂载，需要请求的每 80ms 合并一次，只取届时仍在范围内的卡片。`data-qv-for` 在真正挂载时写入，切页返回沿用旧 DOM 时未挂载的卡片会重新登记。浏览器不支持 `scrollMargin` 时退为进入可见范围才挂载。浏览器自带的页内查找因此只能找到已挂载卡片的题干。统计数据到达前列表显示「正在加载题库…」。
 
 **行内 `⋯` 菜单**（`ui/menu`）：查看详情 / 打标记 / 编辑 Markdown / 迁移分类 / 停用·恢复 / 删除。菜单项在 `setTimeout(0)`
 之后执行——`domain/labels/picker.js` 的标记选择器在 document 上监听点击关闭，同一次点击里打开会被立刻关掉。

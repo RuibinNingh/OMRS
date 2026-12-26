@@ -617,14 +617,15 @@ if(window.isSecureContext&&"serviceWorker" in navigator)navigator.serviceWorker.
     _REVALIDATE_JSON = frozenset({
         "/api/stats", "/api/sessions", "/api/labels", "/api/taxonomy", "/api/analytics",
         "/api/tree", "/api/history", "/api/ai-review/items", "/api/ai-review/detail",
-        "/api/drafts/list", "/api/drafts/item",
+        "/api/drafts/list", "/api/drafts/item", "/api/question",
     })
 
     def _json(self, data, code=200):
         body = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         path = urllib.parse.urlparse(self.path).path
         etag = None
-        if code == 200 and path in self._REVALIDATE_JSON and self.command in ("GET", "HEAD"):
+        failed = isinstance(data, dict) and data.get("error")   # /api/question 找不到题目时也是 200
+        if code == 200 and not failed and path in self._REVALIDATE_JSON and self.command in ("GET", "HEAD"):
             etag = f'W/"{hashlib.sha256(body).hexdigest()}"'
             if self._asset_not_modified(etag):
                 code = 304

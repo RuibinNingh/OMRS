@@ -158,6 +158,7 @@
 .qlb-gallery[data-cols="6"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .qlb-gallery[data-density="compact"] { gap: var(--sp-2); }
 .qlb-gallery--empty { display: block; }
+.qlb-loading { margin: 0; padding: var(--sp-6) var(--sp-4); color: var(--fg-3); font-size: var(--text-sm); text-align: center; }
 .qlb-gcard { box-sizing: border-box; display: flex; flex-direction: column; gap: var(--sp-1_5); min-width: 0; min-height: 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-1); border-inline-start: 4px solid var(--fg-3); border-radius: var(--r-md); background: var(--surface-1); cursor: pointer; transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out); }
 .qlb-gallery:not([data-detail]) .qlb-gcard { height: 208px; }
 .qlb-gcard[aria-selected="true"] { border-color: var(--accent); background: var(--accent-soft); }
