@@ -2,6 +2,7 @@
 
 > 由 `python3 tests/check_docs.py --write-log-index` 按文件名倒序生成，勿手改。新增任务只需在本目录新建 `YYYY-MM-DD_<topic>.md`。
 
+- [2026-12-26_nginx-revalidate](2026-12-26_nginx-revalidate.md)：公网 Nginx 放行条件请求
 - [2026-12-26_library-cache](2026-12-26_library-cache.md)：题库画廊按需加载与题面题图重验证（v3.5.1）
 - [2026-12-26_library-cache-deploy](2026-12-26_library-cache-deploy.md)：审核中心与题库加载合入 main 并部署 v3.5.1
 - [2026-12-25_review-focus](2026-12-25_review-focus.md)：审核中心一次一项 v3.5.0

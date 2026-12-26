@@ -21,7 +21,7 @@
 
 当前生产主站为 v3.5.1，源码提交 `0f61ffb`（`main`），运行目录 `/root/workspace/apps/releases/omrs-0f61ffb`。v3.5.0 的 `/root/workspace/apps/releases/omrs-569c421` 保留作代码回退。发布证据、精确源码归档和停服 Vault 快照在 SSD `/mnt/storage/archives/omrs/releases/OMRS-v351-95a37de44e4e/`，哈希见 `source.tar.sha256` 与 `vault-before.tar.sha256`。回退使用该目录的 `10-release.conf.before` 和当前 Vault。`data-check.json` 记录原业务列与正文／附件核对；扫描时间单列记录，派生快照核对已有 Ledger 来源。生产入口仍要求 PIN 会话，未登录只验证登录边界与资源。
 
-公网 Nginx 的全局 `proxy.conf` 启用 `proxy_cache cache_one`，会剥掉发往后端的 `If-None-Match`，公网业务接口因此收不到 304。隔离 Nginx 已复现，在 OMRS 的 `location /` 加 `proxy_cache off;` 后恢复。截至 2026-12-26 线上配置未改，等待用户授权。
+公网 Nginx 的全局 `proxy.conf` 启用 `proxy_cache cache_one`，会剥掉发往后端的 `If-None-Match`。OMRS 站点 `omrs-home-8472.conf` 的 `location /` 用 `proxy_cache off;` 关闭它，浏览器重验证才能得到 304；面板重建站点配置后须复核这一行。改动前后的配置在上述证据目录的 `omrs-home-8472.conf.before` 与 `.after`。
 
 主站沿用归档中的 Python 虚拟环境链接。作业帮网关是独立项目 `/root/workspace/apps/zyb-gateway`（自带 Git 历史与 `.venv`），unit `omrs-zuoyebang.service` 从该目录运行，数据在 `/var/lib/omrs-zuoyebang`；本仓库不再含网关源码。框选服务与训练环境已下线，相关数据归档在 SSD `/mnt/storage/archives/omrs/backups/OMRS-retired-data-888facf64509/`。维护账号 `ruibinningh` 有免密 sudo（2026-12-18 实测）；Vault、`/var/lib/omrs-*` 为 root 私有，读取需 sudo，项目虚拟环境亦须以 root 运行。sudo 不等于生产授权。隔离测试使用独立 Chromium，共享 CDP 9222 仅供可信本机隔离上下文。作业帮官方服务的私有数据目录独立于客户端。
 
