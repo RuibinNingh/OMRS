@@ -71,7 +71,7 @@ HTML、普通 JSON 与 CSS / JavaScript / SVG 等文本在客户端接受 gzip�
 
 普通 Web 的 `_json` 使用紧凑 UTF-8。仅成功的 GET / HEAD 在下列路径启用浏览器私有重验证，响应带 `Cache-Control: private, no-cache, must-revalidate`。路径为 `/api/stats`、`/api/sessions`、`/api/labels`、`/api/taxonomy`、`/api/analytics`、`/api/tree`、`/api/history`、`/api/ai-review/items`、`/api/ai-review/detail`、`/api/drafts/list`、`/api/drafts/item` 和 `/api/question`。带 `error` 的 200 正文不参与重验证。`/api/image` 按同样规则重验证原图字节，见 `AI/api/queries.md`。其余经 `_json` 发送的回执含写入与错误均为 `no-store`。
 
-每次按当前授权和请求参数生成结果，对压缩前的实际正文计算 SHA-256 弱 ETag。`If-None-Match` 命中时返回 304，跳过压缩和正文发送，服务端仍执行查询。为使 Chromium 使用 ETag，支持重验证的响应对 HTTP/1.1 请求使用 HTTP/1.1，并显式发送 `Connection: close`。每条连接仍处理一个请求。
+每次按当前授权和请求参数生成结果，对压缩前的实际正文计算 SHA-256 弱 ETag。`If-None-Match` 命中时返回 304，跳过压缩和正文发送，服务端仍执行查询。为使 Chromium 使用 ETag，支持重验证的响应对 HTTP/1.1 请求使用 HTTP/1.1，并显式发送 `Connection: close`。每条连接仍处理一个请求。反向代理开启响应缓存时会剥掉条件请求头，须对 OMRS 关闭。
 
 ## 2. 并发与写锁
 
