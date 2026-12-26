@@ -8,6 +8,7 @@
 - [2026-12-26_library-cache](2026-12-26_library-cache.md)：题库画廊按需加载与题面题图重验证（v3.5.1）
 - [2026-12-26_library-cache-deploy](2026-12-26_library-cache-deploy.md)：审核中心与题库加载合入 main 并部署 v3.5.1
 - [2026-12-26_data-review-overview](2026-12-26_data-review-overview.md)：数据复盘改版 v3.7.0
+- [2026-12-26_data-review-overview-deploy](2026-12-26_data-review-overview-deploy.md)：部署 v3.7.0：数据复盘改版
 - [2026-12-25_review-focus](2026-12-25_review-focus.md)：审核中心一次一项 v3.5.0
 - [2026-12-25_review-focus-deploy](2026-12-25_review-focus-deploy.md)：审核中心 v3.5.0 独立分支生产试用部署
 - [2026-12-21_web-cache-deploy](2026-12-21_web-cache-deploy.md)：加载、传输与缓存优化 v3.4.0 生产部署

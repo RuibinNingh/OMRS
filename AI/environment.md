@@ -19,7 +19,7 @@
 
 主机备份、发布包与回滚资料的 SSD 入口及缺盘拒写见 `AI/environment/artifacts.md`；线上源码根以有效 unit 和进程核验。
 
-当前生产主站为 v3.6.0，源码提交 `4b1515c`（`main`），运行目录 `/root/workspace/apps/releases/omrs-4b1515c`。v3.5.1 的 `/root/workspace/apps/releases/omrs-0f61ffb` 保留作代码回退。发布证据、精确源码归档和停服 Vault 快照在 SSD `/mnt/storage/archives/omrs/releases/OMRS-v360-630a0c21d282/`，哈希见 `source.tar.sha256` 与 `vault-before.tar.sha256`。回退使用该目录的 `10-release.conf.before` 和当前 Vault。`data-check.json` 记录原业务列与正文／附件核对；扫描时间单列记录，派生快照核对已有 Ledger 来源。生产入口仍要求 PIN 会话，未登录只验证登录边界与资源。
+当前生产主站为 v3.7.0，源码提交 `4cccb14`（`main`），运行目录 `/root/workspace/apps/releases/omrs-4cccb14`。v3.6.0 的 `/root/workspace/apps/releases/omrs-4b1515c` 保留作代码回退。发布证据、精确源码归档和停服 Vault 快照在 SSD `/mnt/storage/archives/omrs/releases/OMRS-v370-7825d45d505b/`，哈希见 `source.tar.sha256` 与 `vault-before.tar.sha256`。回退使用该目录的 `10-release.conf.before` 和当前 Vault。`data-check.json` 记录原业务列与正文／附件核对；扫描时间单列记录，派生快照核对已有 Ledger 来源。生产入口仍要求 PIN 会话，未登录只验证登录边界与资源。
 
 公网 Nginx 的全局 `proxy.conf` 启用 `proxy_cache cache_one`，会剥掉发往后端的 `If-None-Match`。OMRS 站点 `omrs-home-8472.conf` 的 `location /` 用 `proxy_cache off;` 关闭它，浏览器重验证才能得到 304；面板重建站点配置后须复核这一行。改动前后的配置在 `/mnt/storage/archives/omrs/releases/OMRS-v351-95a37de44e4e/` 的 `omrs-home-8472.conf.before` 与 `.after`。
 
