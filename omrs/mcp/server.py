@@ -39,7 +39,7 @@ from .. import question_workflow
 from .. import runtime_records
 from ..draft_prepare import merge_answer_text_runs
 from ..agent.tools import read as read_tools
-from ..question_images import read_question_image, validate_original_image
+from ..question_images import attach_question_images, read_question_image, validate_original_image
 from .keys import verify_key, key_for_id
 from .common import NONBLANK_PATTERN, RequestError
 from .tool_docs import SERVER_INSTRUCTIONS, TOOL_DESCRIPTIONS, apply_parameter_docs
@@ -586,9 +586,16 @@ def build_server(vault, host="127.0.0.1", port=8472, public_url=None, web_url='h
                 "page_size": page_size}
         return _read_call(vault, read_tools.search_questions, args)
 
-    def get_question(uid: str):
+    def get_question(uid: str, include_images: Annotated[bool, Field(strict=True)] = False):
         _bounded_text(uid, "uid", 200)
-        return _read_call(vault, read_tools.get_question, {"uid": uid})
+        question = _read_call(vault, read_tools.get_question, {"uid": uid})
+        if not include_images or not question["images"]:
+            return question
+        pictures, attached, skipped = attach_question_images(vault, question["images"])
+        _require(vault, "omrs:read")
+        # 第一项仍是完整 JSON，其后按 attached_images 的顺序跟原生图片。
+        return [{**question, "attached_images": attached, "skipped_images": skipped},
+                *(MCPImage(data=raw, format=image_format) for raw, image_format in pictures)]
 
     def get_question_image(uid: Annotated[str, Field(min_length=1, max_length=200, pattern=NONBLANK_PATTERN)],
                            image_index: Annotated[int, Field(ge=0, strict=True)]) -> MCPImage:

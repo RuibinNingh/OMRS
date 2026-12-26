@@ -59,7 +59,7 @@ SERVER_INSTRUCTIONS = (
     '创建草稿不等于正式入库：返回 draft_id、revision、status，交用户到审核中心核对。'
     '草稿难度可选 1–10，省略为 5；可带已有标记 labels，不传 UID、状态、来源或本地存储路径。'
     '修订已有草稿先 get_draft，再按 revision 和 blocks[].id 调用 update_draft；人工保护建议交用户处理。'
-    '读题先 get_question；长正文用 get_question_content，图片引用须另用 get_question_image 读取，不能凭文件名判断图内容。'
+    '读题先 get_question；需要理解、讲解或核对题目且题目有图时，直接传 include_images=true 一次取得文字与图片，不能凭文件名判断图内容。长正文用 get_question_content，单独补取某张图用 get_question_image。搜题把不同概念分成多个 keywords，不必尝试同一符号的多种写法；返回 relaxed=true 表示原条件没有命中，结果只是相近题目，须向用户说明。'
     '正式计划先 get_recommendations，再把 selection 交 create_review_session；正式改题先读稳定身份和完整正文哈希。'
     '正式计划、改题、删除、清空和纸面重置先返回网页审核操作；提供 confirmation_url，未批准前不能报告已完成，不能代替用户批准。'
     '审核中心待审申请长期保留，不按时间过期。用户在网页处理后用 get_mcp_operation 查询状态和 result；拒绝或冲突不自动新建申请。'
@@ -70,8 +70,8 @@ SERVER_INSTRUCTIONS = (
 
 TOOL_DESCRIPTIONS = {
     'list_taxonomy': '查询现有科目、按科目分组的分类及题数、知识点和标记；搜题或录题前用于对齐名称。返回 subjects/labels/knowledge_points；只有知识点按 page 每页 120 项分页。不会创建分类。',
-    'search_questions': '组合筛选、排序并分页找题。关键词在题目、答案、错因、分类、知识点中规范化后作子串匹配；纯图片题无法按图中文字命中，image_only 给出当前筛选范围内这类题的数量。缺省排除停用题；筛选和最多三级排序均在分页前执行。返回 items/total/page/pages；需要完整题目或看图时继续调用读题工具。',
-    'get_question': '按当前 UID 读取一道正式题目，返回稳定 question_id、content_hash、分节、知识点、标记、难度、作答掌握度、池内基础价值和次要记忆预测。mastery_semantics=answer-v1 表示真实掌握度，新题 mastery 为空；价值字段 value_pool/value_rank/value_score/value_reason/in_plan 来自全量快照，分数只在同池内比较。每节文字最多 1500 字，records 仅最近 6 条；长正文用 get_question_content，更多练习记录用 get_question_history。images 只是有序图片引用，实际看图须调用 get_question_image。',
+    'search_questions': '组合筛选、排序并分页找题。关键词在题目、答案、错因、分类、知识点中匹配，LaTeX 与 Unicode 写法等价（√3 与 \\sqrt{3}、1/2 与 \\frac{1}{2}、x² 与 x^2、H₂O 与 H_2O）。整串优先；含空格的关键词整串不在时，拆出的各词须都出现。未传 sort 时按命中词数和相关度排序，matched 列出命中的关键词。一条都没有时自动放宽为命中任意一词，并返回 relaxed=true，这时不能说成符合原条件。纯图片题无法按图中文字命中，image_only 给出当前筛选范围内这类题的数量。缺省排除停用题；筛选和最多三级排序均在分页前执行。返回 items/total/page/pages，image_count 是该题图片数；需要完整题目时用 get_question，有图时传 include_images=true。',
+    'get_question': '按当前 UID 读取一道正式题目，返回稳定 question_id、content_hash、分节、知识点、标记、难度、作答掌握度、池内基础价值和次要记忆预测。mastery_semantics=answer-v1 表示真实掌握度，新题 mastery 为空；价值字段 value_pool/value_rank/value_score/value_reason/in_plan 来自全量快照，分数只在同池内比较。每节文字最多 1500 字，records 仅最近 6 条；长正文用 get_question_content，更多练习记录用 get_question_history。images 是有序图片引用；传 include_images=true 时，正文之后按 attached_images 的顺序直接附上图片（最多 6 张、合计 8 MiB，SVG 转 PNG），未附带的列在 skipped_images 并写明原因。只查掌握度或日期时不必带图。',
     'get_question_image': '先 get_question，再按 images 的从 0 开始下标读取该题一张图（题目或答案）。PNG/JPEG/GIF返回完整原件；SVG返回供模型查看的PNG派生图，正式SVG附件保持不变。仅返回 MCP 原生 ImageContent，不返回 JSON 图片或下载地址；单张最多 8 MiB。需要理解图像时按需调用，不能把草稿编号或图片文件名当 UID。',
     'get_overview': '回答题库概况、待复习数量或哪类最弱。全部指标按同一 subject 范围汇总，返回题数、需复习旧题、平均掌握度、mastery_sample_count、low_mastery、独立的平均记忆预测、当前安排与 weakest 分类。最弱分类按已练题平均掌握度升序，新题不计均值，无样本均值为空。未知科目返回零计数和空明细；更详细趋势用 get_analytics。',
     'get_recommendations': '查询 OMRS 今日推荐，返回原选题顺序、每题掌握度、池内基础价值、理由和当前安排。需复习指记忆预测低于当前目标，目标随练习量调整。基础顺位不等于受配额、重练名额及科目均衡约束的入选顺序，不能自行按价值截取题目。排除进行中计划占用的题。需要正式计划时，将 selection 中的稳定 question_id 和 source 原样交给 create_review_session，不自行伪造来源或重排。',
@@ -126,7 +126,7 @@ COMMON_PARAMETERS = {
 PARAMETERS = {
     'list_taxonomy': {'page': '知识点页码，从 1 开始，每页 120 项；科目、分类和标记不分页。'},
     'search_questions': {
-        'keywords': '最多 8 个关键词，每项最多 200 字符；空数组不筛关键词。规范化后子串匹配，纯图片题不能靠图中文字命中。',
+        'keywords': '最多 8 个关键词，每项最多 200 字符；空数组不筛关键词。每项写一个概念或公式，如 ["二次函数", "最值"]；符号写法不限。纯图片题不能靠图中文字命中。',
         'match': 'any 任一关键词命中，all 全部命中；默认 any。',
         'knowledge_point': '单个知识点精确名称，从 list_taxonomy 对齐；空串不筛。',
         'labels': '最多 20 个已有标记名称，每项最多 200 字符；空数组不筛标记。',
@@ -141,7 +141,7 @@ PARAMETERS = {
         'due_range': 'overdue 到期日早于今天；today 今天；3days/7days 含今天至未来 3/7 天；future/not_due 今天之后；空串不筛。',
         'created_from': '创建日期下界 YYYY-MM-DD，含当天；可接受时间戳但仅按日期比较。空串不筛。',
         'created_to': '创建日期上界 YYYY-MM-DD，含当天；不能早于 created_from。',
-        'sort': '最多三级排序数组，数组顺序决定优先级；同一字段及其别名不能重复。mastery/decayed_mastery按作答掌握度，升序新题最前；recall按记忆预测。value/value_score降序表示review→new→early、池内基础顺位升序，不跨池直接比较分数。省略使用既有默认排序。',
+        'sort': '最多三级排序数组，数组顺序决定优先级；同一字段及其别名不能重复。mastery/decayed_mastery按作答掌握度，升序新题最前；recall按记忆预测。value/value_score降序表示review→new→early、池内基础顺位升序，不跨池直接比较分数。省略时有关键词按相关度，没有关键词按科目、分类和题号。',
     },
     'get_recommendations': {
         'count': '最多推荐题数，范围 0–200；省略使用今日建议，0 只取安排状态。',
@@ -154,6 +154,7 @@ PARAMETERS = {
     'list_sessions': {'status': 'active 未完成，paused 已暂停，completed 已完成；空串不筛。', 'limit': '每页计划数，默认 20，范围 1–100。'},
     'get_session': {'limit': '每页 entries 条目数，默认 100，范围 1–100；pending/done 不受分页截断。'},
     'list_drafts': {'status': 'pending 联合 cropping/review；也可单选 cropping/review/done/discarded。缺省排除 discarded，但包含 done。', 'source': 'agent 内置助手、mcp 外部 MCP、legacy 旧来源；空串不限来源，不按当前密钥过滤。', 'limit': '最多返回草稿数，默认 50，范围 1–500；total 是返回数量，不是全库总数。'},
+    'get_question': {'include_images': '严格布尔值，默认 false 只返回图片引用；true 在正文后附上题目与答案图片，供直接看图。没有图片时返回内容相同。'},
     'get_question_image': {'image_index': 'get_question.images 的从 0 开始下标；题目和答案图片均在该列表。'},
     'get_draft_image': {'image_index': '可选get_draft.source_images的从0开始下标，不是blocks下标；与block_id二选一。', 'block_id': '可选get_draft.blocks中kind=svg的稳定id；返回PNG派生图，与image_index二选一。'},
     'get_questions': {'uids': '1–20 个当前 UID；保留顺序，逐题返回结果或缺失错误。', 'detail': '默认 false 只给摘要；true 给截断分节及最近 6 条练习记录，完整正文须另查。'},

@@ -5,12 +5,12 @@ import { morph } from '../../core/dom.js';
 import { dialog, closeDialog } from '../../ui/dialog.js';
 import { copyText } from '../../domain/sessions.js';
 import { mcpCreateView, mcpSecretView, mcpListView, mcpEditView, MCP_SCOPE_INPUTS } from './mcp-keys-view.js';
-import { keyStatus, splitKeys } from './mcp-keys-state.js';
+import { keyStatus, limitValue, splitKeys } from './mcp-keys-state.js';
 
 export function createMcpKeys(root) {
   const el = id => modal?.querySelector(`#${id}`) || root.querySelector(`#${id}`);
   let alive = true, busy = false, modal = null, secret = '';
-  let keys = [], loadSeq = 0, expiryTimer = null;
+  let keys = [], limits = null, loadSeq = 0, expiryTimer = null;
 
   function note(id, text, tone = '') {
     const target = el(id);
@@ -27,7 +27,7 @@ export function createMcpKeys(root) {
     const now = Date.now();
     const historyOpen = !!host.querySelector('#st-mcp-history')?.open;
     const openKeys = new Set([...host.querySelectorAll('details[open][data-key-details]')].map(node => node.dataset.keyDetails));
-    morph(host, mcpListView(keys, { now, historyOpen, openKeys }));
+    morph(host, mcpListView(keys, { now, historyOpen, openKeys, limits }));
     el('st-mcp-count').textContent = `${splitKeys(keys, now).active.length} 个可用`;
     clearTimeout(expiryTimer);
     const future = keys.filter(key => !key.revoked_at).map(key => Date.parse(key.expires_at)).filter(time => time > now);
@@ -40,6 +40,7 @@ export function createMcpKeys(root) {
     if (!alive || seq !== loadSeq) return result;
     if (!result.ok) { note('st-mcp-status', `无法读取密钥：${result.error?.message || '未知错误'}`, 'danger'); return result; }
     keys = Array.isArray(result.data?.keys) ? result.data.keys : [];
+    limits = result.data?.limits || null;
     render();
     note('st-mcp-status', '');
     return result;
@@ -157,20 +158,29 @@ export function createMcpKeys(root) {
     if (!alive || busy || modal) return false;
     const key = keys.find(item => item.key_id === keyId);
     if (!key || keyStatus(key) !== 'active') return false;
-    const result = await dialog({ id: 'st-mcp-edit-dialog', title: '编辑密钥权限', hint: key.name || key.key_id,
-      okText: '保存权限', body: mcpEditView(key.scopes || []), dismissible: () => !busy,
+    const result = await dialog({ id: 'st-mcp-edit-dialog', title: '编辑密钥', hint: key.name || key.key_id,
+      okText: '保存', body: mcpEditView(key.scopes || [], key, limits), dismissible: () => !busy,
       onOpen(window) { modal = window; },
       async onOk(values) {
         const scopes = Object.entries(MCP_SCOPE_INPUTS).filter(([id]) => values[id]).map(([, scope]) => scope);
         if (!scopes.length) { note('st-mcp-edit-status', '至少选择一项权限。', 'danger'); return false; }
+        const custom = {};
+        if (limits) {
+          for (const [name, id, label] of [['requests_per_minute', 'st-mcp-limit-rate', '每分钟请求数'], ['max_concurrent', 'st-mcp-limit-concurrent', '同时请求数']]) {
+            const input = el(id);
+            const { value, error } = input.validity.badInput ? limitValue('x', limits.ranges[name], label) : limitValue(values[id], limits.ranges[name], label);
+            if (error) { note('st-mcp-edit-status', error, 'danger'); input.focus(); return false; }
+            custom[name] = value;
+          }
+        }
         busy = true; lockWindow(true);
-        const response = await post('/api/mcp/keys/update', { key_id: keyId, scopes });
+        const response = await post('/api/mcp/keys/update', { key_id: keyId, scopes, ...custom });
         busy = false; lockWindow(false);
         if (!alive) return true;
         if (!response.ok) { note('st-mcp-edit-status', `保存失败：${response.error?.message || '未知错误'}`, 'danger'); return false; }
         rememberKey(response.data?.key || {});
         await load();
-        note('st-mcp-status', '权限已更新，立即生效。', 'success');
+        note('st-mcp-status', '密钥设置已更新，立即生效。', 'success');
         return true;
       },
     });

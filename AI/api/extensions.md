@@ -70,7 +70,7 @@ update_draft(draft_id, expected_revision, request_id, fields?, block_patches?, c
 
 ## MCP 权限编辑与确认接口
 
-POST /api/mcp/keys/update 只接受 key_id/scopes，编辑有效密钥权限，失效不可复活。GET /api/mcp/operations/detail?operation_id=编号 返回 operation 含工具、影响、生命周期和结果；POST /api/mcp/operations/decide 只接受 operation_id/decision（confirm 或 reject）。所有端点沿用 Web 会话、来源校验、禁止缓存及 MCP 凭据拒绝；读不到返回 not_found，存储故障503。确认变化返回 operation.status=conflict 和稳定 error_code，重复决定返回现有状态。
+GET /api/mcp/keys 的 keys[] 含 requests_per_minute/max_concurrent（null 为默认），limits 给出 defaults 与 ranges；POST /api/mcp/keys 可带这两项。POST /api/mcp/keys/update 接受 key_id 与 scopes、requests_per_minute、max_concurrent 中至少一项，省略不变、限流传 null 恢复默认，失效不可复活。GET /api/mcp/operations/detail?operation_id=编号 返回 operation 含工具、影响、生命周期和结果；POST /api/mcp/operations/decide 只接受 operation_id/decision（confirm 或 reject）。所有端点沿用 Web 会话、来源校验、禁止缓存及 MCP 凭据拒绝；读不到返回 not_found，存储故障503。确认变化返回 operation.status=conflict 和稳定 error_code，重复决定返回现有状态。
 
 ## AI 审核中心
 

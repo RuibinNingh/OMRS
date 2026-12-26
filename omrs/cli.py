@@ -83,6 +83,8 @@ def main():
     mcp_key_parser.add_argument("--scope", action="append", dest="scopes", help="权限，可重复指定")
     mcp_key_parser.add_argument("--expires-at", default=None, help="ISO-8601 到期时间")
     mcp_key_parser.add_argument("--id", default=None, help="revoke/update 的 key_id")
+    mcp_key_parser.add_argument("--requests-per-minute", type=int, default=None, help="每分钟请求上限，0 恢复默认")
+    mcp_key_parser.add_argument("--max-concurrent", type=int, default=None, help="同时请求上限，0 恢复默认")
 
     sub.add_parser("stats", help="输出统计摘要")
 
@@ -144,17 +146,19 @@ def main():
         initialize(vault)
 
     if args.command == "mcp-key":
-        from .mcp.keys import create_key, list_keys, revoke_key, update_scopes
+        from .mcp.keys import create_key, list_keys, revoke_key, update_key
+        limits = {name: value or None for name, value in (("requests_per_minute", args.requests_per_minute),
+                  ("max_concurrent", args.max_concurrent)) if value is not None}
         if args.action == "create":
-            print(json.dumps(create_key(vault, args.name, args.scopes, args.expires_at), ensure_ascii=False, indent=2))
+            print(json.dumps(create_key(vault, args.name, args.scopes, args.expires_at, limits), ensure_ascii=False, indent=2))
         elif args.action == "list":
             print(json.dumps({"keys": list_keys(vault)}, ensure_ascii=False, indent=2))
         else:
             if not args.id:
                 raise SystemExit('revoke/update 需要 --id')
-            if args.action == 'update' and not args.scopes:
-                raise SystemExit('update 需要 --scope')
-            key = update_scopes(vault, args.id, args.scopes) if args.action == 'update' else revoke_key(vault, args.id)
+            if args.action == 'update' and not args.scopes and not limits:
+                raise SystemExit('update 需要 --scope 或限流参数')
+            key = update_key(vault, args.id, args.scopes, limits) if args.action == 'update' else revoke_key(vault, args.id)
             print(json.dumps({'key': key}, ensure_ascii=False, indent=2))
         return
 

@@ -14,7 +14,7 @@ import { createAi } from '../../assets/app/features/settings/ai.js';
 import { aiView } from '../../assets/app/features/settings/ai-view.js';
 import { clampBlur, formatEntryBytes, normalizeEntryBackground, validateEntryFile } from '../../assets/app/features/settings/entry-background.js';
 import { mcpKeysView, mcpCreateView, mcpEditView, mcpListView, MCP_SCOPE_INPUTS } from '../../assets/app/features/settings/mcp-keys-view.js';
-import { keyStatus, keyTime, splitKeys } from '../../assets/app/features/settings/mcp-keys-state.js';
+import { keyStatus, keyTime, limitSummary, limitValue, splitKeys } from '../../assets/app/features/settings/mcp-keys-state.js';
 
 const LOCAL = { status: 'ok', remote: false, authenticated: true, lan_pin_exempt: false };
 const REMOTE = { status: 'ok', remote: true, authenticated: true, lan_pin_exempt: false };
@@ -38,6 +38,20 @@ test('MCP 创建复习计划权限默认关闭，编辑准确保留授权并显�
   assert.doesNotMatch(String(mcpEditView(['omrs:read'])).match(input)[0], /checked/);
   assert.match(String(mcpEditView(['omrs:read', 'session:create'])).match(input)[0], /checked/);
   assert.match(String(mcpListView([{ key_id: 'session-key', scopes: ['session:create'] }])), /创建复习计划/);
+});
+
+test('MCP 请求上限留空用默认值，超范围和小数给出范围提示', () => {
+  assert.deepEqual(limitValue('', [10, 6000], '每分钟请求数'), { value: null });
+  assert.deepEqual(limitValue(' 900 ', [10, 6000], '每分钟请求数'), { value: 900 });
+  for (const bad of ['0', '6001', '12.5', 'abc']) assert.match(limitValue(bad, [10, 6000], '每分钟请求数').error, /10 到 6000/);
+  const defaults = { requests_per_minute: 600, max_concurrent: 16 };
+  assert.equal(limitSummary({}, defaults), '每分钟 600 次，同时 16 个（默认）');
+  assert.equal(limitSummary({ max_concurrent: 4 }, defaults), '每分钟 600 次，同时 4 个（自定义）');
+  const limits = { defaults, ranges: { requests_per_minute: [10, 6000], max_concurrent: [1, 32] } };
+  const view = String(mcpEditView(['omrs:read'], { requests_per_minute: 900, max_concurrent: null }, limits));
+  assert.match(view, /id="st-mcp-limit-rate"[^>]*value="900"/);
+  assert.match(view, /id="st-mcp-limit-concurrent"[^>]*value=""[^>]*placeholder="默认 16"/);
+  assert.match(String(mcpListView([{ key_id: 'k', scopes: [] }], { limits })), /同时 16 个（默认）/);
 });
 
 test('MCP 到期瞬间归入失效记录，吊销状态优先且原列表不被修改', () => {

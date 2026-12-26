@@ -13,9 +13,10 @@ from ...labels import list_label_defs
 from ...scheduling import generate_recommendations, is_killed_state
 from ...sessions import get_session, list_sessions
 from ...stats import get_question_records, get_stats
-from .common import answer_value_fields, due_info, image_names, mastery_of, norm, sections_of, snippet, text_only
+from .common import (answer_value_fields, due_info, image_names, mastery_of, search_text, sections_of, snippet,
+                     split_terms, text_only)
 
-_TEXT_CACHE = {}  # content_hash -> (sections, normalized, note)；缓存只保存同一可信版本。
+_TEXT_CACHE = {}  # content_hash -> (sections, 搜索用规范文字, note)；缓存只保存同一可信版本。
 
 
 def _items(vault):
@@ -40,7 +41,7 @@ def _content(vault, uid):
             return row, None
         from ...question_update import note_of
         secs = sections_of(content)
-        cached = (secs, {k: norm(text_only(v)) for k, v in secs.items()}, note_of(content))
+        cached = (secs, {k: search_text(text_only(v)) for k, v in secs.items()}, note_of(content))
         if key:
             _TEXT_CACHE[key] = cached
     return row, cached
@@ -268,6 +269,46 @@ def _status_ok(item, status, days):
     }[status]
 
 
+_FIELD_WEIGHT = {"知识点": 6, "题目": 5, "分类 / 知识点": 4, "答案": 2, "错因": 2}
+
+
+def _locate(needle, fields, meta, exact):
+    """返回 (命中位置, 权重)；题目优先展示，知识点或题号整项相同时权重最高。"""
+    if not needle:
+        return None
+    where = next((f for f in ("题目", "答案", "错因") if needle in fields[f]), None)
+    if where is None and needle in meta:
+        where = "分类 / 知识点"
+    if where is None:
+        return None
+    weight = max(_FIELD_WEIGHT[where], _FIELD_WEIGHT["知识点"] if needle in exact else 0)
+    return where, weight
+
+
+def _match_keywords(queries, fields, meta, exact, match_all):
+    """整串优先；整串不在时，拆出的词须全部出现才算命中，权重较低。
+
+    返回 (相关度, 首个命中位置, 摘要用词, 命中的关键词)，没有命中返回 None。"""
+    score, field, first, matched = 0, "", "", []
+    for keyword, needle, terms in queries:
+        whole = _locate(needle, fields, meta, exact)
+        if whole:
+            where, weight, shown = whole[0], whole[1], keyword
+        else:
+            parts = [(term, _locate(text, fields, meta, exact)) for term, text in terms]
+            if not parts or not all(hit for _, hit in parts):
+                continue
+            shown, (where, _) = next((p for p in parts if p[1][0] != "分类 / 知识点"), parts[0])
+            weight = 0.5 * sum(hit[1] for _, hit in parts) / len(parts)
+        score += weight
+        matched.append(keyword)
+        if not field:
+            field, first = where, shown
+    if not matched or (match_all and len(matched) < len(queries)):
+        return None
+    return score, field, first, matched
+
+
 def search_questions(ctx, args):
     vault = ctx["vault"]
     keywords = [k.strip() for k in args.get("keywords") or [] if str(k).strip()]
@@ -308,7 +349,7 @@ def search_questions(ctx, args):
     if created_from and created_to and created_from > created_to:
         raise ValueError("created_from 不能晚于 created_to")
     sort_specs = _validated_sort(args)
-    hits, image_only, scope = [], 0, 0
+    candidates, image_only, scope = [], 0, 0
     today = business_today()
     for uid, item in sorted(_items(vault).items(), key=lambda kv: (kv[1]["subject"], kv[1]["category"], kv[0])):
         if args.get("subject") and item["subject"] != args["subject"]:
@@ -355,22 +396,31 @@ def search_questions(ctx, args):
         secs, normed = cached[:2]
         if not normed["题目"]:
             image_only += 1
-        field, first = "题目", ""
-        if keywords:
-            meta_text = norm(" ".join([uid, item["category"], *(item.get("knowledge_tags") or [])]))
-            found = []
-            for kw in keywords:
-                nk = norm(kw)
-                where = next((f for f in ("题目", "答案", "错因") if nk and nk in normed[f]), None)
-                if where is None and nk and nk in meta_text:
-                    where = "分类 / 知识点"
-                if where:
-                    found.append((kw, where))
-            if not found or (match_all and len(found) < len(keywords)):
-                continue
-            first, field = found[0]
+        tags = item.get("knowledge_tags") or []
+        candidates.append((uid, item, secs, normed, search_text(" ".join([uid, item["category"], *tags])),
+                           {search_text(uid), *map(search_text, tags)}, due_text, m))
+
+    queries = [(kw, search_text(kw), [(term, search_text(term)) for term in split_terms(kw)]) for kw in keywords]
+    found = ([(c, _match_keywords(queries, c[3], c[4], c[5], match_all)) for c in candidates] if keywords
+             else [(c, (0, "题目", "", [])) for c in candidates])
+    found = [pair for pair in found if pair[1]]
+    relaxed = False
+    if keywords and not found:
+        # 一条都没有时，把全部关键词拆成词、命中任意一个即可，由 relaxed 标明不是原条件的结果。
+        loose = {text: term for kw, whole, terms in queries for term, text in (terms or [(kw, whole)]) if len(text) >= 2}
+        if len(loose) > 1:
+            loose = [(term, text, []) for text, term in loose.items()]
+            found = [(c, hit) for c in candidates if (hit := _match_keywords(loose, c[3], c[4], c[5], False))]
+            relaxed = bool(found)
+    if keywords:
+        # 命中词多的在前，再比相关度；同分保持科目、分类、题号的原有顺序。
+        found.sort(key=lambda pair: (-len(pair[1][3]), -pair[1][0]))
+
+    hits = []
+    for (uid, item, secs, _, _, _, due_text, m), (_, field, first, matched) in found:
         source = secs["题目"] if field in ("题目", "分类 / 知识点") else secs[field]
-        hits.append({**answer_value_fields(item),
+        hits.append({**answer_value_fields(item), **({"matched": matched} if keywords else {}),
+                     "image_count": len(image_names(secs["题目"] + "\n" + secs["答案"])),
                      "uid": uid, "question_id": item.get("question_id", ""),
                      "path": f"{item['subject']} / {item['category']}", "file_path": item.get("path", ""), "snippet": snippet(source, first),
                      "field": field, "subject": item.get("subject", ""), "category": item.get("category", ""),
@@ -394,8 +444,8 @@ def search_questions(ctx, args):
     page = max(1, int(args.get("page") or 1))
     pages = max(1, math.ceil(len(hits) / size))
     return {"result": {"total": len(hits), "page": page, "pages": pages, "in_scope": scope,
-                       "image_only": image_only if keywords else 0, "items": hits[(page - 1) * size: page * size]},
-            "summary": f"{len(hits)} 题"}
+                       "image_only": image_only if keywords else 0, "relaxed": relaxed, "items": hits[(page - 1) * size: page * size]},
+            "summary": f"{len(hits)} 题" + ("（放宽匹配）" if relaxed else "")}
 
 
 def get_question(ctx, args, *, item_map=None):
@@ -569,7 +619,7 @@ SPECS = [
     ("list_taxonomy", "read", "查询科目、分类、知识点与标记。",
      {"type": "object", "properties": {"subject": _S, "page": {"type": "integer", "minimum": 1}}}, list_taxonomy),
     ("search_questions", "read",
-     "按关键词、范围和状态组合搜题，支持多级排序和分页。",
+     "按关键词、范围和状态组合搜题，默认按相关度；relaxed 为相近题。",
      {"type": "object", "properties": {
          "keywords": {"type": "array", "items": _S, "maxItems": 8}, "match": {"type": "string", "enum": ["any", "all"]},
          "subject": _S, "category": _S, "knowledge_point": _S, "label": _S,

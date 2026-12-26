@@ -1104,6 +1104,35 @@ class MCPQuestionImageProtocolTests(unittest.TestCase):
         self.assertEqual(read_commits(self.server.vault), commits)
         self.assertEqual(drafts.list_drafts(self.server.vault, readonly=True), drafts_before)
 
+    def test_get_question_can_attach_images_in_one_call(self):
+        async def run():
+            async with _session(self.server.mcp_port, self.server.keys["read"]["secret"]) as session:
+                result = await session.call_tool("get_question", {"uid": self.uid, "include_images": True})
+                self.assertFalse(result.isError)
+                data = json.loads(result.content[0].text)
+                plain = _json_result(await session.call_tool("get_question", {"uid": self.uid}))
+                self.assertEqual({key: value for key, value in data.items()
+                                  if key not in ("attached_images", "skipped_images")}, plain)
+                self.assertEqual([item["name"] for item in data["attached_images"]], data["images"][:6])
+                self.assertEqual(len(data["attached_images"]) + len(data["skipped_images"]), len(data["images"]))
+                pictures = result.content[1:]
+                self.assertEqual(len(pictures), len(data["attached_images"]))
+                for item, picture in zip(data["attached_images"], pictures):
+                    raw, mime = self.images[item["name"]]
+                    self.assertEqual((picture.type, picture.mimeType), ("image", mime))
+                    self.assertEqual(base64.b64decode(picture.data), raw)
+                # 单张不可读时正文照常返回，并说明原因。
+                result = await session.call_tool("get_question", {"uid": self.duplicate_uid, "include_images": True})
+                self.assertFalse(result.isError)
+                data = json.loads(result.content[0].text)
+                self.assertEqual((len(result.content), data["attached_images"]), (1, []))
+                self.assertIn("不唯一", data["skipped_images"][0]["reason"])
+                for bad in (1, "true", None):
+                    denied = await session.call_tool("get_question", {"uid": self.uid, "include_images": bad})
+                    self.assertTrue(denied.isError)
+                    self.assertIn("invalid_arguments:", denied.content[0].text)
+        asyncio.run(run())
+
     def test_three_scopes_discover_and_call_native_image_independently(self):
         writer = create_key(self.server.vault, "仅建草稿读图拒绝", ["draft:create"])
 

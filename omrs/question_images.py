@@ -399,8 +399,36 @@ def read_question_image(vault, uid, image_index, *, original_svg=False):
         raise ValueError("题目没有引用图片")
     if image_index >= len(images):
         raise ValueError("图片下标超出题目图片列表范围")
+    return _read_referenced(vault, images[image_index], original_svg=original_svg)
+
+
+def attach_question_images(vault, names, *, max_count=6, max_total=MAX_IMAGE_BYTES):
+    """按 get_question.images 的顺序读取多张题图，供一次读题同时返回。
+
+    返回 (图片列表, 附带清单, 未附带清单)。单张读取失败或超出总量只跳过该张并写明原因，正文照常返回。"""
+    pictures, attached, skipped, total = [], [], [], 0
+    for index, name in enumerate(names):
+        if len(pictures) >= max_count:
+            skipped.append({"image_index": index, "reason": f"一次最多附带 {max_count} 张，请用 get_question_image 读取"})
+            continue
+        try:
+            raw, image_format = _read_referenced(vault, name)
+        except ValueError as exc:
+            skipped.append({"image_index": index, "reason": str(exc)})
+            continue
+        if total + len(raw) > max_total:
+            skipped.append({"image_index": index, "reason": "图片总量超过一次返回上限，请用 get_question_image 读取"})
+            continue
+        total += len(raw)
+        pictures.append((raw, image_format))
+        attached.append({"image_index": index, "name": name})
+    return pictures, attached, skipped
+
+
+def _read_referenced(vault, reference, *, original_svg=False):
+    """读取正文引用的一张附件；只接受题目自己的引用名。"""
     try:
-        name = safe_component(images[image_index], "题图文件名")
+        name = safe_component(reference, "题图文件名")
         if any(ord(char) < 32 for char in name):
             raise ValueError("题图文件名包含控制字符")
     except (TypeError, ValueError):

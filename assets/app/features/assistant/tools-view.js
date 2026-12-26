@@ -83,7 +83,7 @@ const T = {
     args: a => [a.keywords?.length && `「${a.keywords.join(' ')}」`, a.subject, a.category, a.knowledge_point, a.label, a.status,
       a.mastery_max != null && `掌握度 ≤ ${formatMastery(a.mastery_max)}`, a.mastery_min != null && `掌握度 ≥ ${formatMastery(a.mastery_min)}`,
       a.recall_max != null && `记忆预测 ≤ ${pct(a.recall_max)}`, a.recall_min != null && `记忆预测 ≥ ${pct(a.recall_min)}`].filter(Boolean).join('，') || '全部',
-    preview: r => html`${r.total ? html`<ul class="ast-list">${r.items.map(it => html`<li class="ast-list__i">${ref(it.uid)}<span class="ast-list__why ast-snip">${md(it.snippet)}</span>${learningMetrics(it)}</li>`)}</ul>${note(VALUE_ORDER_HINT)}` : note('没有命中。')}
+    preview: r => html`${r.relaxed ? note('没有完全符合的题，以下是只命中部分词的相近题目。') : ''}${r.total ? html`<ul class="ast-list">${r.items.map(it => html`<li class="ast-list__i">${ref(it.uid)}<span class="ast-list__why ast-snip">${md(it.snippet)}</span>${learningMetrics(it)}</li>`)}</ul>${note(VALUE_ORDER_HINT)}` : note('没有命中。')}
       ${r.pages > 1 ? note(`第 ${r.page} / ${r.pages} 页，共 ${r.total} 题。`) : ''}${r.image_only ? note(`筛选范围内另有 ${r.image_only} 道纯图片题，正文没有文字，关键词搜不到。`) : ''}`,
   },
   get_question: {

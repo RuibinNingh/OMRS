@@ -64,6 +64,63 @@ def norm(value):
     return re.sub(r"[\s{}\\$]", "", value)
 
 
+_SCRIPTS = {**{ord(a): "^" + b for a, b in zip("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ", "0123456789+-n")},
+            **{ord(a): b for a, b in zip("₀₁₂₃₄₅₆₇₈₉₊₋ₙ", "0123456789+-n")}}
+_SYMBOLS = {
+    "triangle": "△", "angle": "∠", "geqslant": "≥", "geq": "≥", "ge": "≥", "leqslant": "≤", "leq": "≤", "le": "≤",
+    "neq": "≠", "ne": "≠", "times": "×", "cdot": "·", "div": "÷", "pm": "±", "infty": "∞", "circ": "°", "degree": "°",
+    "perp": "⊥", "parallel": "∥", "in": "∈", "cup": "∪", "cap": "∩", "subseteq": "⊆", "to": "→", "rightarrow": "→",
+    "alpha": "α", "beta": "β", "gamma": "γ", "delta": "δ", "theta": "θ", "lambda": "λ", "mu": "μ", "pi": "π",
+    "rho": "ρ", "sigma": "σ", "varphi": "φ", "phi": "φ", "omega": "ω",
+    **dict.fromkeys(("left", "right", "displaystyle", "mathrm", "text", "mathbf", "mathit", "rm", "operatorname",
+                     "quad", "qquad", "limits"), ""),
+}
+_VARIANTS = str.maketrans({"⩾": "≥", "≧": "≥", "⩽": "≤", "≦": "≤", "∆": "δ", "⋅": "·", "•": "·", "∙": "·", "ϕ": "φ",
+                           "º": "°", "µ": "μ", "−": "-", "–": "-"})
+_BRACED = r"\{([^{}]*)\}"
+
+
+def _wrapped(value):
+    """单个数或字母不加括号，其余加括号，与手写的 1/2、√(x+1) 一致。"""
+    value = value.strip()
+    return value if re.fullmatch(r"√?\w+|\([^()]*\)", value) else f"({value})"
+
+
+def search_text(value):
+    """搜题用的规范写法：LaTeX、Unicode 符号和上下标归到同一种形式，再去空白。
+
+    √3 与 \\sqrt{3}、1/2 与 \\frac{1}{2}、x² 与 x^{2}、H₂O 与 H_2O、Na⁺ 与 Na+ 分别相同。只用于匹配，不用于展示或保存。"""
+    value = str(value or "").translate(_VARIANTS)
+    # 连续上标改成 ^{…}，后面与 LaTeX 上标走同一条规则。
+    value = re.sub(r"[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]+", lambda m: "^{" + m[0].translate(_SCRIPTS).replace("^", "") + "}", value)
+    value = unicodedata.normalize("NFKC", value.translate(_SCRIPTS)).translate(_VARIANTS).lower()
+    value = re.sub(r"\\[,;:! ]", "", value)
+    # 离子电荷不带 ^，与手写的 Na+、SO4 2- 一致；普通指数保留 ^。
+    value = re.sub(r"\^\s*\{\s*(\d*[+-])\s*\}|\^([+-])(?![0-9a-z({\\])", lambda m: m[1] or m[2], value)
+    # 先归一符号再拆分式，避免 \\frac 的参数里残留命令；由内向外最多展开六层。
+    value = re.sub(r"\\([a-z]+)", lambda m: _SYMBOLS.get(m[1], m[0]), value)
+    for _ in range(6):
+        before = value
+        value = re.sub(r"\\[dt]?frac\s*" + _BRACED + r"\s*" + _BRACED,
+                       lambda m: _wrapped(m[1]) + "/" + _wrapped(m[2]), value)
+        value = re.sub(r"\\sqrt\s*" + _BRACED, lambda m: "√" + _wrapped(m[1]), value)
+        value = re.sub(r"([\^_])\s*" + _BRACED, r"\1\2", value)
+        if value == before:
+            break
+    value = re.sub(r"\\[dt]?frac\s*(\d)\s*(\d)", r"\1/\2", value)
+    value = re.sub(r"\\sqrt\s*(\w)", r"√\1", value)
+    value = re.sub(r"\\([a-z]+)", r"\1", value).replace("^°", "°")
+    return re.sub(r"[\s{}\\$_]", "", value)
+
+
+def split_terms(keyword):
+    """把「二次函数 最值」拆成词；公式和含单个字母、符号的写法不拆，返回空列表。"""
+    parts = [part for part in re.split(r"[\s、]+", str(keyword).strip()) if part]
+    if len(parts) < 2 or "$" in keyword or "\\" in keyword or any(len(search_text(part)) < 2 for part in parts):
+        return []
+    return list(dict.fromkeys(parts))
+
+
 def snippet(text, keyword, width=80):
     """命中处前后各取一段（不切断 $…$ 公式），命中词用 ** 标出；没命中取开头。"""
     text = re.sub(r"\s+", " ", text_only(text))

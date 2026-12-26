@@ -9,7 +9,8 @@ import unittest
 from unittest.mock import patch
 
 from omrs.mcp.http import MCPRequestGuard
-from omrs.mcp.keys import create_key
+from omrs.mcp import keys
+from omrs.mcp.keys import create_key, update_key
 
 
 class MCPHTTPGuardTests(unittest.TestCase):
@@ -116,7 +117,7 @@ class MCPHTTPGuardTests(unittest.TestCase):
             await send({"type": "http.response.body", "body": b"ok"})
         guard = MCPRequestGuard(app, self.vault)
         async def run():
-            with patch("omrs.mcp.http.REQUESTS_PER_MINUTE", 2):
+            with patch.dict(keys.DEFAULT_LIMITS, requests_per_minute=2):
                 self.assertEqual(await self.request(guard), 200)
                 self.assertEqual(await self.request(guard), 200)
                 self.assertEqual(await self.request(guard), 429)
@@ -135,7 +136,7 @@ class MCPHTTPGuardTests(unittest.TestCase):
                 await send({"type": "http.response.start", "status": 200, "headers": []})
                 await send({"type": "http.response.body", "body": b"ok"})
             guard = MCPRequestGuard(app, self.vault)
-            with patch("omrs.mcp.http.MAX_CONCURRENT_REQUESTS", 2):
+            with patch.dict(keys.DEFAULT_LIMITS, max_concurrent=2):
                 first = asyncio.create_task(self.request(guard))
                 second = asyncio.create_task(self.request(guard))
                 await asyncio.wait_for(ready.wait(), 2)
@@ -144,6 +145,66 @@ class MCPHTTPGuardTests(unittest.TestCase):
                 self.assertEqual(await asyncio.gather(first, second), [200, 200])
                 self.assertEqual(await self.request(guard), 200)
             self.assertEqual(guard.active[self.key["key_id"]], 0)
+        asyncio.run(run())
+
+    async def respond(self, guard):
+        sent = []
+        supplied = [{"type": "http.request", "body": b"{}", "more_body": False}]
+        async def receive():
+            return supplied.pop(0) if supplied else {"type": "http.disconnect"}
+        async def send(message):
+            sent.append(message)
+        await guard(self.scope(), receive, send)
+        return sent[0]["status"], dict(sent[0]["headers"]), sent[1]["body"].decode()
+
+    @staticmethod
+    async def ok_app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    def test_defaults_allow_more_than_the_old_fixed_limits(self):
+        self.assertEqual(keys.DEFAULT_LIMITS, {"requests_per_minute": 600, "max_concurrent": 16})
+        guard = MCPRequestGuard(self.ok_app, self.vault)
+        async def run():
+            self.assertEqual({await self.request(guard) for _ in range(130)}, {200})
+        asyncio.run(run())
+
+    def test_custom_rate_applies_immediately_and_reports_retry(self):
+        guard = MCPRequestGuard(self.ok_app, self.vault)
+        key_id = self.key["key_id"]
+        async def run():
+            for _ in range(12):
+                self.assertEqual(await self.request(guard), 200)
+            update_key(self.vault, key_id, limits={"requests_per_minute": 10})
+            status, headers, body = await self.respond(guard)
+            self.assertEqual(status, 429)
+            self.assertIn("每分钟最多 10 次", body)
+            self.assertTrue(1 <= int(headers[b"retry-after"]) <= 60)
+            # 只恢复这一枚 Key 的默认值，已有的使用记录继续计数。
+            update_key(self.vault, key_id, limits={"requests_per_minute": None})
+            self.assertEqual(await self.request(guard), 200)
+        asyncio.run(run())
+
+    def test_custom_concurrency_is_per_key(self):
+        update_key(self.vault, self.key["key_id"], limits={"max_concurrent": 1})
+        other = create_key(self.vault, "other", ["omrs:read"])
+        async def run():
+            gate, entered = asyncio.Event(), asyncio.Event()
+            async def app(scope, receive, send):
+                entered.set()
+                await gate.wait()
+                await self.ok_app(scope, receive, send)
+            guard = MCPRequestGuard(app, self.vault)
+            first = asyncio.create_task(self.request(guard))
+            await asyncio.wait_for(entered.wait(), 2)
+            status, headers, body = await self.respond(guard)
+            self.assertEqual((status, headers[b"retry-after"]), (429, b"1"))
+            self.assertIn("最多同时 1 个", body)
+            scope = {**self.scope(), "headers": [(b"authorization", b"Bearer " + other["secret"].encode())]}
+            second = asyncio.create_task(self.request(guard, scope))
+            await asyncio.sleep(.05)
+            gate.set()
+            self.assertEqual(await asyncio.gather(first, second), [200, 200])
         asyncio.run(run())
 
 

@@ -103,7 +103,7 @@ SSE 按 Responses 事件解析文字、拒答、推理摘要与工具参数增�
 
 `get_question_content` 从零偏移分页读，默认每页 900 字，按 `next_offset` 和 `expected_hash` 继续。替换正式节前，模型须在同一运行中连续读完当前版本的目标节或整个正文；读过旧版本、跳过页或与替换同一轮发出最后一页都不能通过。读取快照绑定稳定题目标识和原文件哈希。批量 `get_questions` 给题号、摘要与复习状态；`get_question_history`、`get_learning_history` 和 `get_analytics` 共用 MCP 的查询实现。
 
-只读：`list_taxonomy`（科目、分类、知识点、标记及题数）、`search_questions`（关键词在题目 / 答案 / 错因 / 分类 / 知识点里做 NFKC + 小写 + 去 LaTeX 反斜杠与空白后的子串匹配，可按科目、分类、知识点、多标记、状态、难度 / 熟练度 / 到期 / 创建日期范围组合筛选；`sort` 支持最多 3 级标量字段排序，筛选与排序均在分页前执行，单页 ≤30，纯图片题计入 `image_only`）、`get_question`（各节 ≤1500 字，含录入日期和创建时间）、`get_overview`（最弱分类按已练题平均掌握度升序）、`get_recommendations`（今日推荐，附执行顺序、理由和 `selection`，排除进行中 Session 占用的题）、`list_sessions`、`get_session`。
+只读：`list_taxonomy`（科目、分类、知识点、标记及题数）、`search_questions`（关键词在题目 / 答案 / 错因 / 分类 / 知识点里匹配，写法等价、相关度与放宽规则见 `AI/mcp-tools.md`，可按科目、分类、知识点、多标记、状态、难度 / 熟练度 / 到期 / 创建日期范围组合筛选；`sort` 支持最多 3 级标量字段排序，筛选与排序均在分页前执行，单页 ≤30，纯图片题计入 `image_only`）、`get_question`（各节 ≤1500 字，含录入日期和创建时间）、`get_overview`（最弱分类按已练题平均掌握度升序）、`get_recommendations`（今日推荐，附执行顺序、理由和 `selection`，排除进行中 Session 占用的题）、`list_sessions`、`get_session`。
 
 写入：`create_review_session`、`create_practice_card`、`set_question_labels`（只能用已有标记，单次 ≤50 题，每题一条 `question.metadata_update`）、`update_question_section`（替换或追加；替换时原有图片嵌入保留）、`set_knowledge_points`、`move_question`、`suspend_question`、`resume_question`、`record_feedback`（带 `session_id` 时题目必须在该 Session 的待反馈列表里）。
 

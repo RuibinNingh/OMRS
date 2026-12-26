@@ -85,7 +85,7 @@
 | GET | `/api/ledger/verify` | `AI/api/queries.md`、`AI/ledger.md` |
 | GET | `/api/logs` | `AI/api/mutations.md`、`AI/api/queries.md`、`AI/frontend/settings.md`等 |
 | POST | `/api/logs/export` | `AI/api.md`、`AI/api/mutations.md`、`AI/frontend/settings.md`等 |
-| GET/POST | `/api/mcp/keys` | `AI/api/mutations.md`、`AI/frontend/settings.md` |
+| GET/POST | `/api/mcp/keys` | `AI/api/extensions.md`、`AI/api/mutations.md`、`AI/frontend/settings.md` |
 | POST | `/api/mcp/keys/revoke` | `AI/frontend/settings.md` |
 | POST | `/api/mcp/keys/update` | `AI/api/extensions.md`、`AI/frontend/settings.md` |
 | POST | `/api/mcp/operations/decide` | `AI/api/extensions.md`、`AI/mcp-storage.md` |

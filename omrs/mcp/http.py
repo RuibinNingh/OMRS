@@ -2,22 +2,21 @@
 
 import asyncio
 import json
+import math
 import time
 from collections import deque
 
-from .keys import verify_key
+from .keys import effective_limits, verify_key
 
 MAX_BODY_BYTES = 72 * 1024 * 1024
 REQUEST_BODY_TIMEOUT = 30
-REQUESTS_PER_MINUTE = 120
-MAX_CONCURRENT_REQUESTS = 4
 
 
-async def _error(send, status, message):
+async def _error(send, status, message, extra=()):
     body = json.dumps({"error": message}, ensure_ascii=False).encode()
     await send({"type": "http.response.start", "status": status,
                 "headers": [(b"content-type", b"application/json"), (b"cache-control", b"no-store"),
-                            (b"content-length", str(len(body)).encode())]})
+                            (b"content-length", str(len(body)).encode()), *extra]})
     await send({"type": "http.response.body", "body": body})
 
 
@@ -67,8 +66,17 @@ class MCPRequestGuard:
                 self.recent.pop(stale, None)
                 self.active.pop(stale, None)
         queue = self.recent.setdefault(key_id, deque())
-        if len(queue) >= REQUESTS_PER_MINUTE or self.active.get(key_id, 0) >= MAX_CONCURRENT_REQUESTS:
-            await _error(send, 429, "MCP 请求过于频繁，请稍后重试")
+        # 上限随每次鉴权重新读取，在设置页修改后下一次请求即生效。
+        limits = effective_limits(identity)
+        if self.active.get(key_id, 0) >= limits["max_concurrent"]:
+            await _error(send, 429, f"MCP 同时请求过多：此密钥最多同时 {limits['max_concurrent']} 个，"
+                         "请等前面的请求完成后重试", [(b"retry-after", b"1")])
+            return
+        if len(queue) >= limits["requests_per_minute"]:
+            # 上限可能刚被调低，须等到窗口内只剩 上限-1 个请求。
+            wait = max(1, math.ceil(queue[len(queue) - limits["requests_per_minute"]] + 60 - now))
+            await _error(send, 429, f"MCP 请求过于频繁：此密钥每分钟最多 {limits['requests_per_minute']} 次，"
+                         f"请 {wait} 秒后重试", [(b"retry-after", str(wait).encode())])
             return
         queue.append(now)
         self.active[key_id] = self.active.get(key_id, 0) + 1

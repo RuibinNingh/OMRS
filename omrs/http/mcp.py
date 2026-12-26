@@ -5,8 +5,8 @@ class McpRoutes:
     def _mcp_get(self, path, params):
         try:
             if path == '/api/mcp/keys':
-                from ..mcp.keys import list_keys
-                self._json({'status': 'ok', 'keys': list_keys(self.vault_path)})
+                from ..mcp.keys import limit_options, list_keys
+                self._json({'status': 'ok', 'keys': list_keys(self.vault_path), 'limits': limit_options()})
             elif path == '/api/mcp/operations/detail':
                 from ..mcp_operations import get
                 self._json({'status': 'ok', 'operation': get(self.vault_path, params.get('operation_id', ''))})
@@ -28,19 +28,22 @@ class McpRoutes:
             data = self.services.http_io.json_body(self, body)
             if not isinstance(data, dict):
                 raise ValueError('请求必须是 JSON 对象')
-            from ..mcp.keys import create_key, revoke_key, update_scopes
+            from ..mcp.keys import DEFAULT_LIMITS, create_key, revoke_key, update_key
+            limits = {name: data[name] for name in DEFAULT_LIMITS if name in data}
             if path == '/api/mcp/keys':
-                if set(data) - {'name', 'scopes', 'expires_at'}:
+                if set(data) - {'name', 'scopes', 'expires_at', *DEFAULT_LIMITS}:
                     raise ValueError('Key 管理请求包含不允许的字段')
-                self._json({'status': 'ok', 'key': create_key(self.vault_path, data.get('name', ''), data.get('scopes'), data.get('expires_at'))})
+                self._json({'status': 'ok', 'key': create_key(self.vault_path, data.get('name', ''), data.get('scopes'), data.get('expires_at'), limits)})
             elif path == '/api/mcp/keys/revoke':
                 if set(data) != {'key_id'}:
                     raise ValueError('吊销请求只能包含 key_id')
                 self._json({'status': 'ok', 'key': revoke_key(self.vault_path, data.get('key_id', ''))})
             elif path == '/api/mcp/keys/update':
-                if set(data) != {'key_id', 'scopes'}:
-                    raise ValueError('权限编辑只接受 key_id 和 scopes')
-                self._json({'status': 'ok', 'key': update_scopes(self.vault_path, data['key_id'], data['scopes'])})
+                if 'key_id' not in data or set(data) - {'key_id', 'scopes', *DEFAULT_LIMITS}:
+                    raise ValueError('密钥编辑只接受 key_id、scopes 和限流设置')
+                if 'scopes' in data and data['scopes'] is None:
+                    raise ValueError('scope 必须是已登记的 MCP 权限')
+                self._json({'status': 'ok', 'key': update_key(self.vault_path, data['key_id'], data.get('scopes'), limits)})
             elif path == '/api/mcp/operations/decide':
                 if set(data) - {'operation_id', 'decision', 'expected_revision'} or not {'operation_id', 'decision'}.issubset(data):
                     raise ValueError('确认请求只接受 operation_id、decision 和可选 expected_revision')

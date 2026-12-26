@@ -23,6 +23,10 @@ _FILENAME = "mcp_keys.json"
 _SCOPES = ("omrs:read", "draft:create", "draft:update", "session:create", "report:create", "question:propose", "label:write", "label:delete", "problem:read", "problem:write", "reminder:create")
 _ARCHIVED_SCOPES = ("board:write", "board:delete")
 _DEFAULT_SCOPES = ("omrs:read", "draft:create")
+# 每个 Key 的请求上限：未自定义时用默认值；范围同时约束网页、CLI 与手改的密钥文件。
+DEFAULT_LIMITS = {"requests_per_minute": 600, "max_concurrent": 16}
+LIMIT_RANGES = {"requests_per_minute": (10, 6000), "max_concurrent": (1, 32)}
+_LIMIT_NAMES = {"requests_per_minute": "每分钟请求数", "max_concurrent": "同时请求数"}
 
 
 @storage
@@ -109,22 +113,51 @@ def _scopes(value):
     return list(dict.fromkeys(value))
 
 
+def _limit_ok(name, value):
+    low, high = LIMIT_RANGES[name]
+    return type(value) is int and low <= value <= high
+
+
+def _limits(value):
+    """校验一组自定义上限；None 表示恢复默认。"""
+    value = value or {}
+    if not isinstance(value, dict) or set(value) - set(DEFAULT_LIMITS):
+        raise ValueError("限流设置包含不允许的字段")
+    for name, number in value.items():
+        if number is not None and not _limit_ok(name, number):
+            low, high = LIMIT_RANGES[name]
+            raise ValueError(f"{_LIMIT_NAMES[name]}必须是 {low} 到 {high} 的整数")
+    return value
+
+
+def effective_limits(row):
+    """返回实际生效的上限；缺省或损坏的值按默认处理，不会变成不限流。"""
+    return {name: row[name] if _limit_ok(name, row.get(name)) else default
+            for name, default in DEFAULT_LIMITS.items()}
+
+
+def limit_options():
+    return {"defaults": dict(DEFAULT_LIMITS), "ranges": {name: list(pair) for name, pair in LIMIT_RANGES.items()}}
+
+
 def _public(row):
     value = {key: row.get(key) for key in (
         "key_id", "name", "prefix", "scopes", "created_at", "expires_at", "revoked_at", "last_used_at",
     )}
+    value.update({name: row[name] if _limit_ok(name, row.get(name)) else None for name in DEFAULT_LIMITS})
     if isinstance(value["scopes"], list):
         value["scopes"] = [scope for scope in value["scopes"] if scope not in _ARCHIVED_SCOPES]
     return value
 
 
 @storage
-def create_key(vault, name="", scopes=None, expires_at=None):
+def create_key(vault, name="", scopes=None, expires_at=None, limits=None):
     """创建密钥并返回一次性明文 ``secret``。"""
     name = str(name or "").strip()
     if len(name) > 80:
         raise ValueError("密钥名称不能超过 80 个字符")
     scopes = _scopes(scopes)
+    limits = _limits(limits)
     if expires_at:
         expires_at = str(expires_at).strip()
         try:
@@ -140,7 +173,8 @@ def create_key(vault, name="", scopes=None, expires_at=None):
     secret = "omrs_mcp_" + key_id + "_" + secrets.token_urlsafe(32)
     row = {"key_id": key_id, "name": name or key_id, "prefix": secret[:18],
            "secret_sha256": hashlib.sha256(secret.encode()).hexdigest(), "scopes": scopes,
-           "created_at": _now(), "expires_at": expires_at, "revoked_at": None, "last_used_at": None}
+           "created_at": _now(), "expires_at": expires_at, "revoked_at": None, "last_used_at": None,
+           **{name: number for name, number in limits.items() if number is not None}}
     with _key_lock(vault):
         data = _load(vault)
         data["keys"].append(row)
@@ -230,15 +264,28 @@ def _active(row):
     return row
 
 
-@storage
 def update_scopes(vault, key_id, scopes):
-    """只编辑有效密钥的权限，吊销和到期均不可复活。"""
-    scopes = _scopes(scopes)
+    return update_key(vault, key_id, scopes=scopes)
+
+
+@storage
+def update_key(vault, key_id, scopes=None, limits=None):
+    """只编辑有效密钥的权限与请求上限，省略的项不变；吊销和到期均不可复活。"""
+    if scopes is None and not limits:
+        raise ValueError('没有要修改的权限或限流设置')
+    scopes = None if scopes is None else _scopes(scopes)
+    limits = _limits(limits)
     with _key_lock(vault):
         data = _load(vault)
         row = next((item for item in data['keys'] if item.get('key_id') == key_id), None)
         if not _active(row):
-            raise ValueError('密钥不存在、已吊销或已到期，不能编辑权限')
-        row['scopes'] = scopes
+            raise ValueError('密钥不存在、已吊销或已到期，不能编辑')
+        if scopes is not None:
+            row['scopes'] = scopes
+        for name, number in limits.items():
+            if number is None:
+                row.pop(name, None)
+            else:
+                row[name] = number
         _save(vault, data)
         return _public(row)

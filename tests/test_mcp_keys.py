@@ -150,6 +150,29 @@ class MCPKeyPersistenceTests(unittest.TestCase):
             self.assertIsNone(keys.verify_key(vault, made["secret"]))
             self.assertEqual(keys.list_keys(vault), [])
 
+    def test_limits_are_validated_editable_and_damaged_values_fall_back(self):
+        with tempfile.TemporaryDirectory() as vault:
+            made = keys.create_key(vault, "限流", ["omrs:read"], limits={"max_concurrent": 8})
+            self.assertEqual((made["requests_per_minute"], made["max_concurrent"]), (None, 8))
+            self.assertEqual(keys.effective_limits(made), {**keys.DEFAULT_LIMITS, "max_concurrent": 8})
+            for bad in ({"max_concurrent": 0}, {"max_concurrent": True}, {"max_concurrent": 33},
+                        {"requests_per_minute": 9}, {"requests_per_minute": "600"}, {"unknown": 1}):
+                with self.assertRaises(ValueError):
+                    keys.update_key(vault, made["key_id"], limits=bad)
+            with self.assertRaises(ValueError):
+                keys.update_key(vault, made["key_id"])
+            row = keys.update_key(vault, made["key_id"], limits={"requests_per_minute": 1200, "max_concurrent": None})
+            self.assertEqual((row["requests_per_minute"], row["max_concurrent"], row["scopes"]), (1200, None, ["omrs:read"]))
+            # 单独改权限不影响限流；手改坏的值按默认处理，不会变成不限流。
+            self.assertEqual(keys.update_scopes(vault, made["key_id"], ["draft:create"])["requests_per_minute"], 1200)
+            data = keys._load(vault)
+            data["keys"][-1]["requests_per_minute"] = 10 ** 9
+            keys._save(vault, data)
+            self.assertEqual(keys.effective_limits(keys.verify_key(vault, made["secret"])), keys.DEFAULT_LIMITS)
+            keys.revoke_key(vault, made["key_id"])
+            with self.assertRaises(ValueError):
+                keys.update_key(vault, made["key_id"], limits={"max_concurrent": 4})
+
     def test_archived_scopes_do_not_invalidate_remaining_permissions(self):
         with tempfile.TemporaryDirectory() as vault:
             made = keys.create_key(vault, scopes=["omrs:read", "draft:create"])
