@@ -4,6 +4,7 @@
 
 - [2026-12-26_nginx-revalidate](2026-12-26_nginx-revalidate.md)：公网 Nginx 放行条件请求
 - [2026-12-26_mcp-limits-search](2026-12-26_mcp-limits-search.md)：MCP 请求上限自定义、搜题匹配与读题附图
+- [2026-12-26_mcp-limits-search-deploy](2026-12-26_mcp-limits-search-deploy.md)：部署 v3.6.0：MCP 请求上限、搜题匹配与读题附图
 - [2026-12-26_library-cache](2026-12-26_library-cache.md)：题库画廊按需加载与题面题图重验证（v3.5.1）
 - [2026-12-26_library-cache-deploy](2026-12-26_library-cache-deploy.md)：审核中心与题库加载合入 main 并部署 v3.5.1
 - [2026-12-25_review-focus](2026-12-25_review-focus.md)：审核中心一次一项 v3.5.0
