@@ -1,128 +1,109 @@
-/** 图表模板。主要坐标轴使用 HTML，窄屏压缩绘图区时刻度文字仍保持字号。 */
+/**
+ * 数据复盘的图。横向用百分比、纵向用像素，不设 viewBox：任何宽度下线宽、圆点和字号都不变形，也不用量容器。
+ * 颜色由 data-tone 映射到 --chart-*；每根柱子可悬停看数值，读屏经 aria-label 读到完整序列。
+ */
 import { html, each } from '../../core/html.js';
-import { masteryTone } from './state.js';
-import { formatMastery } from '../../core/format.js';
+import { pct, ticks } from './state.js';
+import { STAGES } from './progress.js';
 
-const WIDTH = 600;
-const HEIGHT = 150;
 const r1 = value => Math.round(value * 10) / 10;
+const r2 = value => Math.round(value * 100) / 100;
+const AXIS = 24;
 
-export function smoothPath(points) {
-  if (!points.length) return '';
-  let path = `M ${points[0].x} ${points[0].y}`;
-  for (let i = 1; i < points.length; i += 1) {
-    const previous = points[i - 1];
-    const current = points[i];
-    const middle = r1((previous.x + current.x) / 2);
-    path += ` C ${middle} ${previous.y}, ${middle} ${current.y}, ${current.x} ${current.y}`;
-  }
-  return path;
-}
-
-function countTicks(maximum) {
-  const step = Math.max(1, Math.ceil(maximum / 4));
-  const last = Math.max(1, Math.ceil(maximum / step));
-  return Array.from({ length: last + 1 }, (_, i) => (last - i) * step);
-}
-
-function plot(variant, ticks, label, marks, dates) {
-  const native = variant === 'scatter';
-  const lines = ticks.map((_, i) => {
-    const ratio = i / (ticks.length - 1);
-    const y = native ? `${r1(ratio * 100)}%` : r1(ratio * HEIGHT);
-    return html`<line x1="0" x2="${native ? '100%' : WIDTH}" y1="${y}" y2="${y}" class="dat-svg__grid"/>`;
-  });
-  return html`<figure class="dat-chart dat-chart--${variant}">
-    <ol class="dat-chart__scale" aria-hidden="true">${ticks.map(tick => html`<li>${tick}</li>`)}</ol>
-    <svg${native ? '' : html` viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="none"`} class="dat-svg" role="img" aria-label="${label}">
-      ${lines}${marks}
-    </svg>
-    ${dates}
-  </figure>`;
-}
-
-/** 每日练习趋势使用次数刻度；每一天的实际数据可悬停读取。 */
-export function trendSvg(t) {
-  const ticks = countTicks(t.max);
-  const count = t.points.length;
-  const points = t.points.map((point, i) => ({ ...point, x: r1(4 + i * (WIDTH - 8) / (count - 1 || 1)),
-    y: r1(HEIGHT - point.value / ticks[0] * HEIGHT) }));
-  const line = smoothPath(points);
-  const area = points.length ? `${line} L ${points.at(-1).x} ${HEIGHT} L ${points[0].x} ${HEIGHT} Z` : '';
-  const pitch = (WIDTH - 8) / (count - 1 || 1);
-  const dates = points.filter((_, i) => i === 0 || i === count - 1 || i === Math.floor(count / 2));
-  return plot('trend', ticks, `每日练习趋势：合计 ${t.total} 次，单日最高 ${t.max} 次`, html`
-    <defs><linearGradient id="dat-trend-fill" x2="0%" y2="100%">
-      <stop class="dat-trend__fill-start" offset="0%"/><stop class="dat-trend__fill-end" offset="100%"/>
-    </linearGradient></defs>
-    <path d="${area}" fill="url(#dat-trend-fill)" class="dat-trend__area"/><path d="${line}" class="dat-trend__line"/>
-    ${each(points, point => point.date, (point, i) => {
-      const from = i === 0 ? 0 : r1(point.x - pitch / 2);
-      const to = i === count - 1 ? WIDTH : r1(point.x + pitch / 2);
-      return html`<g><title>${point.date}：${point.value} 次</title>
-        <rect x="${from}" y="0" width="${r1(to - from)}" height="${HEIGHT}" class="dat-svg__hit"/>
-        ${point.value === t.max || i === count - 1 ? html`<circle cx="${point.x}" cy="${point.y}" r="4"
-          class="${point.value === t.max ? 'dat-trend__peak' : 'dat-trend__dot'}"/>` : ''}
-      </g>`;
-    })}`, html`<ol class="dat-chart__dates" aria-hidden="true">${dates.map(point => html`<li>${point.date.slice(5).replace('-', '/')}</li>`)}</ol>`);
-}
-
-/** 科目雷达读取已练科目的平均掌握度。 */
-export function radarSvg(subjects) {
-  const w = 320, h = 228, cx = w / 2, cy = 111, r = 74;
-  const angle = i => -Math.PI / 2 + (Math.PI * 2 * i / subjects.length);
-  const point = (value, i) => ({ x: r1(cx + Math.cos(angle(i)) * r * value), y: r1(cy + Math.sin(angle(i)) * r * value) });
-  const ring = level => subjects.map((_, i) => { const p = point(level, i); return `${p.x},${p.y}`; }).join(' ');
-  const clamp = value => Math.max(0, Math.min(1, Number(value) || 0));
-  const dots = subjects.map((s, i) => ({ s, p: point(clamp(s.avg_mastery), i) }));
-  return html`<svg viewBox="0 0 ${w} ${h}" class="dat-svg dat-svg--radar" role="img" aria-label="各科平均掌握度">
-    ${[0.25, 0.5, 0.75, 1].map(level => html`<polygon points="${ring(level)}" class="dat-svg__grid"/>`)}
-    ${subjects.map((s, i) => {
-      const end = point(1, i), label = point(1.17, i);
-      const anchor = Math.abs(label.x - cx) < 8 ? 'middle' : label.x > cx ? 'start' : 'end';
-      const chars = [...s.subject];
-      const text = chars.length > 5 ? `${chars.slice(0, 5).join('')}…` : s.subject;
-      return html`<line x1="${cx}" y1="${cy}" x2="${end.x}" y2="${end.y}" class="dat-svg__grid"/>
-        <text x="${label.x}" y="${r1(label.y + 4)}" text-anchor="${anchor}" class="dat-svg__label"><title>${s.subject}</title>${text}</text>`;
-    })}
-    <polygon points="${dots.map(d => `${d.p.x},${d.p.y}`).join(' ')}" class="dat-radar__area"/>
-    ${dots.map(({ s, p }) => html`<circle cx="${p.x}" cy="${p.y}" r="4.5" class="dat-svg__dot" data-tone="${masteryTone(s.avg_mastery)}"><title>${s.subject} · ${formatMastery(s.avg_mastery)}</title></circle>`)}
-    <text x="${cx}" y="${h - 10}" text-anchor="middle">各科平均掌握度</text>
+/** 三态横条：width 是整条占容器的百分比；非零段保底可见，准确数字由旁边的文字给出。 */
+export function stackBar(counts, { width = 100, size = 'md' } = {}) {
+  const total = counts.reduce((sum, n) => sum + n, 0);
+  if (!total) return '';
+  const parts = counts.map((value, i) => ({ value, tone: STAGES[i].tone, label: STAGES[i].label })).filter(part => part.value);
+  const span = Math.max(1.2 * parts.length, width);
+  const floor = Math.min(1 / parts.length, 1 / span);
+  const raw = parts.map(part => Math.max(floor, part.value / total));
+  const sum = raw.reduce((a, b) => a + b, 0);
+  let x = 0;
+  const drawn = parts.map((part, i) => { const from = x; x += raw[i] / sum * 100; return { ...part, from, width: x - from }; });
+  return html`<svg class="dat-stack" data-size="${size}" width="${r2(span)}%" role="img" aria-label="${parts.map(part => `${part.label} ${part.value} 题`).join('，')}">
+    ${drawn.map(part => html`<rect x="${r2(part.from)}%" y="0" width="${r2(part.width)}%" height="100%" class="dat-mark" data-tone="${part.tone}"><title>${part.label} ${part.value} 题</title></rect>`)}
+    ${drawn.slice(1).map(part => html`<line x1="${r2(part.from)}%" x2="${r2(part.from)}%" y1="0" y2="100%" class="dat-gap"/>`)}
   </svg>`;
 }
 
-/** 难度 × 掌握度气泡。圆心对齐难度和掌握度档位中心。 */
-export function scatterSvg(bins, bands = 5) {
-  const band = b => `${Math.round(b * 100 / bands)}–${Math.round((b + 1) * 100 / bands)}%`;
-  const levels = Array.from({ length: bands + 1 }, (_, i) => `${Math.round((bands - i) * 100 / bands)}%`);
-  return plot('scatter', levels, '难度与掌握度分布', html`
-    ${each(bins, bin => bin.key, bin => html`<circle cx="${(bin.d - 0.5) * 10}%"
-      cy="${r1(100 - (bin.b + 0.5) * 100 / bands)}%"
-      r="${r1(Math.max(4, Math.min(18, Math.sqrt(bin.count) * 3.2)))}" class="dat-scatter__bubble" data-tone="${masteryTone(bin.avg)}">
-      <title>难度 ${bin.d} · 掌握度 ${band(bin.b)} · ${bin.count} 题（均 ${formatMastery(bin.avg)}）</title></circle>`)}`,
-  html`<ol class="dat-chart__columns" aria-label="难度">${Array.from({ length: 10 }, (_, i) => html`<li>${i + 1}</li>`)}</ol>`);
+const grid = (values, y, format = String) => values.map(value => html`<line x1="0" x2="100%" y1="${y(value)}" y2="${y(value)}" class="dat-grid-line"/>
+  <text x="-8" y="${r1(y(value) + 4)}" text-anchor="end" class="dat-axis">${format(value)}</text>`);
+
+/** 柱顶圆角、底边贴基线：矩形向下多画 4px，由内层 svg 裁掉。分段自高向低叠画，段间留 2px 空隙。 */
+function bar(parts, { center, width, y, base }) {
+  let total = 0;
+  const steps = parts.filter(([value]) => value > 0).map(([value, tone]) => { total += value; return { top: Math.min(y(total), base - 1.5), tone }; });
+  steps.reverse();
+  /* 相邻两段都够高才留空隙，否则空隙会盖掉只有一两题的薄段 */
+  const tall = i => (steps[i + 1]?.top ?? base) - steps[i].top >= 5;
+  return steps.map((step, i) => html`<rect x="${r2(center - width / 2)}%" width="${r2(width)}%" y="${r1(step.top)}" height="${r1(base - step.top + (i ? 0 : 4))}"${i ? '' : html` rx="4"`} class="dat-mark" data-tone="${step.tone}"/>${
+    i && tall(i) && tall(i - 1) ? html`<rect x="${r2(center - width / 2)}%" width="${r2(width)}%" y="${r1(step.top - 1)}" height="2" class="dat-gap-fill"/>` : ''}`);
 }
 
-/** 14 天负荷使用同一纵轴、不同颜色的并列柱。 */
-export function loadForecastSvg(days) {
-  if (!days?.length) return '';
-  const ticks = countTicks(Math.max(1, ...days.flatMap(day => [day.due, day.cap])));
-  const pitch = WIDTH / days.length;
-  const bar = pitch / 3;
-  function graph(value, x, kind) {
-    const height = r1(value / ticks[0] * HEIGHT);
-    return html`<rect class="dat-load__${kind}" x="${r1(x)}" y="${HEIGHT - height}" width="${r1(bar)}" height="${height}" rx="2"/>`;
-  }
-  return plot('forecast', ticks, '未来 14 天需复习题数和预计练习量',
-    each(days, day => day.date, (day, i) => {
-      const x = i * pitch;
-      return html`<g><title>${day.date}：需复习 ${day.due} 题，预计练 ${day.cap} 题</title>
-        ${graph(day.due, x + pitch / 6, 'due')}${graph(day.cap, x + pitch / 6 + bar, 'cap')}
-        <rect x="${r1(x)}" y="0" width="${r1(pitch)}" height="${HEIGHT}" class="dat-svg__hit"/>
-      </g>`;
-    }),
-    html`<ol class="dat-chart__columns" aria-hidden="true">${days.map((day, i) => {
-      const show = i === 0 || i === days.length - 1 || (i % 4 === 0 && i < days.length - 2);
-      return html`<li>${show ? day.date.slice(5).replace('-', '/') : ''}</li>`;
-    })}</ol>`);
+function chart({ label, height, marks, overlay = '' }) {
+  return html`<figure class="dat-chart"><svg class="dat-svg" width="100%" height="${height + AXIS}" role="img" aria-label="${label}">${marks}${overlay}</svg></figure>`;
+}
+const slots = count => ({ step: 100 / count, center: i => (i + 0.5) * 100 / count });
+const tick = (x, height, text, wide) => html`<text x="${r2(x)}%" y="${height + 18}" text-anchor="middle" class="dat-axis${wide ? ' dat-axis--wide' : ''}">${text}</text>`;
+const hit = (i, step, height) => html`<rect x="${r2(i * step)}%" y="0" width="${r2(step)}%" height="${height}" class="dat-hit"/>`;
+
+/** 分析页的柱图：rows = [{ key, label, parts: [[value, tone]…], title }]，只标最高的一根。 */
+export function columnChart(rows, { label, thin = false, showTick = () => true } = {}) {
+  const height = 116;
+  const totals = rows.map(row => row.parts.reduce((sum, [value]) => sum + value, 0));
+  const scale = ticks(Math.max(0, ...totals));
+  const y = value => r1(height * (1 - value / scale.at(-1)));
+  const { step, center } = slots(rows.length);
+  const width = step * (thin ? 0.4 : 0.62);
+  const peak = totals.indexOf(Math.max(...totals));
+  return chart({ height, label: `${label}：${rows.map(row => row.title).join('；')}`, marks: html`${grid(scale, y)}
+    <svg width="100%" height="${height}">${rows.map((row, i) => bar(row.parts, { center: center(i), width, y, base: height }))}</svg>
+    ${each(rows, row => row.key, (row, i) => html`<g><title>${row.title}</title>${hit(i, step, height)}
+      ${i === peak && totals[i] ? html`<text x="${r2(center(i))}%" y="${r1(y(totals[i]) - 5)}" text-anchor="middle" class="dat-value">${totals[i]}</text>` : ''}
+      ${showTick(i, rows.length) ? tick(center(i), height, row.label) : ''}</g>`)}` });
+}
+
+/** 每周正确率（上）与练习次数（下）共用横轴，不用双纵轴；底色标出近 4 周。没练习的周折线断开。 */
+export function weeklyChart(rows) {
+  const top = 70, from = 98, height = 210;
+  const { step, center } = slots(rows.length);
+  const rates = rows.map(row => row.accuracy).filter(value => value != null);
+  const low = Math.min(1, ...rates) < 0.4 ? 0 : 0.4;
+  const rateY = value => r1(top * (1 - (value - low) / (1 - low)));
+  const scale = ticks(Math.max(0, ...rows.map(row => row.reviews)), 2);
+  const y = value => r1(from + (height - from) * (1 - value / scale.at(-1)));
+  const last = rows.length - 1;
+  const least = rates.length > 1 ? rows.findLastIndex(row => row.accuracy === Math.min(...rates)) : -1;
+  const peak = rows.findIndex(row => row.reviews === Math.max(...rows.map(item => item.reviews)));
+  const label = `每周练习：${rows.map(row => `${row.label} 起 ${row.reviews} 次${row.accuracy == null ? '' : `，正确率 ${pct(row.accuracy)}`}`).join('；')}`;
+  return chart({ height, label, marks: html`
+    <rect x="${r2((rows.length - 4) * step)}%" y="-14" width="${r2(4 * step)}%" height="${height + 14}" rx="6" class="dat-band"/>
+    ${grid([low, (1 + low) / 2, 1], rateY, pct)}${grid(scale, y)}
+    ${rows.slice(1).map((row, i) => (row.accuracy == null || rows[i].accuracy == null ? '' : html`<line x1="${r2(center(i))}%" y1="${rateY(rows[i].accuracy)}" x2="${r2(center(i + 1))}%" y2="${rateY(row.accuracy)}" class="dat-line"/>`))}
+    <svg width="100%" height="${height}">${rows.map((row, i) => bar([[row.reviews, 'bar']], { center: center(i), width: step * 0.58, y, base: height }))}</svg>
+    ${each(rows, row => row.key, (row, i) => html`<g><title>${row.label} 起的一周：练习 ${row.reviews} 次${row.accuracy == null ? '' : `，正确率 ${pct(row.accuracy)}`}</title>${hit(i, step, height)}
+      ${row.accuracy == null ? '' : html`<circle cx="${r2(center(i))}%" cy="${rateY(row.accuracy)}" r="4.5" class="dat-dot"/>`}
+      ${row.accuracy != null && (i === last || i === least) ? html`<text x="${r2(center(i))}%" y="${r1(rateY(row.accuracy) + (i === least && i !== last ? 19 : -10))}" text-anchor="middle" class="dat-value">${pct(row.accuracy)}</text>` : ''}
+      ${row.reviews && (i === last || i === peak) ? html`<text x="${r2(center(i))}%" y="${r1(y(row.reviews) - 5)}" text-anchor="middle" class="dat-value">${row.reviews}</text>` : ''}
+      ${tick(center(i), height, row.label, (last - i) % 3 !== 0)}</g>`)}` });
+}
+
+/** 未来 14 天到期：柱是到期题数（今天含逾期），虚线是每天预计练习量。 */
+export function dueChart(days) {
+  const height = 210;
+  const { step, center } = slots(days.length);
+  const scale = ticks(Math.max(0, ...days.flatMap(day => [day.due, day.cap])));
+  const y = value => r1(height * (1 - value / scale.at(-1)));
+  const runs = [];
+  days.forEach((day, i) => { const run = runs.at(-1); if (run && run.cap === day.cap) run.to = i + 1; else runs.push({ cap: day.cap, from: i, to: i + 1 }); });
+  const cap = value => Math.round(value * 10) / 10;
+  const nameY = Math.min(...days.slice(-5).map(day => Math.min(y(day.cap), y(day.due)))) - 7;
+  return chart({ height, label: `未来 ${days.length} 天到期：${days.map(day => `${day.label} ${day.due} 题，预计能练 ${cap(day.cap)} 题`).join('；')}`, marks: html`${grid(scale, y)}
+    <svg width="100%" height="${height}">${days.map((day, i) => bar([[day.due, 'bar']], { center: center(i), width: step * 0.6, y, base: height }))}</svg>
+    ${runs.map((run, i) => html`<line x1="${r2(run.from * step)}%" x2="${r2(run.to * step)}%" y1="${y(run.cap)}" y2="${y(run.cap)}" class="dat-cap"/>${
+      i ? html`<line x1="${r2(run.from * step)}%" x2="${r2(run.from * step)}%" y1="${y(runs[i - 1].cap)}" y2="${y(run.cap)}" class="dat-cap"/>` : ''}`)}
+    <text x="100%" y="${r1(nameY)}" text-anchor="end" class="dat-axis dat-axis--name">预计练习量</text>
+    ${each(days, day => day.key, (day, i) => html`<g><title>${day.key}：${i ? '' : '含逾期共 '}${day.due} 题到期，预计能练 ${cap(day.cap)} 题</title>${hit(i, step, height)}
+      ${i % 2 ? '' : tick(center(i), height, day.label, i % 4 !== 0)}</g>`)}` });
 }

@@ -1,223 +1,130 @@
-/** 数据复盘视图。四个分区共用同一分析快照，明细筛选由页面控制器管理。 */
+/** 数据复盘视图：总览 / 分析 / 题目三个分区共用同一份分析快照。 */
 import { html, each } from '../../core/html.js';
 import { button } from '../../ui/button.js';
 import { icon } from '../../ui/icon.js';
-import { progress } from '../../ui/progress.js';
-import { table } from '../../ui/table.js';
 import { tabs } from '../../ui/tabs.js';
 import { empty } from '../../ui/empty.js';
+import { segmented } from '../../ui/segmented.js';
 import { status } from '../../ui/status.js';
 import { skeleton } from '../../ui/skeleton.js';
 import { labelChip } from '../../domain/labels/index.js';
-import { pct, accTone, masteryTone } from './state.js';
-import { formatMastery } from '../../core/format.js';
-import { masteryOf } from '../../domain/items.js';
-import { trendSvg, radarSvg, scatterSvg, loadForecastSvg } from './charts.js';
+import { pct, ratio } from './state.js';
+import { STAGES } from './progress.js';
+import { stackBar, columnChart, weeklyChart, dueChart } from './charts.js';
 import { questionsView } from './questions-view.js';
 
 const SECTIONS = [
   { id: 'overview', label: '总览' },
-  { id: 'mastery', label: '掌握分析' },
-  { id: 'practice', label: '练习表现' },
-  { id: 'questions', label: '题目明细' },
+  { id: 'analysis', label: '分析' },
+  { id: 'questions', label: '题目' },
 ].map(section => ({ ...section, panel: `dat-section-${section.id}` }));
 
-const PRIMARY_METRICS = [
-  ['mastery', 'target'],
-  ['accuracy', 'check'],
-  ['coverage', 'grid'],
-  ['killed', 'bookmark'],
-];
-
-const tone = (value, text = pct(value)) => html`<span class="dat-tone" data-tone="${accTone(value)}">${text}</span>`;
-const mastery = (value, newLabel = '—') => html`<span class="dat-tone" data-tone="${masteryTone(value)}">${formatMastery(value, { newLabel })}</span>`;
 const none = (title, hint) => empty({ icon: 'chart', title, hint, compact: true });
+const key = (tone, text) => html`<span class="dat-key" data-tone="${tone}">${text}</span>`;
+const stageKeys = () => html`<span class="dat-keys">${STAGES.map(row => key(row.tone, row.label))}</span>`;
 
-function card(key, title, body, { sub } = {}) {
-  return html`<section class="dat-card" data-key="${key}" aria-labelledby="dat-${key}-t">
-    <header class="dat-card__head"><h2 class="dat-card__title" id="dat-${key}-t">${title}</h2>${sub ? html`<span class="dat-card__sub">${sub}</span>` : ''}</header>
+function card(id, title, body, side = '') {
+  return html`<section class="dat-card" data-key="${id}" aria-labelledby="dat-${id}-t">
+    <header class="dat-card__head"><h2 class="dat-card__title" id="dat-${id}-t">${title}</h2>${side ? html`<div class="dat-card__side">${side}</div>` : ''}</header>
     ${body}
   </section>`;
 }
 
-function barList(rows, noun = '题', { absolute = false } = {}) {
-  if (!rows.length || (!absolute && rows.every(row => !row.value))) {
-    return none('还没有数据', `有${noun}之后这里按档位列出分布。`);
-  }
-  return html`<ul class="dat-bars">${each(rows, row => row.key, row => html`<li class="dat-bar">
-    <span class="dat-bar__label">${row.label}</span>
-    ${progress({ value: absolute ? row.value : row.pct, max: 100, label: `${row.label} ${row.display}`, tone: row.tone, size: 'sm' })}
-    <span class="dat-bar__val">${row.display}</span>
-  </li>`)}</ul>`;
-}
-
-function head(s) {
-  const meta = s.phase === 'error' && s.analytics
-    ? status({ tone: 'danger', text: `刷新失败：${s.error}` })
-    : s.exportError ? status({ tone: 'danger', text: `导出失败：${s.exportError}` })
-      : s.analytics ? html`${icon('clock')}全题库 · 数据截至 ${s.analytics.generated_at || '—'}` : '';
-  return html`<header class="dat-head" data-key="head">
-    <div class="dat-head__meta" id="data-status" role="status">${meta}</div>
-    <div class="dat-head__acts">
-      ${button({ label: '刷新', icon: 'refresh', action: 'data.refresh', loading: s.phase === 'loading' && !!s.analytics })}
-      ${button({ label: '导出复盘报告', icon: 'download', variant: 'primary', action: 'data.export', loading: s.exporting,
-        title: '下载含统计、原始历史与 JSON 的 Markdown 报告' })}
+function bar(s) {
+  const failed = s.phase === 'error' ? `刷新失败：${s.error}` : s.exportError ? `导出失败：${s.exportError}` : '';
+  const at = String(s.analytics?.generated_at || '');
+  return html`<div class="dat-bar" data-key="bar">
+    ${tabs({ label: '数据复盘分区', items: SECTIONS, value: s.section, idPrefix: 'dat-tab' })}
+    <div class="dat-status" id="data-status" role="status"${failed ? html` data-failed="1"` : html` title="数据截至 ${at || '—'}"`}>${failed ? status({ tone: 'danger', text: failed }) : at ? `${at.slice(11, 16)} 更新` : ''}</div>
+    <div class="dat-bar__acts">
+      ${button({ label: '刷新', icon: 'refresh', iconOnly: true, variant: 'ghost', action: 'data.refresh', loading: s.phase === 'loading' && !!s.analytics })}
+      ${button({ label: '导出报告', icon: 'download', action: 'data.export', loading: s.exporting, title: '导出报告：含统计、原始历史与 JSON 的 Markdown' })}
     </div>
-  </header>`;
-}
-
-function metric(row, symbol) {
-  return html`<div class="dat-kpi" data-key="${row.key}"><dt>${row.label}${symbol ? icon(symbol) : ''}</dt>
-    <dd><span class="dat-kpi__value">${row.value}</span>${row.key === 'killed' ? html`<small>题</small>` : ''}</dd>
-    ${row.hint ? html`<dd class="dat-kpi__hint">${row.hint}</dd>` : ''}
   </div>`;
 }
 
-function primaryMetrics(rows, overview) {
-  const metrics = new Map(rows.map(row => [row.key, row]));
-  const hints = {
-    mastery: `已练样本 ${overview.mastery_sample_count ?? 0} 题`,
-    accuracy: `答对 ${overview.total_correct ?? 0} / ${overview.total_reviews ?? 0} 次`,
-  };
-  return html`<dl class="dat-kpis" data-key="kpis" aria-label="关键指标">
-    ${PRIMARY_METRICS.map(([key, symbol]) => {
-      const row = metrics.get(key);
-      return metric({ ...row, hint: hints[key] || row.hint }, symbol);
-    })}
-  </dl>`;
-}
+/** 下钻到题目页对应筛选；没有题时只写数字，不给空入口。 */
+const link = (arg, text, count) => (count ? html`<button type="button" class="dat-link" data-action="data.list" data-arg="${arg}">${text}</button>`
+  : html`<span class="dat-note">${text}</span>`);
+const figure = (value, label, before = '') => html`<div><dt>${label}</dt><dd>${value}${before ? html` <small>${before}</small>` : ''}</dd></div>`;
 
-function supportMetrics(rows) {
-  const primary = new Set(PRIMARY_METRICS.map(([key]) => key));
-  return card('summary', '题库与练习统计', html`<dl class="dat-metrics-secondary">
-    ${rows.filter(row => !primary.has(row.key)).map(row => metric(row))}
-  </dl>`);
-}
-
-function minis(rows) {
-  return html`<dl class="dat-mini">${rows.map(([label, value]) => html`<div><dt>${label}</dt><dd>${value}</dd></div>`)}</dl>`;
+function library(env) {
+  const { counts, total, a, tally } = env;
+  if (!total) return card('library', '题库进度', none('题库里还没有题目', '录入题目后，这里按击杀、未掌握和没练过显示进度。'));
+  const days = a.review_alert?.plan?.backlog?.new_days;
+  const notes = [
+    link('revived', `复燃待复核 ${tally.revived}`, tally.revived),
+    link('trouble', `反复答错 ${tally.trouble}`, tally.trouble),
+    !counts[2] ? '' : html`<span class="dat-note">${days == null ? '按现在的录入速度练不完' : `按现在的节奏约 ${Math.ceil(days)} 天练完`}</span>`,
+  ];
+  const suspended = a.overview?.suspended_count;
+  return card('library', '题库进度', html`${stackBar(counts, { size: 'lg' })}
+    <dl class="dat-parts">${STAGES.map((row, i) => html`<div class="dat-part" data-part="${row.tone}"><dt>${key(row.tone, row.label)}</dt>
+      <dd class="dat-part__value"><b>${counts[i]}</b><span>${pct(ratio(counts[i], total))}</span></dd><dd>${notes[i]}</dd></div>`)}</dl>`,
+  `共 ${total} 题${suspended ? `，另有停用 ${suspended} 题` : ''}`);
 }
 
 function overview(env) {
-  const { a, kpis, trend, alerts, progress } = env;
-  const days = a.forecast?.days || [];
-  const shortfall = days.filter(day => day.due > day.cap);
-  const crowdedDates = shortfall.slice(0, 2).map(day => day.date.slice(5).replace('-', '/')).join('、');
-  return html`${primaryMetrics(kpis, a.overview || {})}
-  <div class="dat-grid dat-grid--split">
-    ${card('trend', '每日练习趋势', trend.total
-      ? html`${minis([['期间合计', trend.total], ['最近一天', trend.last], ['单日最高', trend.max]])}${trendSvg(trend)}`
-      : none('近 30 天暂无练习', '有练习反馈后可查看每日次数。'), { sub: '近 30 天' })}
-    ${card('alerts', '复习预警', html`<dl class="dat-alerts">${each(alerts.rows, row => row.key, row => html`
-      <div class="dat-alert"><dt>${row.label}</dt><dd class="dat-alert__value dat-tone" data-tone="${row.tone}">${row.value}<small>题</small></dd>
-        <dd class="dat-card__sub">${row.value ? row.detail || '近期连续答错' : '暂无'}</dd>
-      </div>`)}</dl>
-      ${alerts.warnings.length ? html`<ul class="dat-alert-notes">${alerts.warnings.map(warning => html`<li>${warning.text}</li>`)}</ul>` : ''}
-      ${progress.revived ? html`<button type="button" class="dat-revived" data-action="data.revived">
-        <span>复燃待复核 <b>${progress.revived} 题</b></span>${icon('arrow-right')}
-      </button>` : ''}`)}
-    ${card('forecast', '未来 14 天复习负荷', days.length ? html`
-      ${loadForecastSvg(days)}
-      ${shortfall.length ? html`<p class="dat-card__sub">${crowdedDates}${shortfall.length > 2 ? `等 ${shortfall.length} 天` : ''}
-        的到期题数高于预计练习量。</p>` : ''}`
-      : none('暂无负荷预测', '录入或完成练习后可查看未来题量。'),
-    { sub: days.length ? html`<span class="dat-legend dat-load__legend"><span>需复习</span><span>预计练习量</span></span>` : '' })}
-    ${card('cycles', '击杀成绩与复核', html`
-      ${minis([['休眠中', progress.dormant], ['复燃待复核', progress.revived], ['累计击杀次数', progress.killCount], ['曾击杀题数', progress.everKilled]])}
-      ${barList(progress.stages)}
-      <p class="dat-card__sub">复核档位按当前已击杀题统计。累计成绩包含后来回到待攻克的题目。</p>`)}
-  </div>
-  ${supportMetrics(kpis)}`;
-}
-
-const uidCell = row => html`<span class="dat-uid">${row.uid}</span>`;
-const actions = row => html`<span class="dat-acts">${button({ label: '查看', size: 'sm', action: 'data.view', arg: row.uid })}</span>`;
-
-function masteryAnalysis(env) {
-  const a = env.a;
-  const b = env.bars;
-  const subjects = env.subjects;
-  return html`
-    ${card('subjects', '科目对比', html`<div class="dat-subjects${subjects.length >= 3 ? ' dat-subjects--chart' : ''}">${subjects.length >= 3 ? radarSvg(subjects) : html`<p class="dat-card__sub">科目少于 3 个，不画雷达图。</p>`}${table({ rowKey: 'subject', stack: true, empty: '暂无数据', rows: a.subjects || [], columns: [
-    { key: 'subject', label: '科目', render: r => html`<b>${r.subject}</b>` }, { key: 'total', label: '题数', num: true }, { key: 'killed', label: '击杀', num: true },
-    { key: 'attacking', label: '待攻克', num: true }, { key: 'leech', label: '顽固', num: true, render: r => (r.leech ? html`<span class="dat-tone" data-tone="danger">${r.leech}</span>` : '0') },
-    { key: 'avg_mastery', label: '平均掌握度', num: true, render: r => mastery(r.avg_mastery) },
-    { key: 'accuracy', label: '正确率', num: true, render: r => tone(r.accuracy) }] })}</div>`, { sub: '按平均掌握度从低到高' })}
-    ${card('categories', '分类薄弱项', table({ rowKey: 'key', stack: true, empty: '暂无数据', rows: (a.categories || []).slice(0, 15).map(c => ({ ...c, key: `${c.subject}/${c.category}` })), columns: [
-    { key: 'category', label: '分类' }, { key: 'subject', label: '科目' }, { key: 'total', label: '题数', num: true },
-    { key: 'avg_mastery', label: '平均掌握度', num: true, render: r => mastery(r.avg_mastery) }, { key: 'reviews', label: '复习', num: true },
-    { key: 'accuracy', label: '正确率', num: true, render: r => tone(r.accuracy) }, { key: 'leech', label: '顽固', num: true, render: r => String(r.leech || 0) }] }), { sub: '掌握度最低的 15 个分类' })}
-    <div class="dat-grid dat-grid--split">
-      ${card('scatter', '难度与掌握度', env.scatter.length
-    ? html`${scatterSvg(env.scatter)}<p class="dat-legend"><span data-tone="danger">低</span><span data-tone="warning">中</span><span data-tone="success">高</span><span>圆越大题目越多，颜色是该格的平均掌握度；新题不计入</span></p>`
-    : none('还没有已练题目', '完成练习后，这里按难度和掌握度把题目聚成气泡。'))}
-      ${card('mastery', '掌握度分布', barList(b.mastery))}
-    </div>
-    <div class="dat-grid dat-grid--pair">
-      ${card('stability', '稳定度分布', barList(b.stability))}
-      ${card('difficulty', '难度分布', barList(b.difficulty))}
-    </div>`;
-}
-
-function timeOfDay(hours) {
-  return html`<div class="dat-heat" role="img" aria-label="按小时的复习次数">
-    ${[0, 12].map(start => html`<div>
-      <ol class="dat-heat__grid">${each(hours.slice(start, start + 12), hour => hour.label, hour => html`
-        <li class="dat-heat__cell" data-level="${hour.level}" title="${hour.label}:00 · ${hour.count} 次"></li>`)}</ol>
-      <div class="dat-heat__axis" aria-hidden="true">${[start, start + 6, start + 11].map(hour => html`<span>${hours[hour].label}:00</span>`)}</div>
-    </div>`)}
+  const { a, weeks, recent, days, tally } = env;
+  const before = recent.before.reviews ? recent.before : null;
+  const clear = a.review_alert?.plan?.backlog?.old_days;
+  const overdue = Number(a.forecast?.overdue) || 0;
+  return html`${library(env)}
+  <div class="dat-grid dat-grid--2">
+    ${card('weekly', '每周练习', weeks.some(week => week.reviews) ? html`<dl class="dat-figures">
+        ${figure(pct(recent.now.accuracy), '近 4 周正确率', before && `前 4 周 ${pct(before.accuracy)}`)}
+        ${figure(`${recent.now.reviews} 次`, '近 4 周练习（含本周）', before && `前 4 周 ${before.reviews} 次`)}
+      </dl>${weeklyChart(weeks)}` : none('近 12 周没有练习', '提交练习反馈后，这里按周显示次数和正确率。'), '上：正确率　下：练习次数')}
+    ${card('due', '未来 14 天到期', days.length ? html`<dl class="dat-figures">
+        ${figure(`${tally.due} 题`, overdue ? `今天该复习，其中 ${overdue} 题已逾期` : '今天该复习')}
+        ${tally.due ? figure(clear == null ? '练不完' : `${Math.ceil(clear)} 天`, clear == null ? '到期比练得快' : '预计清完') : ''}
+      </dl>${dueChart(days)}` : none('暂无到期预测', '完成练习后可查看未来题量。'),
+    tally.due ? link('due', `查看这 ${tally.due} 题`, tally.due) : '')}
   </div>`;
 }
 
-function practice(env) {
-  const a = env.a;
-  const b = env.bars;
-  return html`
-    <div class="dat-grid dat-grid--split">
-      ${card('weekly', '按周正确率', table({ rowKey: 'week', stack: true, empty: '暂无数据', rows: a.accuracy?.weekly || [], columns: [
-    { key: 'week', label: '周' }, { key: 'reviews', label: '复习', num: true }, { key: 'correct', label: '答对', num: true },
-    { key: 'accuracy', label: '正确率', num: true, render: r => tone(r.accuracy) }] }), { sub: '近 12 周' })}
-      ${card('score', '各主观分正确率', barList(b.score, '反馈', { absolute: true }), { sub: '括号内为反馈次数' })}
-    </div>
-    <div class="dat-grid dat-grid--pair">
-      ${card('weekday', '按星期复习量', barList(b.weekday, '练习'))}
-      ${card('hour', '按时段复习量', timeOfDay(env.hours), { sub: '每格一小时，颜色越深复习越多' })}
-    </div>
-    <div class="dat-grid dat-grid--split">
-      ${card('label-acc', '按标记正确率与平均分', table({ rowKey: 'label', stack: true, empty: '还没有带标记的反馈', rows: a.accuracy?.by_label || [], columns: [
-    { key: 'label', label: '标记', render: r => labelChip(r.label) }, { key: 'questions', label: '题数', num: true }, { key: 'reviews', label: '复习', num: true },
-    { key: 'correct', label: '答对', num: true }, { key: 'accuracy', label: '正确率', num: true, render: r => tone(r.accuracy) },
-    { key: 'avg_score', label: '平均分', num: true, render: r => (r.avg_score == null ? '—' : String(r.avg_score)) }] }))}
-      ${card('labels', '标记分布', env.labels.length
-    ? html`<ul class="dat-bars dat-bars--labels">${each(env.labels, r => r.name, r => html`<li class="dat-bar">${labelChip(r.name)}${progress({ value: r.pct, max: 100, label: `${r.name} ${r.count} 题`, size: 'sm' })}<span class="dat-bar__val">${r.count}</span></li>`)}</ul>`
-    : none('还没有用户标记', '在题目上打标记后，这里按题数排出来。'))}
-    </div>`;
+function groupRow(row, max, name, { tag = 'div', sub = false, attrs = '' } = {}) {
+  const cells = html`<span class="dat-row__name">${name}</span>
+    <span class="dat-row__bar">${stackBar(row.counts, { width: row.total / max * 100, size: sub ? 'sm' : 'md' })}</span>
+    <span class="dat-row__n"><span class="dat-hide">题数 </span>${row.total}</span><span class="dat-row__n"${row.counts[1] ? '' : html` data-zero="1"`}><span class="dat-hide">未掌握 </span>${row.counts[1]}</span>
+    <span class="dat-row__n"><span class="dat-hide">正确率 </span>${pct(row.accuracy)}</span>`;
+  return tag === 'button' ? html`<button type="button" class="dat-row"${attrs}>${cells}</button>` : html`<div class="dat-row${sub ? ' dat-row--sub' : ''}">${cells}</div>`;
 }
 
-function questions(env) {
-  const a = env.a;
-  return html`
-    ${card('question-status', '题目状态明细', questionsView(env.s, env.questions), { sub: '复燃待复核优先' })}
-    ${card('leeches', '顽固题', table({ rowKey: 'uid', stack: true, empty: '没有顽固题：最近没有连续答错的题', rows: a.weak_spots?.leeches || [], columns: [
-    { key: 'uid', label: 'UID', render: uidCell }, { key: 'subject', label: '科目' }, { key: 'category', label: '分类' },
-    { key: 'wrong_streak', label: '连错', num: true, render: r => html`<span class="dat-tone" data-tone="danger">${r.wrong_streak}</span>` },
-    { key: 'mastery', label: '掌握度', num: true, render: r => mastery(masteryOf(r)) }, { key: 'attempts', label: '复习', num: true },
-    { key: 'act', label: '操作', render: actions }] }), { sub: '最近连续答错' })}
-    ${card('struggling', '屡练不熟', table({ rowKey: 'uid', stack: true, empty: '没有屡练不熟的题', rows: a.weak_spots?.struggling || [], columns: [
-    { key: 'uid', label: 'UID', render: uidCell }, { key: 'subject', label: '科目' }, { key: 'category', label: '分类' },
-    { key: 'mastery', label: '掌握度', num: true, render: r => mastery(masteryOf(r)) }, { key: 'attempts', label: '复习', num: true },
-    { key: 'fail_count', label: '答错', num: true, render: r => (r.fail_count ? html`<span class="dat-tone" data-tone="danger">${r.fail_count}</span>` : '0') },
-    { key: 'act', label: '操作', render: actions }] }), { sub: '复习 ≥3 次且掌握度 <40%' })}`;
+function groups(env) {
+  const { s, subjects, labels } = env;
+  const byLabel = s.group === 'label';
+  const rows = byLabel ? labels : subjects;
+  const max = Math.max(1, ...rows.map(row => row.total));
+  const open = s.open ?? subjects[0]?.name;
+  const list = rows.length ? html`<div><div class="dat-row dat-row--head" aria-hidden="true"><span>${byLabel ? '标记' : '科目'}</span><span class="dat-row__bar"></span><span class="dat-row__n">题数</span><span class="dat-row__n">未掌握</span><span class="dat-row__n">正确率</span></div>
+    <ul class="dat-rows">${each(rows, row => row.name, row => {
+      if (byLabel) return html`<li data-key="${row.name}">${groupRow(row, max, labelChip(row.name))}</li>`;
+      const on = row.name === open;
+      return html`<li data-key="${row.name}">${groupRow(row, max, html`${icon(on ? 'chevron-down' : 'chevron-right')}${row.name}`, { tag: 'button',
+        attrs: html` data-action="data.toggle" data-arg="${row.name}" aria-expanded="${on ? 'true' : 'false'}"` })}
+        ${on ? html`<ul class="dat-subrows">${each(row.categories, c => c.name, c => html`<li data-key="${c.name}">${groupRow(c, max, c.name, { sub: true })}</li>`)}</ul>` : ''}</li>`;
+    })}</ul></div>` : byLabel ? none('还没有用户标记', '在题目上打标记后，这里按标记对比。') : none('题库里还没有题目', '录入题目后，这里按科目和分类对比。');
+  return card('groups', byLabel ? '标记' : '科目与分类', list, html`${stageKeys()}${segmented({ name: 'dat-group', label: '对比方式', size: 'sm', value: s.group,
+    options: [{ value: 'subject', label: '科目' }, { value: 'label', label: '标记' }] })}`);
 }
 
-const panes = { overview, mastery: masteryAnalysis, practice, questions };
-
-function analysisViews(env) {
-  const active = env.s.section;
-  return html`<div class="dat-tabs" data-key="tabs">${tabs({ label: '数据复盘分区', items: SECTIONS, value: active, idPrefix: 'dat-tab' })}</div>
-    ${each(SECTIONS, section => section.id, section => html`<div class="dat-pane" role="tabpanel" id="${section.panel}"
-      aria-labelledby="dat-tab-${section.id}" tabindex="0"${active === section.id ? '' : html` hidden`}>${panes[section.id](env)}</div>`)}`;
+function analysis(env) {
+  const { a, dist, killCount } = env;
+  const ov = a.overview || {};
+  const plot = (rows, options, title = '还没有练习记录') => (rows.some(row => row.parts.some(([value]) => value)) ? columnChart(rows, options) : none(title));
+  return html`${groups(env)}
+  <div class="dat-grid dat-grid--3">
+    ${card('difficulty', '难度', plot(dist.difficulty, { label: '难度分布' }, '还没有题目'), stageKeys())}
+    ${card('stability', '记忆稳定度', plot(dist.stability, { label: '记忆稳定度分布', thin: true }), '天')}
+    ${card('stages', '复核档位', plot(dist.stages, { label: '已击杀题的复核档位', thin: true }, '还没有击杀的题'), killCount ? `累计击杀 ${killCount} 次` : '')}
+    ${card('score', '自评分', plot(dist.score, { label: '自评分与对错' }), html`<span class="dat-keys">${key('bar', '对')}${key('soft', '错')}</span>`)}
+    ${card('weekday', '星期', plot(dist.weekday, { label: '按星期的练习次数', thin: true }), ov.active_days ? `练过 ${ov.active_days} 天，最长连续 ${ov.longest_streak} 天` : '')}
+    ${card('hour', '时段', plot(dist.hour, { label: '按小时的练习次数', showTick: i => i % 6 === 0 || i === 23 }), '点')}
+  </div>`;
 }
+
+const panes = { overview, analysis, questions: env => questionsView(env.s, env.questions, env.today) };
 
 export function view(env) {
   const s = env.s;
@@ -227,7 +134,8 @@ export function view(env) {
   } else if (!s.analytics) {
     body = html`<div class="dat-state" data-key="state">${s.phase === 'loading' ? skeleton({ lines: 6 }) : ''}</div>`;
   } else {
-    body = analysisViews(env);
+    body = html`${bar(s)}${each(SECTIONS, section => section.id, section => html`<div class="dat-pane" role="tabpanel" id="${section.panel}"
+      aria-labelledby="dat-tab-${section.id}" tabindex="0"${s.section === section.id ? '' : html` hidden`}>${panes[section.id](env)}</div>`)}`;
   }
-  return html`<div class="dat" data-key="dat"${s.analytics ? html` data-dat-ready="1"` : ''}>${head(s)}${body}</div>`;
+  return html`<div class="dat" data-key="dat"${s.analytics ? html` data-dat-ready="1"` : ''}>${body}</div>`;
 }

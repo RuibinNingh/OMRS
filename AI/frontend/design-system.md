@@ -100,10 +100,10 @@ UI扫描使用`Path.read_text()`读取源码和AGENTS映射，读取后立即关
 
 ## 6. 对比度（`tests/check_contrast.py`）
 
-脚本解析 `tokens.css` 的浅色与深色两套值，按 WCAG 2.x 计算 37 组 × 2 主题。
+脚本解析 `tokens.css` 的浅色与深色两套值，按 WCAG 2.x 计算全部组合 × 2 主题（组合清单见脚本的 PAIRS）。
 
 - **4.5:1**：文字类组合，包括 `--fg-1/2/3` 在 `surface-0/1` 上、`--fg-1/2` 在 `surface-2` 上、四个状态色在 `surface-0/1` 上、各 `-fg` 在自己的 `-soft` 上、`--on-accent` 在 `--accent` 上。
-- **3:1**：`--fg-3` 在 `surface-2` 上、焦点环、问题图谱节点在 `prb-canvas` 上。
+- **3:1**：`--fg-3` 在 `surface-2` 上、焦点环、问题图谱节点在 `prb-canvas` 上、数据复盘的 `chart-mastered` / `chart-weak` 在 `surface-1` 上。
 - 半透明底色先合成在 `surface-1` 上再计算。
 
 修改任何颜色 token 后必须通过。
@@ -138,7 +138,7 @@ KaTeX固定版本的来源、62项哈希与完整MIT见assets/vendor/katex/manif
 
 即时练习使用现有surface、text、ctl与间距token。大于1160px为题卡加300px队列；其余宽度使用共享抽屉。手机收起筛选、压缩工具栏，正文优先，底部操作吸附并保留安全区域。题答左右对照沿用qview的680px容器查询，专注切换不修改全站样式。更多菜单、标记和选板均复用既有组件，不增加主题色。
 
-数据复盘负荷柱由 `--chart-load-due` 和 `--chart-load-cap` 区分需复习与预计练习量。
+数据复盘的题目三态用 `--chart-mastered`（已击杀）、`--chart-weak`（练过未掌握）、`--chart-idle`（没练过）。前两色在红绿色弱下仍能分开，不用 success / warning 代替；相邻段另留空隙，数字都有文字。单一数量的柱用 `--info`，自评分里答错的部分用 `--chart-soft`。
 
 仪表盘继续复用现有字号、控件与语义token：日期为有数字和可访问名称的原生按钮，焦点环与选中描边独立于热力颜色；窄屏保证40px目标。分类使用原生progress与文字数值，未来负荷使用同轴SVG并列柱、明确图例和日期详情。建议与日期清单复用共享抽屉，不加新调色板或行内样式；最近成果summary支持键盘及浅深主题。
 

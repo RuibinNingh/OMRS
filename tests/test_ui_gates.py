@@ -109,7 +109,7 @@ class ContrastTest(unittest.TestCase):
       --accent:#000;--accent-hover:#222;--accent-soft:rgba(0,0,0,.05);--on-accent:#fff;--danger:#c00;--success:#060;--warning:#850;--info:#00c;
       --danger-fg:#900;--danger-soft:rgba(200,0,0,0.1);--success-fg:#050;--success-soft:rgba(0,100,0,.1);
       --warning-fg:#640;--warning-soft:rgba(130,80,0,.1);--info-fg:#009;--info-soft:rgba(0,0,200,.1);--focus-ring:var(--info);
-      --surface-sunken:var(--surface-0);--prb-canvas:var(--surface-0);--prb-focus:var(--fg-1);--prb-question:var(--fg-1);--prb-shared:var(--fg-1);--prb-problem:var(--fg-1)}
+      --surface-sunken:var(--surface-0);--prb-canvas:var(--surface-0);--prb-focus:var(--fg-1);--prb-question:var(--fg-1);--prb-shared:var(--fg-1);--prb-problem:var(--fg-1);--chart-mastered:var(--fg-1);--chart-weak:var(--fg-1)}
       [data-theme="dark"]{--surface-0:#000;--surface-1:#111;--surface-2:#222;--fg-1:#fff;--fg-2:#ccc;--fg-3:#aaa;
       --accent:#eee;--accent-hover:#ddd;--on-accent:#000;--danger:#f99;--success:#9f9;--warning:#fc6;--info:#9cf;--danger-fg:#fbb;
       --success-fg:#bfb;--warning-fg:#fd9;--info-fg:#bdf}"""

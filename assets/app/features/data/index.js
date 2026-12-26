@@ -3,7 +3,8 @@
  * - 契约：page = { id: 'data', title, mount(root, ctx) → unmount, actions }；动作命名空间 'data'。
  * - 数据：/api/analytics 每次进入页面、点「刷新」、以及统计快照变化（store.data，写操作之后）时重拉；
  *   所有图表与明细共用 analytics 响应。首次加载超过 300ms 才出骨架；失败时显示原因与「重试」，已有数据时保留旧数据只在顶部报错。
- * - 导出：GET /api/export-review 存成文件（core/download）。顽固题与屡练不熟的「查看」经 domain。
+ * - 导出：GET /api/export-review 存成文件（core/download）。
+ * - 总览里的数字经 data.list 下钻到题目分区；题目弹窗经 domain，上下题沿用当前筛选的完整结果。
  */
 import { morph } from '../../core/dom.js';
 import { get } from '../../core/api.js';
@@ -13,7 +14,7 @@ import { toast } from '../../ui/toast.js';
 import { viewQ, qvSetContext } from '../../domain/question/index.js';
 import * as S from './state.js';
 import { view } from './view.js';
-import { progressSummary, questionRows } from './progress.js';
+import { activeItems, composition, countOf, questionRows } from './progress.js';
 
 const s = S.state;
 const boundTabs = new WeakSet();
@@ -26,17 +27,21 @@ function createController(root) {
 
   function env() {
     const a = s.analytics || {};
-    const questions = questionRows(a.items, s);
+    const items = activeItems(a.items);
+    const today = S.todayOf(a);
+    const questions = questionRows(items, s, today);
     qvSetContext('data-progress', questions.uids);
+    const weeks = S.weeks(a.accuracy?.weekly, today);
     return {
-      s, a, kpis: S.kpis(a.overview), bars: S.barSets(a), subjects: S.subjectsSorted(a.subjects), scatter: S.scatterBins(a.items),
-      hours: S.hours(a.behavior?.by_hour), alerts: S.alerts(a.review_alert), trend: S.trend(a.behavior?.daily_trend), labels: S.labelCounts(a.items),
-      progress: progressSummary(a.items), questions,
+      s, a, today, questions, weeks, total: items.length, counts: composition(items),
+      tally: Object.fromEntries(['due', 'trouble', 'revived'].map(key => [key, countOf(items, key, today)])),
+      recent: S.recent(weeks), days: S.dueDays(a.forecast), subjects: S.subjectRows(a, items), labels: S.labelRows(a, items),
+      dist: S.distributions(a, items), killCount: items.reduce((sum, item) => sum + S.num(item.kill_count), 0),
     };
   }
   function paint() {
     morph(root, view(env()));
-    tablist = root.querySelector('.dat-tabs [role="tablist"]');
+    tablist = root.querySelector('.dat-bar [role="tablist"]');
     if (tablist && !boundTabs.has(tablist)) {
       bindTabs(tablist);
       tablist.addEventListener('ui-tabs:change', event => { s.section = event.detail.id; });
@@ -44,8 +49,8 @@ function createController(root) {
     }
   }
 
-  function openRevived() {
-    Object.assign(s, { filter: 'revived', subject: '', query: '', page: 1 });
+  function openList(filter) {
+    Object.assign(s, { filter, subject: '', query: '', page: 1 });
     const tab = root.querySelector('#dat-tab-questions');
     selectTab(tablist, tab);
     paint();
@@ -64,8 +69,6 @@ function createController(root) {
       s.analytics = res.data;
       s.phase = 'ready';
       s.error = '';
-      const weak = res.data.weak_spots || {};
-      qvSetContext('leech', [...(weak.leeches || []), ...(weak.struggling || [])].map(it => it.uid));
     } else {
       s.phase = 'error';
       s.error = res.error?.message || '未知错误';
@@ -95,7 +98,9 @@ function createController(root) {
     }
   }
 
-  return { paint, load, exportReview, openRevived,
+  return { paint, load, exportReview, openList,
+    toggle(name) { s.open = (s.open ?? S.subjectRows(s.analytics, activeItems(s.analytics.items))[0]?.name) === name ? '' : name; paint(); },
+    group(value) { s.group = value; paint(); },
     filter(key, value) { s[key] = value; if (key !== 'page') s.page = 1; paint(); },
     dispose() { clearTimeout(slow); token += 1; } };
 }
@@ -105,7 +110,10 @@ export const page = {
   title: '数据复盘',
   mount(root, ctx) {
     ctl = createController(root);
-    const change = event => { if (event.target.id === 'dat-subject') ctl?.filter('subject', event.target.value); };
+    const change = event => {
+      if (event.target.id === 'dat-subject') ctl?.filter('subject', event.target.value);
+      if (event.target.name === 'dat-group') ctl?.group(event.target.value);
+    };
     root.addEventListener('change', change);
     const offs = [
       ctx.store.subscribe(() => { ctl?.paint(); ctl?.load(); }, st => st.data),
@@ -118,8 +126,8 @@ export const page = {
   actions: {
     refresh: () => ctl?.load(),
     export: () => ctl?.exportReview(),
-    revived: () => ctl?.openRevived(),
-    view: ({ arg }) => viewQ(arg, 'leech'),
+    list: ({ arg }) => ctl?.openList(arg),
+    toggle: ({ arg }) => ctl?.toggle(arg),
     detail: ({ arg }) => viewQ(arg, 'data-progress'),
     filter: ({ arg }) => ctl?.filter('filter', arg),
     search: ({ value }) => ctl?.filter('query', value),

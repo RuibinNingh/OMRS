@@ -40,8 +40,9 @@
   --family-system:#9ca3af;
 
   /* 图表 */
-  --chart-load-due:var(--warning-fg);
-  --chart-load-cap:var(--info-fg);
+  /* 题目三态：两种状态色在红绿色弱下也能分开，灰色只作背景量 */
+  --chart-mastered:#1a7f5a; --chart-weak:#dd7a1a; --chart-idle:#c9cdd2;
+  --chart-soft:rgba(var(--info-rgb),0.32);
   --chart-surface:rgba(255,255,255,0.66);
   --chart-line:rgba(26,28,31,0.10);
 
@@ -105,6 +106,7 @@
   --family-question:#c2b39c;
   --family-system:#a09889;
 
+  --chart-mastered:#2f9e7a; --chart-weak:#d9822b; --chart-idle:#4d483f;
   --chart-surface:rgba(255,255,255,0.055);
   --chart-line:rgba(236,231,223,0.17);
 

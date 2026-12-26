@@ -2,10 +2,10 @@
 
     python3 tests/e2e/data.py        # 全部通过退出码 0；没有 playwright 退出码 2
 
-自建 fixture Vault（full 档）与隔离实例，不碰真实数据。覆盖：首屏（四个核心指标与 /api/analytics 一致、分区图表齐全、标题无 emoji、
-旧 loadAnalytics / renderDataCharts 全局已不存在）；「刷新」与统计快照变化时重拉；导出复盘报告（下载 .md、失败原因显示在页首）；
-屡练不熟「查看」开题目弹窗；首次加载失败与「重试」；手机（概览两列、表格降级为卡片、无横向溢出）；
-桌面 / 手机 × 浅 / 深审计（字号 ≤6 种且不小于 12px、可点目标桌面 ≥28 / 手机 ≥40、除 KaTeX 外无行内样式、无横向溢出）。
+自建 fixture Vault（full 档）与隔离实例，不碰真实数据。覆盖：总览三态、近 4 周与到期数字和 /api/analytics 一致；
+从总览下钻到对应筛选；科目展开与标记切换；题目筛选、搜索、分页与题目弹窗；刷新、导出及各自的失败提示；
+首次加载失败与重试；手机布局与空库；桌面 / 平板 / 手机 × 浅 / 深审计（字号 ≤6 种且不小于 12px、
+可点目标桌面 ≥28 / 手机 ≥40、除 KaTeX 外无行内样式、无横向溢出）。
 """
 import importlib.util
 import datetime
@@ -39,10 +39,9 @@ AUDIT = """(minTarget) => {
 }"""
 READY = "() => document.querySelector('#panel-data [data-dat-ready]')"
 CARDS = {
-    "overview": ["trend", "alerts", "forecast", "cycles", "summary"],
-    "mastery": ["subjects", "categories", "scatter", "mastery", "stability", "difficulty"],
-    "practice": ["weekly", "score", "weekday", "hour", "label-acc", "labels"],
-    "questions": ["question-status", "leeches", "struggling"],
+    "overview": ["library", "weekly", "due"],
+    "analysis": ["groups", "difficulty", "stability", "stages", "score", "weekday", "hour"],
+    "questions": ["questions"],
 }
 
 
@@ -96,69 +95,91 @@ def seed_progress(vault):
 
 
 
+def expected(analytics):
+    """直接从接口算出页面应显示的数字，不复用前端代码。"""
+    items = [i for i in analytics["items"] if not i["suspended"]]
+    today = analytics["forecast"]["days"][0]["date"]
+    killed = [i for i in items if i["is_killed"]]
+    rest = [i for i in items if not i["is_killed"]]
+    return {
+        "counts": [len(killed), sum(i["recall"] is not None for i in rest), sum(i["recall"] is None for i in rest)],
+        "revived": sum(i["is_revived"] for i in killed),
+        "trouble": sum(i["is_leech"] or (i["attempts"] >= 3 and i["mastery"] is not None and i["mastery"] < 0.4) for i in rest),
+        "due": sum(i["recall"] is not None and bool(i["due_date"]) and i["due_date"] <= today for i in items),
+    }
+
+
 def run_main(page, base, port, results):
     def check(name, ok, detail=""):
         results.append((name, bool(ok), str(detail)))
     ev = page.evaluate
     check("首屏就绪（data-dat-ready）", open_data(page, base))
     analytics = http(port, "/api/analytics")
-    ov = analytics["overview"]
-    vals = page.locator(".dat-kpis .dat-kpi__value").all_inner_texts()
-    check("首屏四个核心指标与接口一致，其余七项仍可见",
-          len(vals) == 4 and vals[1:] == [f"{round(ov['accuracy'] * 100)}%",
-          f"{round((ov['total'] - ov['never_reviewed']) / ov['total'] * 100)}%", str(ov["killed"])]
-          and page.locator('[data-key="summary"] .dat-kpi__value').count() == 7, vals)
+    want = expected(analytics)
+    got = [int(t) for t in page.locator(".dat-part b").all_inner_texts()]
+    check("题库进度三态与接口一致，合计等于参与复盘的题数", got == want["counts"] and sum(got) == analytics["overview"]["total"], [got, want])
     keys = ev("""Object.fromEntries([...document.querySelectorAll('.dat-pane')].map(pane => [
       pane.id.replace('dat-section-', ''), [...pane.querySelectorAll('.dat-card')].map(card => card.dataset.key)]))""")
-    check("四个分区的图表与题目列表齐全", keys == CARDS, keys)
-    check("平均掌握度采用已练样本，记忆预测保持独立", vals[0] == ('—' if ov['avg_mastery'] is None else f"{int(ov['avg_mastery'] * 100 + 1e-9)}%")
-          and f"已练样本 {ov['mastery_sample_count']} 题" in page.locator('.dat-kpis').inner_text()
-          and not page.locator('#dat-section-questions').is_visible(), vals[0])
+    check("三个分区的内容齐全", keys == CARDS, keys)
+    recent = analytics["accuracy"]["weekly"][-1]
+    weekly = page.locator('[data-key="weekly"]')
+    check("每周练习列出连续 12 周，含本周练习次数", weekly.locator("svg g title").count() == 12
+          and f"练习 {recent['reviews']} 次" in weekly.locator("svg g title").last.text_content(), recent)
+    forecast = analytics["forecast"]
+    due = page.locator('[data-key="due"]')
+    first_day = forecast["overdue"] + forecast["days"][0]["due"]
+    check("未来 14 天到期把逾期算进今天，数字与清单口径一致", due.locator("svg g title").count() == 14 and want["due"] == first_day
+          and f"含逾期共 {first_day} 题到期" in due.locator("svg g title").first.text_content() and f"{first_day} 题" in due.locator("dl").inner_text(), [first_day, want["due"]])
     tabs = page.get_by_role('tablist', name='数据复盘分区')
-    tabs.get_by_role('tab', name='总览').press('ArrowRight')
-    check("键盘切到掌握分析，正确隐藏总览",
-          page.get_by_role('tabpanel', name='掌握分析').is_visible() and not page.locator('#dat-section-overview').is_visible())
-    tabs.get_by_role('tab', name='掌握分析').press('ArrowRight')
-    check("练习表现有周正确率与标对时间的 24 格热力",
-          page.get_by_role('tabpanel', name='练习表现').is_visible()
-          and page.locator('.dat-heat__cell').count() == 24
-          and page.locator('.dat-heat__axis span').all_inner_texts() == ['00:00', '06:00', '11:00', '12:00', '18:00', '23:00'])
-    tabs.get_by_role('tab', name='练习表现').press('Home')
-    forecast = analytics["forecast"]["days"]
-    chart = page.locator('[data-key="forecast"]')
-    check("14 天负荷逐日并列需复习量和预计练习量", len(forecast) == chart.locator(".dat-load__due").count() == chart.locator(".dat-load__cap").count() == 14)
-    expected = [sum(i["is_killed"] and not i["is_revived"] for i in analytics["items"]),
-                sum(i["is_revived"] for i in analytics["items"]), sum(i["kill_count"] for i in analytics["items"]),
-                sum(i["kill_count"] > 0 for i in analytics["items"])]
-    check("休眠、复燃、累计成绩与曾击杀题数分别统计", ev("[...document.querySelectorAll('[data-key=cycles] .dat-mini dd')].map(e => Number(e.textContent))") == expected, expected)
-    listing = page.locator('[data-key="question-status"]')
-    tabs.get_by_role('tab', name='题目明细').click()
-    check("已击杀默认选中且复燃题优先", listing.locator('[data-action="data.filter"][data-arg="killed"]').get_attribute('aria-pressed') == 'true'
-          and '复燃待复核' in listing.locator('tbody tr').first.inner_text())
-    first_page = listing.locator('tbody tr').first.get_attribute('data-key')
-    listing.get_by_role('button', name='下一页', exact=True).click()
-    check("已击杀明细可翻页，超出前十题仍能查看", first_page != listing.locator('tbody tr').first.get_attribute('data-key') and '第 2 /' in listing.inner_text())
-    listing.locator('[data-action="data.filter"][data-arg="revived"]').click()
-    check("切换复燃筛选回到第一页，只显示待复核题", '第 1 /' in listing.inner_text()
-          and all('复燃待复核' in text for text in listing.locator('tbody tr').all_inner_texts()))
-    listing.locator('[data-action="data.filter"][data-arg="killed"]').click()
-    page.select_option('#dat-subject', '数学')
-    page.fill('#dat-search', '复盘专项')
-    check("科目与搜索共同筛选，输入焦点保留", listing.locator('tbody tr').count() == 6
-          and ev("document.activeElement.id === 'dat-search'") and '第 1 /' in listing.inner_text())
+    listing = page.locator('[data-key="questions"]')
+    rows = listing.locator('[data-action="data.detail"]')
+    pressed = lambda: listing.locator('.dat-filters [aria-pressed="true"]').get_attribute('data-arg')
+    for key in ("revived", "trouble", "due"):
+        tabs.get_by_role('tab', name='总览').click()
+        page.locator(f'.dat-link[data-arg="{key}"]').click()
+        check(f"总览下钻「{key}」：打开题目分区对应筛选，条数一致并聚焦页签", pressed() == key and rows.count() == min(20, want[key]) and want[key] > 0
+              and f" {want[key]}" in listing.locator(f'[data-action="data.filter"][data-arg="{key}"]').inner_text()
+              and ev("document.activeElement.id === 'dat-tab-questions'"), [want[key], rows.count()])
+
     tabs.get_by_role('tab', name='总览').click()
-    page.get_by_role('button', name=f'复燃待复核 {expected[1]} 题').click()
-    check("从预警直接查看全部复燃题，清除明细旧筛选并聚焦页签",
-          ev("document.activeElement.id === 'dat-tab-questions'")
-          and page.locator('#dat-subject').input_value() == '' and page.locator('#dat-search').input_value() == ''
-          and listing.locator('[data-action="data.filter"][data-arg="revived"]').get_attribute('aria-pressed') == 'true'
-          and listing.locator('tbody tr').count() == expected[1])
-    listing.locator('[data-action="data.filter"][data-arg="killed"]').click()
+    tabs.get_by_role('tab', name='总览').press('ArrowRight')
+    check("键盘切到分析，正确隐藏总览", page.get_by_role('tabpanel', name='分析').is_visible() and not page.locator('#dat-section-overview').is_visible())
+    groups = page.locator('[data-key="groups"]')
+    subjects = groups.locator('[data-action="data.toggle"]')
+    check("科目与接口一一对应，默认展开第一科", subjects.count() == len(analytics["subjects"])
+          and [b.get_attribute('aria-expanded') for b in subjects.all()] == ['true'] + ['false'] * (subjects.count() - 1))
+    name = subjects.nth(1).get_attribute('data-arg')
+    subjects.nth(1).click()
+    cats = {c["category"] for c in analytics["categories"] if c["subject"] == name}
+    check("展开另一科列出其全部分类，再点收起", {t.strip() for t in groups.locator('.dat-row--sub .dat-row__name').all_inner_texts()} == cats, name)
+    subjects.nth(1).click()
+    check("再次点击收起，全部折叠", groups.locator('.dat-row--sub').count() == 0)
+    groups.locator('.ui-segmented__label', has_text='标记').click()
+    labels = {}
+    for item in analytics["items"]:
+        for label in set(item["labels"]):
+            labels[label] = labels.get(label, 0) + 1
+    shown = ev("""Object.fromEntries([...document.querySelectorAll('[data-key="groups"] .dat-rows > li')].map(li =>
+      [li.dataset.key, Number(li.querySelector('.dat-row__n').lastChild.textContent)]))""")
+    check("切到标记：题数与接口一致", shown == labels and labels, [shown, labels])
+    groups.locator('.ui-segmented__label', has_text='科目').click()
+    check("六张分布图都画出来，难度各段合计等于题数", page.locator('#dat-section-analysis .dat-grid svg.dat-svg').count() == 6
+          and ev("[...document.querySelectorAll('[data-key=difficulty] g title')].flatMap(t => t.textContent.split('：')[1].match(/\\d+/g)).reduce((a, n) => a + Number(n), 0)") == analytics["overview"]["total"])
+
+    tabs.get_by_role('tab', name='题目').click()
+    pick = lambda key: listing.locator(f'[data-action="data.filter"][data-arg="{key}"]').click()
+    pick('all')
+    first = rows.first.get_attribute('data-arg')
+    listing.get_by_role('button', name='下一页', exact=True).click()
+    check("全部题目可翻页", first != rows.first.get_attribute('data-arg') and '第 2 /' in listing.inner_text())
+    pick('killed')
+    check("切换筛选回到第一页，复燃题优先", '第 2 /' not in listing.inner_text() and '复燃待复核' in rows.first.inner_text())
     page.select_option('#dat-subject', '数学')
     page.fill('#dat-search', '复盘专项')
-    uid = listing.locator('[data-action="data.detail"]').first.get_attribute('data-arg')
-    listing.locator('[data-action="data.detail"]').first.click()
-    check("击杀明细查看真实题目详情", wait(page, "u => document.querySelector('dialog[open] [data-qv-uid]')?.dataset.qvUid === u", arg=uid)
+    check("科目与搜索共同筛选，输入焦点保留", rows.count() == 6 and ev("document.activeElement.id === 'dat-search'"), rows.count())
+    uid = rows.first.get_attribute('data-arg')
+    rows.first.click()
+    check("点整行查看真实题目详情", wait(page, "u => document.querySelector('dialog[open] [data-qv-uid]')?.dataset.qvUid === u", arg=uid)
           and wait(page, "() => document.querySelector('dialog[open]')?.textContent.includes('复盘专项')"))
     page.get_by_role('button', name='下一题', exact=True).click()
     check("详情可在完整筛选结果内切换下一题", wait(page, "u => document.querySelector('dialog[open] [data-qv-uid]')?.dataset.qvUid !== u", arg=uid)
@@ -166,45 +187,34 @@ def run_main(page, base, port, results):
     ev("closeModal()")
     wait(page, "() => !document.querySelector('dialog[open]')")
     page.fill('#dat-search', '无匹配结果')
-    check("无匹配时显示明确空状态", wait(page, "() => document.querySelector('[data-key=\"question-status\"]')?.textContent.includes('没有符合条件的题目')"), listing.inner_text())
+    check("无匹配时显示明确空状态", wait(page, "() => document.querySelector('[data-key=\"questions\"]')?.textContent.includes('没有符合条件的题目')"))
     page.fill('#dat-search', '')
     page.select_option('#dat-subject', '')
     check("卡片标题不带 emoji（D7）", ev("[...document.querySelectorAll('.dat-card__title')].every(e => !/\\p{Extended_Pictographic}/u.test(e.textContent))"))
-    check("旧全局 loadAnalytics / renderDataCharts 已删除", ev("typeof loadAnalytics === 'undefined' && typeof renderDataCharts === 'undefined' && typeof exportReview === 'undefined'"))
-    want = ev("(() => { const c = {}; DATA.items.filter(i => !i.suspended).forEach(i => (i.labels || []).forEach(l => { c[l] = (c[l] || 0) + 1; })); return Object.values(c).sort((a, b) => b - a); })()")
-    got = ev("[...document.querySelectorAll('[data-key=\"labels\"] .dat-bar__val')].map(e => Number(e.textContent))")
-    check("标记分布与统计快照一致（未停用题）", got == want, [got, want])
-    check("三张 SVG 图都画出来（趋势、雷达、气泡）", ev("['trend','subjects','scatter'].every(k => document.querySelector(`[data-key=\"${k}\"] svg.dat-svg`))"))
+
     seen = []
     page.on("request", lambda r: seen.append(r.url) if "/api/analytics" in r.url else None)
     page.click('[data-action="data.refresh"]')
     wait(page, "() => !document.querySelector('[data-action=\"data.refresh\"][aria-busy]')")
     check("「刷新」重拉 /api/analytics 一次", len(seen) == 1, seen)
     ev("reloadData()")
-    check("统计快照变化后（reloadData）自动重拉", wait(page, "n => true", arg=0) and page.wait_for_timeout(800) is None and len(seen) >= 2, seen)
+    page.wait_for_timeout(800)
+    check("统计快照变化后（reloadData）自动重拉", len(seen) >= 2, seen)
     page.route("**/api/analytics", lambda route: route.fulfill(status=500, content_type="application/json", body='{"msg":"暂时无法统计"}'))
     page.click('[data-action="data.refresh"]')
-    check("刷新失败保留原有分区、击杀数据与筛选结果", wait(page, "() => document.getElementById('data-status').textContent.includes('刷新失败')")
-          and listing.is_visible() and listing.locator('[data-action="data.detail"]').count() > 0)
+    check("刷新失败显示原因，保留原有分区与筛选结果", wait(page, "() => document.getElementById('data-status').textContent.includes('刷新失败')")
+          and listing.is_visible() and rows.count() > 0 and pressed() == 'killed')
     page.unroute("**/api/analytics")
     page.click('[data-action="data.refresh"]')
-    wait(page, "() => !document.querySelector('[data-action=\"data.refresh\"][aria-busy]')")
+    check("恢复后重新显示更新时间", wait(page, "() => /^\\d\\d:\\d\\d 更新$/.test(document.getElementById('data-status').textContent.trim())"))
     with page.expect_download() as info:
         page.click('[data-action="data.export"]')
     name = info.value.suggested_filename
-    check("导出复盘报告：下载 Markdown 文件并提示", name.endswith(".md") and wait(page, "() => document.body.textContent.includes('已导出')"), name)
+    check("导出报告：下载 Markdown 文件并提示", name.endswith(".md") and wait(page, "() => document.body.textContent.includes('已导出')"), name)
     page.route("**/api/export-review", lambda route: route.fulfill(status=500, content_type="application/json", body='{"msg":"磁盘已满"}'))
     page.click('[data-action="data.export"]')
     check("导出失败：原因显示在页首", wait(page, "() => document.getElementById('data-status').textContent.includes('导出失败：磁盘已满')"))
     page.unroute("**/api/export-review")
-    uid = ev("document.querySelector('[data-key=\"struggling\"] [data-action=\"data.view\"]')?.dataset.arg")
-    page.click('[data-key="struggling"] [data-action="data.view"]')
-    ok = wait(page, "u => document.querySelector('dialog[open] [data-qv-uid]')?.dataset.qvUid === u", arg=uid)
-    ev("closeModal()")
-    check("屡练不熟「查看」打开题目弹窗", ok, uid)
-    wait(page, "() => !document.querySelector('dialog[open]:not(.is-closing)')")
-    check("数据复盘已移除展示板操作", page.locator('[data-action="data.board"]').count() == 0)
-    page.keyboard.press("Escape")
 
 
 def run_error(browser, base, results):
@@ -228,12 +238,12 @@ def run_mobile(browser, base, results):
     ctx.add_init_script(path=os.path.join(ROOT, "tests/e2e/p8_test_modules.js"))
     page = ctx.new_page()
     open_data(page, base)
-    columns = page.locator('.dat-kpis').evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length")
-    page.get_by_role('tab', name='掌握分析').click()
-    m = page.evaluate("""() => ({stack: getComputedStyle(document.querySelector('[data-key="categories"] tbody tr')).display,
-      overflow: document.documentElement.scrollWidth > innerWidth + 1 })""")
-    m["kpi"] = columns
-    results.append(("手机：概览两列、表格降级为卡片、无横向溢出", columns == 2 and m["stack"] != "table-row" and not m["overflow"], str(m)))
+    top = lambda selector: page.locator(selector).bounding_box()
+    stacked = top('[data-key="due"]')["y"] >= top('[data-key="weekly"]')["y"] + top('[data-key="weekly"]')["height"]
+    page.get_by_role('tab', name='题目').click()
+    m = page.evaluate("""() => ({ height: document.querySelector('button.dat-q').getBoundingClientRect().height,
+      overflow: document.documentElement.scrollWidth > innerWidth + 1, head: getComputedStyle(document.querySelector('.dat-q--head')).display })""")
+    results.append(("手机：图表纵排，每题不超过两行高，无横向溢出", stacked and m["height"] <= 80 and m["head"] == "none" and not m["overflow"], str([stacked, m])))
     ctx.close()
 
 
@@ -245,14 +255,13 @@ def run_empty(browser, work, results):
     try:
         page = ctx.new_page()
         open_data(page, f"http://127.0.0.1:{port}")
-        values = page.locator('.dat-kpis .dat-kpi__value').all_inner_texts()
-        results.append(("空库：无练习趋势，三项比例未知，击杀数为零", values == ['—', '—', '—', '0']
-                        and '击杀率 —' in page.locator('.dat-kpis').inner_text()
-                        and '近 30 天暂无练习' in page.locator('[data-key="trend"]').inner_text()
-                        and not page.locator('[data-action="data.revived"]').count(), str(values)))
-        page.get_by_role('tab', name='题目明细').click()
-        results.append(("空库：明细明确空状态，翻页禁用且无横向溢出", page.get_by_role('button', name='下一页', exact=True).is_disabled()
-                        and '没有符合条件的题目' in page.locator('[data-key="question-status"]').inner_text()
+        text = page.locator('#dat-section-overview').inner_text()
+        results.append(("空库：总览说明原因，不出现下钻入口与无效数值", '题库里还没有题目' in text and '近 12 周没有练习' in text
+                        and not page.locator('.dat-link').count() and 'NaN' not in text, text))
+        page.get_by_role('tab', name='分析').click()
+        results.append(("空库：分析各图给出空状态", page.locator('#dat-section-analysis .ui-empty').count() == 7 and not page.locator('#dat-section-analysis svg.dat-svg').count(), ''))
+        page.get_by_role('tab', name='题目').click()
+        results.append(("空库：题目清单明确空状态且无横向溢出", '没有符合条件的题目' in page.locator('[data-key="questions"]').inner_text()
                         and not page.evaluate('document.documentElement.scrollWidth > innerWidth + 1'), ''))
     finally:
         ctx.close()

@@ -27,6 +27,7 @@ PAIRS = [
     ("focus-ring", "surface-1", GRAPHIC), ("focus-ring", "surface-0", GRAPHIC),
     ("fg-1", "surface-sunken", TEXT), ("fg-2", "surface-sunken", TEXT),   # v1.24.2：题面块（qview 的 .q-md）上的正文与次文字
     *[(f"prb-{t}", bg, GRAPHIC) for t in ("problem", "question", "shared") for bg in ("prb-canvas",)],  # 关系图节点
+    *[(f"chart-{t}", "surface-1", GRAPHIC) for t in ("mastered", "weak")],  # 数据复盘的题目状态
     ("prb-focus", "prb-canvas", TEXT),
 ]
 
